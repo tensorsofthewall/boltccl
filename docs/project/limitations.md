@@ -61,4 +61,4 @@ The native Verbs transport is the preferred transport of the 0.8.0 default profi
 
 ## Not an upstream issue
 
-BoltCCL has no known limitation that comes from an upstream framework. Framework-specific limitations (PyTorch, vLLM, exo, MLX) are listed in the adapters' own pages: [torch-boltccl](https://torch-boltccl.tensorsofthewall.com/en/latest/project/limitations.html), [vllm-boltccl](https://vllm-boltccl.tensorsofthewall.com/en/latest/project/limitations.html), [exo-boltccl](https://exo-boltccl.tensorsofthewall.com/en/latest/project/limitations.html).
+BoltCCL has no known limitation that comes from an upstream framework. Framework-specific limitations (PyTorch, vLLM, exo, MLX) are listed in the adapters' own pages: [torch-boltccl](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/project/limitations.html), [vllm-boltccl](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/project/limitations.html), [exo-boltccl](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/project/limitations.html).

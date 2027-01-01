@@ -25,7 +25,7 @@ class Onboarding(unittest.TestCase):
                 self.assertTrue((page.parent / target).resolve().exists(), "%s -> %s" % (page.name, target))
 
     def test_readme_and_landing_page_offer_the_same_entry_points(self):
-        for needle in ("two-machine-thunderbolt", "thunderbolt-troubleshooting", "torch-boltccl.tensorsofthewall.com/en/latest/getting-started/quickstart", "install-adapters"):
+        for needle in ("two-machine-thunderbolt", "thunderbolt-troubleshooting", "boltccl.tensorsofthewall.com/projects/torch/en/latest/getting-started/quickstart", "install-adapters"):
             self.assertIn(needle, README, "README lacks " + needle)
             self.assertIn(needle, INDEX, "docs/index.md lacks " + needle)
 

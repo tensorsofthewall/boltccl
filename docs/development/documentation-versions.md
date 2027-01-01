@@ -53,3 +53,7 @@ The immutable `v0.6.1` tag, and so the `v0.6.1` (and, until the next release, `s
 * `docs/getting-started/install.md`: the download, verification and CMake examples used the 0.6.0 archives, and the expected output said 0.6.0.
 
 The 0.6.1 release itself is correct: its archives, `SHA256SUMS`, SBOMs, attestations, source and `compatibility.json` all say 0.6.1, and the library is unchanged from 0.6.0. Only the text around the install commands was stale, so a user who followed the `v0.6.1` pages literally downloaded the 0.6.0 archives. Use the [installation instructions on `latest`](../getting-started/install.md), which name the 0.6.1 archives, and take the archive names from the 0.6.1 GitHub release. The tag is not moved. A check that compares the installation and release statements with the version of the release being prepared now runs before a tag is created (`tools/check_release_docs.py`), so that this cannot recur unnoticed.
+
+## One hostname, independent builds
+
+All documentation is served from `https://boltccl.tensorsofthewall.com/`. This project is the parent Read the Docs project; torch-boltccl, vllm-boltccl, exo-boltccl and thunderbolt-rdma are its subprojects, served under `/projects/torch/`, `/projects/vllm/`, `/projects/exo/` and `/projects/rdma/`. Each keeps its own repository, Read the Docs project, builds, version history and release cycle; a Read the Docs project keeps the slug it was created with, whatever the GitHub repository is now called. Every subproject links back to this site.

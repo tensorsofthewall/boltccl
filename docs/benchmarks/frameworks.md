@@ -47,8 +47,8 @@ The runner and a provider do not need the same package version. They are paired 
 
 | Framework | Provider repository | Benchmark documentation |
 |---|---|---|
-| PyTorch over torch-tbccl (and Gloo as a CPU baseline) | torch-tbccl | [torch-tbccl benchmarks](https://torch-boltccl.tensorsofthewall.com/en/latest/benchmarks/index.html) |
-| vLLM pipeline inference over vllm-tbccl | vllm-tbccl | [vllm-tbccl benchmarks](https://vllm-boltccl.tensorsofthewall.com/en/latest/benchmarks/index.html) |
-| Exo `MlxRing` and `MlxTbccl` | exo-tbccl | [exo-tbccl benchmarks](https://exo-boltccl.tensorsofthewall.com/en/latest/benchmarks/index.html) |
+| PyTorch over torch-tbccl (and Gloo as a CPU baseline) | torch-tbccl | [torch-tbccl benchmarks](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/benchmarks/index.html) |
+| vLLM pipeline inference over vllm-tbccl | vllm-tbccl | [vllm-tbccl benchmarks](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/benchmarks/index.html) |
+| Exo `MlxRing` and `MlxTbccl` | exo-tbccl | [exo-tbccl benchmarks](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/benchmarks/index.html) |
 
 The workloads are also described in the [benchmark suite guide](../development/benchmark-suite.md). A host that does not configure a framework's provider directory cannot plan that framework's workloads: the plan says which key is missing, and the native benchmarks are unaffected.
