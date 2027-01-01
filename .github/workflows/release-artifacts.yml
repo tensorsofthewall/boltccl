@@ -75,7 +75,7 @@ jobs:
       - name: Build, verify and rebuild in manylinux_2_28 (CUDA 13.0 for the cuda variant)
         run: |
           mkdir -p out
-          docker run --rm -v "$PWD:/src" -w /src "$MANYLINUX_IMAGE" bash scripts/ci/linux_archive.sh ${{ matrix.variant }} "$PUBLIC_VERSION" /src/out
+          docker run --rm -v "$PWD:/tbccl-ci-tree" -w /tbccl-ci-tree "$MANYLINUX_IMAGE" bash scripts/ci/linux_archive.sh ${{ matrix.variant }} "$PUBLIC_VERSION" /tbccl-ci-tree/out
           sudo chown -R "$USER" out
           ls -l out
       - name: Record the size
