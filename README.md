@@ -26,9 +26,9 @@ It is **not** an NCCL replacement, it is not an RDMA driver (TCP is the ordinary
 | I want to... | Use | Documentation |
 |---|---|---|
 | call BoltCCL directly from C or C++ | **tbccl** (this repository) | [tbccl docs](https://boltccl.tensorsofthewall.com/en/latest/) |
-| run PyTorch `torch.distributed` (DDP, collectives) across machines | [torch-boltccl](https://github.com/tensorsofthewall/torch-boltccl) | [torch-boltccl docs](https://torch-boltccl.tensorsofthewall.com/en/latest/) |
-| run a vLLM pipeline across a CUDA node and a Mac | [vllm-boltccl](https://github.com/tensorsofthewall/vllm-boltccl) | [vllm-boltccl docs](https://vllm-boltccl.tensorsofthewall.com/en/latest/) |
-| run an exo pipeline across a Mac and a Linux CUDA host | [exo-boltccl](https://github.com/tensorsofthewall/exo-boltccl) | [exo-boltccl docs](https://exo-boltccl.tensorsofthewall.com/en/latest/) |
+| run PyTorch `torch.distributed` (DDP, collectives) across machines | [torch-boltccl](https://github.com/tensorsofthewall/torch-boltccl) | [torch-boltccl docs](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/) |
+| run a vLLM pipeline across a CUDA node and a Mac | [vllm-boltccl](https://github.com/tensorsofthewall/vllm-boltccl) | [vllm-boltccl docs](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/) |
+| run an exo pipeline across a Mac and a Linux CUDA host | [exo-boltccl](https://github.com/tensorsofthewall/exo-boltccl) | [exo-boltccl docs](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/) |
 
 The three adapters are independent of each other. Each one carries (or links) its own copy of libtbccl, and none of them needs another adapter.
 
@@ -42,7 +42,7 @@ The three adapters are independent of each other. Each one carries (or links) it
 
 - **Install an adapter:** [install helper](https://boltccl.tensorsofthewall.com/en/latest/getting-started/install-adapters.html), which selects, verifies and installs the right wheel for an environment you name (optional; the manual commands keep working).
 - **Try it without special hardware:** the [five-minute demo](https://boltccl.tensorsofthewall.com/en/latest/getting-started/examples.html).
-- **Connect two machines over Thunderbolt:** [first-time setup](https://boltccl.tensorsofthewall.com/en/latest/getting-started/two-machine-thunderbolt.html) (addresses, verification, [troubleshooting](https://boltccl.tensorsofthewall.com/en/latest/guides/thunderbolt-troubleshooting.html)), then the [PyTorch two-host all-reduce](https://torch-boltccl.tensorsofthewall.com/en/latest/getting-started/quickstart.html).
+- **Connect two machines over Thunderbolt:** [first-time setup](https://boltccl.tensorsofthewall.com/en/latest/getting-started/two-machine-thunderbolt.html) (addresses, verification, [troubleshooting](https://boltccl.tensorsofthewall.com/en/latest/guides/thunderbolt-troubleshooting.html)), then the [PyTorch two-host all-reduce](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/getting-started/quickstart.html).
 - **Get help or give feedback:** [getting help](https://boltccl.tensorsofthewall.com/en/latest/project/getting-help.html) (issue forms for bugs, install problems and tested configurations). The projects collect [no telemetry](https://boltccl.tensorsofthewall.com/en/latest/project/privacy.html).
 
 ## What is supported

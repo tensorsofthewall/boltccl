@@ -31,7 +31,7 @@ frameworks
 
 ## How the native and framework benchmarks fit together
 
-One suite, one result schema and one report format cover everything. The native benchmarks are built from this repository. The PyTorch, vLLM and Exo workloads live in their own repositories as *providers* that the same runner drives, so a framework result is stored, reported and compared the same way as a native one. Each adapter site also documents how to run its workloads on their own, without the runner: [torch-tbccl](https://torch-boltccl.tensorsofthewall.com/en/latest/benchmarks/index.html), [vllm-tbccl](https://vllm-boltccl.tensorsofthewall.com/en/latest/benchmarks/index.html) and [exo-tbccl](https://exo-boltccl.tensorsofthewall.com/en/latest/benchmarks/index.html).
+One suite, one result schema and one report format cover everything. The native benchmarks are built from this repository. The PyTorch, vLLM and Exo workloads live in their own repositories as *providers* that the same runner drives, so a framework result is stored, reported and compared the same way as a native one. Each adapter site also documents how to run its workloads on their own, without the runner: [torch-tbccl](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/benchmarks/index.html), [vllm-tbccl](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/benchmarks/index.html) and [exo-tbccl](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/benchmarks/index.html).
 
 ## What it can and cannot tell you
 

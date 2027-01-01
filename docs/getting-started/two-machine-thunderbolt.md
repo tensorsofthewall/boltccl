@@ -1,6 +1,6 @@
 # Two machines over Thunderbolt: first-time setup
 
-This tutorial takes two computers that have never been connected and ends with a verified IP link between them over a Thunderbolt cable. After it, the framework pages show how to run a collective across the link ([PyTorch](https://torch-boltccl.tensorsofthewall.com/en/latest/getting-started/quickstart.html), [vLLM](https://vllm-boltccl.tensorsofthewall.com/en/latest/), [Exo](https://exo-boltccl.tensorsofthewall.com/en/latest/)).
+This tutorial takes two computers that have never been connected and ends with a verified IP link between them over a Thunderbolt cable. After it, the framework pages show how to run a collective across the link ([PyTorch](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/getting-started/quickstart.html), [vLLM](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/), [Exo](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/)).
 
 It sets up the network only. It does not need BoltCCL, PyTorch or a GPU, and nothing in it requires an administrator password except where a step says so.
 
@@ -269,7 +269,7 @@ The first time a program listens or connects on the local network, macOS can sho
 
 ### 7.4 Leave it running and try something real
 
-Once ping and TCP pass in both directions, the link is ready. The next step is a collective: install `torch-boltccl` on both machines and run the [two-host all-reduce](https://torch-boltccl.tensorsofthewall.com/en/latest/getting-started/quickstart.html). Use the addresses from this page.
+Once ping and TCP pass in both directions, the link is ready. The next step is a collective: install `torch-boltccl` on both machines and run the [two-host all-reduce](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/getting-started/quickstart.html). Use the addresses from this page.
 
 ## 8. Permissions and firewalls
 

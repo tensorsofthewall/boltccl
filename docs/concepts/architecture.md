@@ -58,4 +58,4 @@ The package also contains a legacy synchronous two-rank `World` API used by benc
 
 ## Adapters
 
-The layers above are the runtime only. How PyTorch, vLLM and Exo use it is described in the architecture pages of [torch-boltccl](https://torch-boltccl.tensorsofthewall.com/en/latest/concepts/architecture.html), [vllm-boltccl](https://vllm-boltccl.tensorsofthewall.com/en/latest/concepts/architecture.html) and [exo-boltccl](https://exo-boltccl.tensorsofthewall.com/en/latest/concepts/architecture.html). Each adapter depends on this runtime through the C ABI and on no other adapter.
+The layers above are the runtime only. How PyTorch, vLLM and Exo use it is described in the architecture pages of [torch-boltccl](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/concepts/architecture.html), [vllm-boltccl](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/concepts/architecture.html) and [exo-boltccl](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/concepts/architecture.html). Each adapter depends on this runtime through the C ABI and on no other adapter.

@@ -5,13 +5,13 @@ There are two ways to get BoltCCL, and you only need one:
 - **A prebuilt release archive** (recommended): download, verify, extract, and point CMake or pkg-config at it.
 - **Building from source**, when no archive matches your platform or you want to change the code.
 
-If you only want to use PyTorch, vLLM or exo, you do not need this page: install the adapter wheel instead ([torch-boltccl](https://torch-boltccl.tensorsofthewall.com/en/latest/getting-started/install.html), [vllm-boltccl](https://vllm-boltccl.tensorsofthewall.com/en/latest/getting-started/install.html), [exo-boltccl](https://exo-boltccl.tensorsofthewall.com/en/latest/getting-started/install.html)). The wheels contain libtbccl. A [helper script](install-adapters.md) can pick, verify and install the right wheel for an environment.
+If you only want to use PyTorch, vLLM or exo, you do not need this page: install the adapter wheel instead ([torch-boltccl](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/getting-started/install.html), [vllm-boltccl](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/getting-started/install.html), [exo-boltccl](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/getting-started/install.html)). The wheels contain libtbccl. A [helper script](install-adapters.md) can pick, verify and install the right wheel for an environment.
 
 ## Which path do I need?
 
 | You want to... | Do this |
 |---|---|
-| use PyTorch, vLLM or exo | install the **adapter wheel**, not this page: it contains libtbccl ([torch-boltccl](https://torch-boltccl.tensorsofthewall.com/en/latest/getting-started/install.html), [vllm-boltccl](https://vllm-boltccl.tensorsofthewall.com/en/latest/getting-started/install.html), [exo-boltccl](https://exo-boltccl.tensorsofthewall.com/en/latest/getting-started/install.html)) |
+| use PyTorch, vLLM or exo | install the **adapter wheel**, not this page: it contains libtbccl ([torch-boltccl](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/getting-started/install.html), [vllm-boltccl](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/getting-started/install.html), [exo-boltccl](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/getting-started/install.html)) |
 | write C or C++ against BoltCCL | [Path 1](#path-1-a-prebuilt-release-archive), then CMake or pkg-config |
 | move CUDA buffers (Linux, NVIDIA) | the `linux-x86_64-cuda13` archive; the `linux-x86_64` archive carries host buffers only |
 | move Metal shared buffers (Apple silicon) | the `macos-arm64` archive |

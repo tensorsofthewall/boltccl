@@ -41,4 +41,4 @@ The communicator id in the handshake is an identity token that keeps independent
 
 ## Adapters and the wire protocol
 
-Each adapter wheel bundles a libtbccl built for one wire protocol version and records it in its compatibility page ([torch-boltccl](https://torch-boltccl.tensorsofthewall.com/en/latest/reference/compatibility.html), [vllm-boltccl](https://vllm-boltccl.tensorsofthewall.com/en/latest/reference/compatibility.html) and [exo-boltccl](https://exo-boltccl.tensorsofthewall.com/en/latest/reference/compatibility.html)). Ranks can only connect when those versions are equal.
+Each adapter wheel bundles a libtbccl built for one wire protocol version and records it in its compatibility page ([torch-boltccl](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/reference/compatibility.html), [vllm-boltccl](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/reference/compatibility.html) and [exo-boltccl](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/reference/compatibility.html)). Ranks can only connect when those versions are equal.

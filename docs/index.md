@@ -17,11 +17,13 @@ The ordinary transport is TCP over IPv4. Where the Thunderbolt-RDMA driver is de
 <nav class="tb-eco" aria-label="BoltCCL ecosystem: the four documentation sites">
 <ul>
 <li class="tb-tbccl" aria-current="page"><span><span class="tb-eco-name">boltccl</span><span class="tb-eco-role">native runtime</span><span class="tb-eco-here">This site</span></span></li>
-<li class="tb-torch"><a href="https://torch-boltccl.tensorsofthewall.com/en/latest/"><span class="tb-eco-name">torch-boltccl</span><span class="tb-eco-role">PyTorch backend</span></a></li>
-<li class="tb-vllm"><a href="https://vllm-boltccl.tensorsofthewall.com/en/latest/"><span class="tb-eco-name">vllm-boltccl</span><span class="tb-eco-role">vLLM integration</span></a></li>
-<li class="tb-exo"><a href="https://exo-boltccl.tensorsofthewall.com/en/latest/"><span class="tb-eco-name">exo-boltccl</span><span class="tb-eco-role">exo integration</span></a></li>
+<li class="tb-torch"><a href="https://boltccl.tensorsofthewall.com/projects/torch/en/latest/"><span class="tb-eco-name">torch-boltccl</span><span class="tb-eco-role">PyTorch backend</span></a></li>
+<li class="tb-vllm"><a href="https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/"><span class="tb-eco-name">vllm-boltccl</span><span class="tb-eco-role">vLLM integration</span></a></li>
+<li class="tb-exo"><a href="https://boltccl.tensorsofthewall.com/projects/exo/en/latest/"><span class="tb-eco-name">exo-boltccl</span><span class="tb-eco-role">exo integration</span></a></li>
 </ul>
 </nav>
+
+The experimental Thunderbolt RDMA driver that the native transport uses has its own documentation: [thunderbolt-rdma](https://boltccl.tensorsofthewall.com/projects/rdma/en/latest/).
 
 ## The BoltCCL ecosystem
 
@@ -43,7 +45,7 @@ Native communication runtime. A C++17 library with a stable C ABI: point-to-poin
 
 PyTorch distributed backend. A `torch.distributed` backend named `"tbccl"`: collectives, point-to-point and DDP across a Linux CUDA host and a Mac.
 
-[Documentation](https://torch-boltccl.tensorsofthewall.com/en/latest/) · [GitHub](https://github.com/tensorsofthewall/torch-boltccl)
+[Documentation](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/) · [GitHub](https://github.com/tensorsofthewall/torch-boltccl)
 
 <span class="tb-meta">Separate package, includes libtbccl</span>
 :::
@@ -54,7 +56,7 @@ PyTorch distributed backend. A `torch.distributed` backend named `"tbccl"`: coll
 
 Distributed inference integration. A vLLM platform plugin for two-stage pipeline-parallel serving across a CUDA node and a Mac.
 
-[Documentation](https://vllm-boltccl.tensorsofthewall.com/en/latest/) · [GitHub](https://github.com/tensorsofthewall/vllm-boltccl)
+[Documentation](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/) · [GitHub](https://github.com/tensorsofthewall/vllm-boltccl)
 
 <span class="tb-meta">Separate package, includes libtbccl</span>
 :::
@@ -65,7 +67,7 @@ Distributed inference integration. A vLLM platform plugin for two-stage pipeline
 
 Exo pipeline integration. An `MlxTbccl` pipeline data plane for exo: pipeline-parallel text generation across a Mac and a Linux CUDA host.
 
-[Documentation](https://exo-boltccl.tensorsofthewall.com/en/latest/) · [GitHub](https://github.com/tensorsofthewall/exo-boltccl)
+[Documentation](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/) · [GitHub](https://github.com/tensorsofthewall/exo-boltccl)
 
 <span class="tb-meta">Separate package, includes libtbccl</span>
 :::
@@ -149,7 +151,7 @@ Bring up the link and verify it before running anything across it.
 
 Install torch-boltccl with the install helper, then run a two-host all-reduce.
 
-[Install helper](getting-started/install-adapters.md) · [torch-boltccl quickstart](https://torch-boltccl.tensorsofthewall.com/en/latest/getting-started/quickstart.html)
+[Install helper](getting-started/install-adapters.md) · [torch-boltccl quickstart](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/getting-started/quickstart.html)
 :::
 
 :::{container} tb-card 
@@ -158,7 +160,7 @@ Install torch-boltccl with the install helper, then run a two-host all-reduce.
 
 Serve a heterogeneous vLLM pipeline across a CUDA node and a Mac.
 
-[vllm-boltccl install guide](https://vllm-boltccl.tensorsofthewall.com/en/latest/getting-started/install.html)
+[vllm-boltccl install guide](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/getting-started/install.html)
 :::
 
 :::{container} tb-card 
@@ -167,7 +169,7 @@ Serve a heterogeneous vLLM pipeline across a CUDA node and a Mac.
 
 Run an exo pipeline across a Mac and a Linux CUDA host.
 
-[exo-boltccl two-host guide](https://exo-boltccl.tensorsofthewall.com/en/latest/guides/two-host.html)
+[exo-boltccl two-host guide](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/guides/two-host.html)
 :::
 ::::
 
