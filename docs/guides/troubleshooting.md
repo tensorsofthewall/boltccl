@@ -43,7 +43,7 @@ Each step is marked **Observe** (it reads state; nothing starts, stops or change
 
 ### Which layer owns the error
 
-Many failures seen while using TBCCL are not caused by TBCCL. Decide from the first words of the message and from where the symptom starts.
+Many failures seen while using BoltCCL are not caused by BoltCCL. Decide from the first words of the message and from where the symptom starts.
 
 ```{table}
 :class: tb-stack tb-stack-owner
@@ -51,7 +51,7 @@ Many failures seen while using TBCCL are not caused by TBCCL. Decide from the fi
 | Layer | What it looks like | What to do |
 |---|---|---|
 | Native TBCCL | a message that starts with a result tag (`protocol_mismatch:`, `timeout:`, `unsupported:`, ...; [errors](../reference/errors.md)) | this guide; report with `tbccl-info --json` |
-| An adapter | a message that starts with `torch-tbccl:`, a vLLM or Exo placement error naming the adapter | the adapter's own troubleshooting guide ([torch-tbccl](https://torch-tbccl.tensorsofthewall.com/en/latest/guides/troubleshooting.html), [vllm-tbccl](https://vllm-tbccl.tensorsofthewall.com/en/latest/guides/troubleshooting.html), [exo-tbccl](https://exo-tbccl.tensorsofthewall.com/en/latest/guides/troubleshooting.html)) |
+| An adapter | a message that starts with `torch-boltccl:`, a vLLM or Exo placement error naming the adapter | the adapter's own troubleshooting guide ([torch-boltccl](https://torch-boltccl.tensorsofthewall.com/en/latest/guides/troubleshooting.html), [vllm-boltccl](https://vllm-boltccl.tensorsofthewall.com/en/latest/guides/troubleshooting.html), [exo-boltccl](https://exo-boltccl.tensorsofthewall.com/en/latest/guides/troubleshooting.html)) |
 | PyTorch, vLLM, Exo, MLX | scheduling, executor, model or discovery behavior with no TBCCL frame in the stack | the framework's own project; the adapter guides name the known upstream behaviors |
 | Operating system | a prompt or block (macOS Local Network, firewall), a port in use, permissions | [Thunderbolt link troubleshooting](thunderbolt-troubleshooting.md) entries 9 and 10; change settings yourself; the link doctor never does |
 | Network configuration | wrong subnet, traffic leaving by Wi-Fi, an MTU that differs between the ends | entries 5 to 8 of the same guide |
@@ -72,7 +72,7 @@ Many failures seen while using TBCCL are not caused by TBCCL. Decide from the fi
 
 | Symptom | Likely cause | Diagnostic | Fix |
 |---|---|---|---|
-| `protocol_mismatch: ... wire protocol ...` | two ranks, or a rank and an adapter, were built against different TBCCL wire protocols (3 versus 4) | `tbccl-info --json` on each machine; the adapter's `info` command | rebuild or reinstall every rank and adapter against the same TBCCL ([versioning](../reference/versioning.md)); wire 3 and wire 4 cannot interoperate |
+| `protocol_mismatch: ... wire protocol ...` | two ranks, or a rank and an adapter, were built against different BoltCCL wire protocols (3 versus 4) | `tbccl-info --json` on each machine; the adapter's `info` command | rebuild or reinstall every rank and adapter against the same BoltCCL ([versioning](../reference/versioning.md)); wire 3 and wire 4 cannot interoperate |
 | `protocol_mismatch: ... communicator` / `duplicate rank` / `rank outside the world` | ranks got different communicator ids, the same rank twice, or a wrong world size | print the id, rank and world size on each rank | share one communicator id and give each process a unique rank |
 | `timeout: ... waiting for the connection(s)` | a peer never connected, or only some connections arrived | `ping`, `ss -ltn` on the peer, `TBCCL_TRACE=1` | start every rank; fix the advertised address; free the control and data ports |
 | address already in use | a stale process, or the data port (control port + 1000) is taken | `ss -ltnp \| grep <port>` | stop the stale process or pick other ports (port 0 lets the kernel choose when you publish the actual endpoints) |
@@ -93,7 +93,7 @@ Bootstrap is bounded: it fails with one of these errors within `bootstrap_timeou
 
 **Symptom.** `ping` answers in both directions, yet a rank reports `timeout: ... waiting for the connection(s)` or hangs at start.
 
-**What that means.** `ping` proves an ICMP path between two addresses. TBCCL needs TCP connections between the ranks' control and data ports, in both directions, over the address each rank advertised. A firewall, a wrong advertised address or traffic leaving by another interface breaks the second without touching the first.
+**What that means.** `ping` proves an ICMP path between two addresses. BoltCCL needs TCP connections between the ranks' control and data ports, in both directions, over the address each rank advertised. A firewall, a wrong advertised address or traffic leaving by another interface breaks the second without touching the first.
 
 **Checks.** The route and environment commands are observations. The connection test is an **action**: it opens one TCP connection and closes it at once, which the listening side may log as a failed handshake, so run it only when no job you care about is starting. The link doctor's listener on a spare port (`--listen` / `--tcp-port`) tests the same path without touching a running job. Run them while the listening side is waiting.
 
@@ -121,4 +121,4 @@ Check the [benchmark methodology](../development/benchmark-methodology.md): neve
 
 ## When to ask for help
 
-Escalate when the checks above isolate the layer and the layer is TBCCL, or when you cannot isolate it. Collect `tbccl-info --json` from every machine, the exact error text, `python3 tools/collect_diagnostics.py` output (it reports versions and interface names, never your files or secrets, and uploads nothing) and what each rank was doing. See [diagnostics](diagnostics.md) and [getting help](../project/getting-help.md). Security problems follow the [security policy](../project/security-policy.md).
+Escalate when the checks above isolate the layer and the layer is BoltCCL, or when you cannot isolate it. Collect `tbccl-info --json` from every machine, the exact error text, `python3 tools/collect_diagnostics.py` output (it reports versions and interface names, never your files or secrets, and uploads nothing) and what each rank was doing. See [diagnostics](diagnostics.md) and [getting help](../project/getting-help.md). Security problems follow the [security policy](../project/security-policy.md).

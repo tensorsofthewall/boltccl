@@ -68,7 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [host, cuda]
+        variant: [host, cuda, host-native, cuda-native]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -154,7 +154,7 @@ jobs:
           cp parts/cuda-toolkit-packages.txt staging/ || true
           EPOCH=$(date -u -d "@$(git log -1 --format=%ct)" +%Y-%m-%dT%H:%M:%SZ)
           for a in staging/tbccl-*.tar.gz; do
-            python tools/release_metadata.py sbom "$a" --out "$a.spdx.json" --repo tbccl --commit "$GITHUB_SHA" --epoch "$EPOCH" --homepage https://tbccl.tensorsofthewall.com/
+            python tools/release_metadata.py sbom "$a" --out "$a.spdx.json" --repo tbccl --commit "$GITHUB_SHA" --epoch "$EPOCH" --homepage https://boltccl.tensorsofthewall.com/
             python tools/release_metadata.py check-sbom "$a.spdx.json" "$a"
           done
           python tools/release_metadata.py sums staging

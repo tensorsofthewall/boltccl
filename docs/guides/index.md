@@ -9,6 +9,8 @@ orphan: true
 
 c-api-quickstart
 thunderbolt-link
+native-verbs
+frameworks
 thunderbolt-troubleshooting
 diagnostics
 troubleshooting

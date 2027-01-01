@@ -25,7 +25,7 @@ C++ messages start with a lowercase tag that matches the code: `invalid_argument
 
 | Message contains | Meaning | What to check |
 |---|---|---|
-| `protocol_mismatch: ... wire protocol` | a peer speaks a different wire protocol version | rebuild every rank and every adapter against the same installed TBCCL package ([Versioning](versioning.md)) |
+| `protocol_mismatch: ... wire protocol` | a peer speaks a different wire protocol version | rebuild every rank and every adapter against the same installed BoltCCL package ([Versioning](versioning.md)) |
 | `protocol_mismatch: ... communicator` or `duplicate rank` | ranks were started with different communicator ids, or two processes claim one rank | every rank must receive the same id and a unique rank |
 | `timeout: ... waiting for the connection(s)` | a peer did not connect all its connections within `bootstrap_timeout` | the peer is running, its endpoint is reachable and was published correctly |
 | `protocol_mismatch: ... size mismatch` | a P2P receive was posted for a different byte count than the sender sent | match send and receive sizes |

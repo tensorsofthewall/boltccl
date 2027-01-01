@@ -73,6 +73,9 @@ public:
     // send()/recv() twice. recv_framed() fills `header`, calls `validate(header)` as soon as the header is complete and BEFORE
     // waiting for any more payload (a payload shorter than expected would otherwise block forever), then fills `data`. If
     // `validate` throws, the exception propagates and no further bytes are read. A read never exceeds `bytes` of payload.
+    // `validate` may run on a thread of the implementation, with that implementation's internal locks held: it must return
+    // quickly, must not block and must not call the transport. An implementation that has already announced room for the
+    // payload may fail as a whole when `validate` throws; nothing is written to `data` either way.
     virtual void send_framed(const void *header, std::size_t header_bytes, const void *data, std::size_t bytes)
     {
         send(header, header_bytes);
@@ -142,6 +145,20 @@ protected:
 // The library ships exactly one implementation: TcpTransport, adapting the
 // existing Connection this header already defines. No other transport
 // is implemented (see docs/concepts/transports.md).
+// A receive that was posted and is waited for separately (Transport::post_recv). The transport may write into the buffer from the post until the receive is terminal, so the buffer
+// must stay valid until wait() returned or threw, or wait_terminal() returned; destroying the object does not end the receive. Receives posted on one transport complete in post
+// order (the stream's byte order), and a blocking recv() issued after a post receives the bytes after it.
+class PostedRecv
+{
+public:
+    virtual ~PostedRecv() = default;
+    // Blocks until the receive is terminal. Throws like Transport::recv() on failure, and only once the receive is terminal.
+    virtual void wait() = 0;
+    // Blocks until the receive is terminal and never throws. A receive becomes terminal on completion, on failure, or on the transport's abort; a transport does not promise to end one
+    // whose peer is alive and silent by itself, so a caller that gives up on a receive aborts the transport first.
+    virtual void wait_terminal() noexcept = 0;
+};
+
 class Transport
 {
 public:
@@ -171,6 +188,12 @@ public:
         validate(header);
         recv(data, bytes);
     }
+
+    // Optional capability (default: none, returns null and posts nothing): post a receive without waiting, so that a caller can keep the next receive posted (and its window granted)
+    // while the previous one completes. See PostedRecv. A transport without it keeps the blocking recv(); callers fall back to that.
+    virtual std::unique_ptr<PostedRecv> post_recv(void * /*data*/, std::size_t /*bytes*/) { return nullptr; }
+    // True when post_recv() will post (so a caller can size its buffers for it before the first call).
+    virtual bool can_post_recv() const noexcept { return false; }
 
     virtual TransportCapabilities capabilities() const noexcept = 0;
 

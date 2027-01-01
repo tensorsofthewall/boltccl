@@ -45,12 +45,12 @@ against this convention:
   does not change meaningfully -- if it does, verification was
   contaminating the measurement.
 
-## Reporting rules for any TBCCL measurement
+## Reporting rules for any BoltCCL measurement
 
 Added with the shared harness `tools/benchmark_allreduce.py`, which follows the rule above and writes a machine-readable result file.
 
-1. **Say what it was.** Record the TBCCL, adapter and framework versions, the platform, the backend, the dtype, the sizes, the warmup, iteration and repeat counts, and whether the ranks shared one machine. The harness writes all of this into its JSON file; a number without it is not a result.
-2. **Name the transport honestly.** TBCCL is TCP over IPv4, and over a Thunderbolt link it is IP over Thunderbolt. It is not RDMA, and results must never be described as RDMA or compared to RDMA figures.
+1. **Say what it was.** Record the BoltCCL, adapter and framework versions, the platform, the backend, the dtype, the sizes, the warmup, iteration and repeat counts, and whether the ranks shared one machine. The harness writes all of this into its JSON file; a number without it is not a result.
+2. **Name the transport honestly.** BoltCCL is TCP over IPv4, and over a Thunderbolt link it is IP over Thunderbolt. It is not RDMA, and results must never be described as RDMA or compared to RDMA figures.
 3. **Loopback is for comparing builds, not for claiming speed.** Two processes on one host measure that host's software and memory overhead. They can show that a change made a loop faster or slower; they say nothing about a network.
 4. **Compare like with like.** The baseline runs the same sizes, the same loop, the same machine and the same moment (for example `--backend gloo`), not a figure from another setup or a vendor's page.
 5. **Report spread, not one number.** Use the median of several timed loops and keep the minimum and maximum. Repeat on another day before believing a difference.
@@ -59,4 +59,4 @@ Added with the shared harness `tools/benchmark_allreduce.py`, which follows the 
 
 ## The benchmark suite
 
-`benchmarks/suite/` applies these conventions to the benchmark executables TBCCL already has and records every result with its configuration, build provenance, timing method, completion semantics and verification status. Usage, safety rules and the result schema are in the [benchmark suite guide](benchmark-suite.md); what each native benchmark times is in the [benchmark inventory](benchmark-suite-inventory.md); the reviewed measurements taken so far are summarised in the [performance evaluation](performance-evaluation.md). The suite adds no methodology of its own: where this page and the suite disagree, this page is authoritative and the suite is wrong.
+`benchmarks/suite/` applies these conventions to the benchmark executables BoltCCL already has and records every result with its configuration, build provenance, timing method, completion semantics and verification status. Usage, safety rules and the result schema are in the [benchmark suite guide](benchmark-suite.md); what each native benchmark times is in the [benchmark inventory](benchmark-suite-inventory.md); the reviewed measurements taken so far are summarised in the [performance evaluation](performance-evaluation.md). The suite adds no methodology of its own: where this page and the suite disagree, this page is authoritative and the suite is wrong.

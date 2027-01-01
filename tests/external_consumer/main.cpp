@@ -170,9 +170,14 @@ namespace
                     expect(!w.has_error() && v[0] == 6.0f && v[63] == 6.0f, "3-rank all_reduce");
                     bool rejected = false;
                     try { comm->all_reduce(view, view, 32, tbccl::DataType::Float16, tbccl::ReduceOp::Sum); }
-                    catch (const std::runtime_error &e) { rejected = std::string(e.what()).find("N>2") != std::string::npos; }
+                    // A rejected collective aborts the communicator at every group size (core correctness), so a rank that is slower than a peer may see the peer's abort
+                    // ("communicator is in a failed state ... N>2") instead of its own rejection: both name the reason. Nothing may run on the communicator afterwards.
+                    catch (const std::exception &e) { rejected = std::string(e.what()).find("N>2") != std::string::npos; }
                     expect(rejected, "Float16 N>2 rejected");
-                    comm->barrier().wait();
+                    bool still_usable = true;
+                    try { auto b = comm->barrier(); b.wait(); still_usable = !b.has_error() ? true : false; }
+                    catch (const std::exception &) { still_usable = false; }
+                    expect(!still_usable, "the communicator is aborted after a rejected collective");
                 }
                 catch (const std::exception &e)
                 {

@@ -1,4 +1,5 @@
 #include "cuda_external_async_backend.hpp"
+#include "cuda_pointer_type.hpp"
 
 #include <tbccl/error.hpp>
 
@@ -35,6 +36,54 @@ namespace
 #define TBCCL_EXTERNAL_CUDA_CHECK(expr) \
     ::tbccl_bench::tensor::check_cuda((expr), #expr)
 
+namespace
+{
+
+    // Copies and kernels run on TBCCL's own threads, whose current device is not the caller's.
+    class DeviceScope
+    {
+    public:
+        explicit DeviceScope(int device)
+        {
+            TBCCL_EXTERNAL_CUDA_CHECK(cudaGetDevice(&previous_));
+            if (device != previous_)
+            {
+                TBCCL_EXTERNAL_CUDA_CHECK(cudaSetDevice(device));
+                changed_ = true;
+            }
+        }
+        ~DeviceScope()
+        {
+            if (changed_) cudaSetDevice(previous_);
+        }
+        DeviceScope(const DeviceScope &) = delete;
+        DeviceScope &operator=(const DeviceScope &) = delete;
+
+    private:
+        int previous_ = 0;
+        bool changed_ = false;
+    };
+
+    int device_of(const void *pointer, int declared)
+    {
+        cudaPointerAttributes attributes{};
+        TBCCL_EXTERNAL_CUDA_CHECK(cudaPointerGetAttributes(&attributes, pointer));
+        static_assert(cudaMemoryTypeUnregistered == kCudaTypeUnregistered && cudaMemoryTypeHost == kCudaTypeHost && cudaMemoryTypeDevice == kCudaTypeDevice &&
+                      cudaMemoryTypeManaged == kCudaTypeManaged);
+        if (const char *problem = cuda_buffer_type_problem(static_cast<int>(attributes.type)))
+        {
+            throw tbccl::Error(tbccl::ErrorCode::InvalidArgument, std::string("invalid_argument: a MemoryKind::Cuda buffer ") + problem);
+        }
+        if (declared >= 0 && attributes.device != declared)
+        {
+            throw tbccl::Error(tbccl::ErrorCode::InvalidArgument,
+                "invalid_argument: CUDA buffer is on device " + std::to_string(attributes.device) + " but device_ordinal is " + std::to_string(declared));
+        }
+        return attributes.device;
+    }
+
+} // namespace
+
 struct CudaStagingResources::State
 {
     mutable std::mutex mutex; // guards the pinned block and its counters; also the "lease" for its use
@@ -46,6 +95,7 @@ struct CudaStagingResources::State
     std::mutex device_mutex;
     std::shared_ptr<void> device_block;
     std::size_t device_cap = 0;
+    int device_block_device = -1;
     std::atomic<std::uint64_t> device_alloc{0};
     std::atomic<std::uint64_t> device_free{0};
 };
@@ -97,11 +147,12 @@ void CudaStagingResources::with_pinned(std::size_t bytes, const std::function<vo
     fn(s_->pinned);
 }
 
-std::shared_ptr<void> CudaStagingResources::acquire_device_scratch(std::size_t bytes)
+std::shared_ptr<void> CudaStagingResources::acquire_device_scratch(std::size_t bytes, int device)
 {
     std::lock_guard<std::mutex> lock(s_->device_mutex);
-    if (!s_->device_block || s_->device_cap < bytes)
+    if (!s_->device_block || s_->device_cap < bytes || s_->device_block_device != device)
     {
+        const DeviceScope scope(device);
         void *fresh = nullptr;
         TBCCL_EXTERNAL_CUDA_CHECK(cudaMalloc(&fresh, bytes));
         s_->device_alloc.fetch_add(1);
@@ -112,6 +163,7 @@ std::shared_ptr<void> CudaStagingResources::acquire_device_scratch(std::size_t b
             state->device_free.fetch_add(1);
         });
         s_->device_cap = bytes;
+        s_->device_block_device = device;
     }
     return s_->device_block;
 }
@@ -138,6 +190,7 @@ struct CudaExternalAsyncBackend::Impl
     std::shared_ptr<void> scratch_lease;             // keeps a shared device scratch block alive
 
     void *device_ptr = nullptr;
+    int device = 0;
     bool owns_device_ptr = false;
     std::size_t bytes = 0;
 
@@ -162,7 +215,8 @@ CudaExternalAsyncBackend::CudaExternalAsyncBackend(
     void *external_device_ptr,
     std::size_t bytes,
     void *shared_copy_stream,
-    std::shared_ptr<CudaStagingResources> resources)
+    std::shared_ptr<CudaStagingResources> resources,
+    int device)
     : impl_(std::make_unique<Impl>())
 {
     int device_count = 0;
@@ -176,6 +230,10 @@ CudaExternalAsyncBackend::CudaExternalAsyncBackend(
 
     impl_->bytes = bytes;
     impl_->resources = std::move(resources);
+    if (external_device_ptr != nullptr) impl_->device = device_of(external_device_ptr, device);
+    else if (device >= 0) impl_->device = device;
+    else TBCCL_EXTERNAL_CUDA_CHECK(cudaGetDevice(&impl_->device));
+    const DeviceScope scope(impl_->device);
     if (external_device_ptr != nullptr)
     {
         impl_->device_ptr = external_device_ptr;
@@ -183,7 +241,7 @@ CudaExternalAsyncBackend::CudaExternalAsyncBackend(
     }
     else if (bytes > 0 && impl_->resources)
     {
-        impl_->scratch_lease = impl_->resources->acquire_device_scratch(bytes);
+        impl_->scratch_lease = impl_->resources->acquire_device_scratch(bytes, impl_->device);
         impl_->device_ptr = impl_->scratch_lease.get();
         impl_->owns_device_ptr = false;
     }
@@ -216,6 +274,7 @@ CudaExternalAsyncBackend::~CudaExternalAsyncBackend() = default;
 void CudaExternalAsyncBackend::wait_for_producer_stream(void *producer_stream)
 {
     if (producer_stream == nullptr) return;
+    const DeviceScope scope(impl_->device);
     auto producer = static_cast<cudaStream_t>(producer_stream);
     TBCCL_EXTERNAL_CUDA_CHECK(cudaEventRecord(impl_->ready_event, producer));
     TBCCL_EXTERNAL_CUDA_CHECK(cudaStreamWaitEvent(impl_->stream, impl_->ready_event, 0));
@@ -229,6 +288,7 @@ void CudaExternalAsyncBackend::stage_source_chunk(const tbccl::Chunk &chunk, voi
         throw tbccl::Error(tbccl::ErrorCode::InternalError, "CudaExternalAsyncBackend::stage_source_chunk: chunk exceeds buffer bytes");
     }
 
+    const DeviceScope scope(impl_->device);
     auto *source = static_cast<const std::uint8_t *>(impl_->device_ptr) + chunk.offset;
     auto copy_out = [&](void *pinned) {
         TBCCL_EXTERNAL_CUDA_CHECK(cudaMemcpyAsync(pinned, source, chunk.size, cudaMemcpyDeviceToHost, impl_->stream));
@@ -247,6 +307,7 @@ void CudaExternalAsyncBackend::commit_destination_chunk(const tbccl::Chunk &chun
         throw tbccl::Error(tbccl::ErrorCode::InternalError, "CudaExternalAsyncBackend::commit_destination_chunk: chunk exceeds buffer bytes");
     }
 
+    const DeviceScope scope(impl_->device);
     auto *destination = static_cast<std::uint8_t *>(impl_->device_ptr) + chunk.offset;
     auto copy_in = [&](void *pinned) {
         std::memcpy(pinned, staging, chunk.size);
@@ -258,6 +319,8 @@ void CudaExternalAsyncBackend::commit_destination_chunk(const tbccl::Chunk &chun
 }
 
 void *CudaExternalAsyncBackend::device_ptr() const noexcept { return impl_->device_ptr; }
+int CudaExternalAsyncBackend::device() const noexcept { return impl_->device; }
+void *CudaExternalAsyncBackend::copy_stream() const noexcept { return impl_->stream; }
 std::size_t CudaExternalAsyncBackend::capacity() const noexcept { return impl_->bytes; }
 
 namespace
@@ -352,6 +415,8 @@ CudaExternalReduceBackend::CudaExternalReduceBackend(void *local_and_output_devi
 
 void CudaExternalReduceBackend::reduce_sum(std::size_t count, tbccl::DataType datatype)
 {
+    if (count == 0) return;
+    const DeviceScope scope(device_of(local_and_output_, -1));
     auto stream = static_cast<cudaStream_t>(stream_);
     switch (datatype)
     {

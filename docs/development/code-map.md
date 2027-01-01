@@ -23,4 +23,4 @@ Where to start reading, by topic. It is a map to the directories and the first f
 
 Metal shared memory has no separate source file: a `MetalShared` buffer is the CPU-visible pointer of a shared `MTLBuffer`, so the transport treats it like host memory (`src/core/host_pointer_backend.hpp`). The Metal device tests are `tests/communicator_metal_test.mm`.
 
-The adapters (torch-tbccl, vllm-tbccl, exo-tbccl) are separate repositories with their own code maps; see [where should this change go?](where-should-this-change-go.md).
+The adapters (torch-boltccl, vllm-boltccl, exo-boltccl) are separate repositories with their own code maps; see [where should this change go?](where-should-this-change-go.md).

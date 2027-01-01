@@ -1,17 +1,17 @@
 # Versioning and compatibility
 
-TBCCL tracks four independent versions. They change for different reasons and must not be confused.
+BoltCCL tracks four independent versions. They change for different reasons and must not be confused.
 
 | What | Where it is defined | Current value | Changes when |
 |---|---|---|---|
-| Package version | `project(VERSION ...)` in `CMakeLists.txt`; `tbcclGetPackageVersion` | 0.7.1 | a release is made |
+| Package version | `project(VERSION ...)` in `CMakeLists.txt`; `tbcclGetPackageVersion` | 0.8.0 | a release is made |
 | C ABI version | `TBCCL_C_ABI_VERSION` in `tbccl.h`; `tbcclGetAbiVersion` | 1 | the C ABI is broken (not planned) |
 | Wire protocol version | `kWireProtocolVersion` in `include/tbccl/rank_directory.hpp` | 4 | what ranks exchange on the network changes incompatibly |
 | Endpoint blob format | `tbcclEndpointBlob.format_version` | 1 | the bootstrap blob layout changes |
 
-The ecosystem-wide table of which project versions work together is the [compatibility matrix](compatibility-matrix.md). The machine-readable form of the first three rows is `compatibility.json` at the repository root; `scripts/check_compatibility_manifest.py` (run in CI and by `make check-compat`) fails if it disagrees with the sources. TBCCL owns this file; each adapter keeps its own manifest of the frameworks, Python versions and platforms it supports and refers to the C ABI and wire protocol versions defined here.
+The ecosystem-wide table of which project versions work together is the [compatibility matrix](compatibility-matrix.md). The machine-readable form of the first three rows is `compatibility.json` at the repository root; `scripts/check_compatibility_manifest.py` (run in CI and by `make check-compat`) fails if it disagrees with the sources. BoltCCL owns this file; each adapter keeps its own manifest of the frameworks, Python versions and platforms it supports and refers to the C ABI and wire protocol versions defined here.
 
-Adapter packages (torch-tbccl, vllm-tbccl, exo-tbccl) have their own package versions and their own framework compatibility ranges; they declare which C ABI and wire protocol versions they were built and validated against.
+Adapter packages (torch-boltccl, vllm-boltccl, exo-boltccl) have their own package versions and their own framework compatibility ranges; they declare which C ABI and wire protocol versions they were built and validated against.
 
 ## Compatibility rules
 
@@ -26,8 +26,8 @@ Wire protocol 4 adds a second data connection per peer pair (see [Ordering domai
 
 **Rejection behavior.** The accepting side checks the handshake's wire version first. A mismatch is answered with a rejection, so both sides fail promptly with an error of the form `protocol_mismatch: ... wire protocol ...` (the C ABI reports `TBCCL_PROTOCOL_MISMATCH`). It is bounded by the bootstrap timeout, no payload moves, and nothing hangs. Both directions are tested: wire 3 dialing wire 4, and wire 4 dialing wire 3.
 
-If you see this error, check that every rank, and every adapter linked against TBCCL, was built against the same installed TBCCL package; rebuild the adapters (torch-tbccl, exo-tbccl) against the new prefix.
+If you see this error, check that every rank, and every adapter linked against BoltCCL, was built against the same installed BoltCCL package; rebuild the adapters (torch-boltccl, exo-boltccl) against the new prefix.
 
 ## Release status
 
-The current tree is the final release 0.7.1: the CMake package version and the public version string (`tbccl-info`, `tbccl/version.h`, `BUILDINFO.json`, archive names) are both `0.7.1`; `TBCCL_PUBLIC_VERSION` can add an `rcN` suffix for a candidate build. Documentation labelled "latest" describes the development branch; `stable` points at the latest final release.
+The current tree is the final release 0.8.0: the CMake package version and the public version string (`tbccl-info`, `tbccl/version.h`, `BUILDINFO.json`, archive names) are both `0.8.0`; `TBCCL_PUBLIC_VERSION` can add an `rcN` suffix for a candidate build. Documentation labelled "latest" describes the development branch; `stable` points at the latest final release.

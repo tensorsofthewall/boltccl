@@ -1,8 +1,8 @@
 # Two machines over Thunderbolt: first-time setup
 
-This tutorial takes two computers that have never been connected and ends with a verified IP link between them over a Thunderbolt cable. After it, the framework pages show how to run a collective across the link ([PyTorch](https://torch-tbccl.tensorsofthewall.com/en/latest/getting-started/quickstart.html), [vLLM](https://vllm-tbccl.tensorsofthewall.com/en/latest/), [Exo](https://exo-tbccl.tensorsofthewall.com/en/latest/)).
+This tutorial takes two computers that have never been connected and ends with a verified IP link between them over a Thunderbolt cable. After it, the framework pages show how to run a collective across the link ([PyTorch](https://torch-boltccl.tensorsofthewall.com/en/latest/getting-started/quickstart.html), [vLLM](https://vllm-boltccl.tensorsofthewall.com/en/latest/), [Exo](https://exo-boltccl.tensorsofthewall.com/en/latest/)).
 
-It sets up the network only. It does not need TBCCL, PyTorch or a GPU, and nothing in it requires an administrator password except where a step says so.
+It sets up the network only. It does not need BoltCCL, PyTorch or a GPU, and nothing in it requires an administrator password except where a step says so.
 
 ```{note}
 **What has been tested.** The procedure was run once on one pair: an Apple silicon Mac mini (macOS 26.5.1) and an x86-64 Linux desktop (kernel 6.18, NetworkManager 1.56.1, firewalld) with an Intel Thunderbolt 4 controller, joined by a Thunderbolt cable, at the default MTU (1500) with the `192.168.77.x` addresses below. Ping and TCP passed in both directions, a two-host PyTorch all-reduce passed on CPU tensors and with CUDA on Linux plus MPS on the Mac, and about 4.2 MB per direction showed up on the Thunderbolt interface counters for a 4 MiB tensor (section 4 of the PyTorch two-host quickstart).
@@ -24,16 +24,16 @@ Every command block is labelled with the machine it runs on: **Mac** or **Linux*
 
 ### What this link is, and what it is not
 
-The link here is **Thunderbolt IP networking**: the cable carries ordinary Ethernet-style frames and each computer gets a network interface with an IP address. TBCCL's collectives travel as normal TCP over it.
+The link here is **Thunderbolt IP networking**: the cable carries ordinary Ethernet-style frames and each computer gets a network interface with an IP address. BoltCCL's collectives travel as normal TCP over it.
 
-It is not PCIe tunnelling (an external GPU or storage enclosure), it is not a Thunderbolt dock, and it is not RDMA. TBCCL does not use hardware RDMA over this link. Expect an ordinary TCP link whose round trip is a few tenths of a millisecond, and bandwidth well below the cable's headline figure.
+It is not PCIe tunnelling (an external GPU or storage enclosure), it is not a Thunderbolt dock, and it is not RDMA. BoltCCL does not use hardware RDMA over this link. Expect an ordinary TCP link whose round trip is a few tenths of a millisecond, and bandwidth well below the cable's headline figure.
 
 ### The checker you will use
 
 `tools/thunderbolt_link_doctor.py` is a single standard-library Python file that only reads state. It never changes addresses, routes, MTU, firewall rules or device authorization, never loads modules and never resets anything. You can use it without installing TBCCL:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/tensorsofthewall/tbccl/main/tools/thunderbolt_link_doctor.py
+curl -fsSLO https://raw.githubusercontent.com/tensorsofthewall/boltccl/main/tools/thunderbolt_link_doctor.py
 python3 thunderbolt_link_doctor.py            # local checks only
 ```
 
@@ -252,7 +252,7 @@ Replies take a few tenths of a millisecond (about 0.2 to 0.9 ms on the tested pa
 
 ### 7.3 A real TCP connection
 
-TBCCL uses TCP, not ping, so test TCP in **both** directions. The doctor includes a harmless echo listener that only accepts connections on the address you give it and stops by itself after two minutes.
+BoltCCL uses TCP, not ping, so test TCP in **both** directions. The doctor includes a harmless echo listener that only accepts connections on the address you give it and stops by itself after two minutes.
 
 On the Mac, start the listener, then on Linux connect to it:
 
@@ -269,7 +269,7 @@ The first time a program listens or connects on the local network, macOS can sho
 
 ### 7.4 Leave it running and try something real
 
-Once ping and TCP pass in both directions, the link is ready. The next step is a collective: install `torch-tbccl` on both machines and run the [two-host all-reduce](https://torch-tbccl.tensorsofthewall.com/en/latest/getting-started/quickstart.html). Use the addresses from this page.
+Once ping and TCP pass in both directions, the link is ready. The next step is a collective: install `torch-boltccl` on both machines and run the [two-host all-reduce](https://torch-boltccl.tensorsofthewall.com/en/latest/getting-started/quickstart.html). Use the addresses from this page.
 
 ## 8. Permissions and firewalls
 
@@ -298,7 +298,7 @@ nmcli connection modify thunderbolt-direct connection.zone thunderbolt
 nmcli connection up thunderbolt-direct
 ```
 
-and the TCP check then passed. That is a change to what the firewall allows on this interface, so decide it yourself: use a zone you already trust for this cable, or create one that allows only the peer (for example with `sudo firewall-cmd --permanent --new-zone=thunderbolt`, then add a source of `192.168.77.1/32` and the services you need, then `sudo firewall-cmd --reload`). Assigning an existing zone was tested; creating a zone and using `trusted` were not. TBCCL and PyTorch's rendezvous pick ports at run time, so allowing one port is not enough: allow traffic from the peer's address on this interface only. With `ufw` or plain `nftables` use the equivalent rule for the interface and the peer's address. Do not disable the firewall.
+and the TCP check then passed. That is a change to what the firewall allows on this interface, so decide it yourself: use a zone you already trust for this cable, or create one that allows only the peer (for example with `sudo firewall-cmd --permanent --new-zone=thunderbolt`, then add a source of `192.168.77.1/32` and the services you need, then `sudo firewall-cmd --reload`). Assigning an existing zone was tested; creating a zone and using `trusted` were not. BoltCCL and PyTorch's rendezvous pick ports at run time, so allowing one port is not enough: allow traffic from the peer's address on this interface only. With `ufw` or plain `nftables` use the equivalent rule for the interface and the peer's address. Do not disable the firewall.
 
 ## 9. Disconnect cleanly
 

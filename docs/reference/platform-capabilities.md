@@ -9,7 +9,7 @@ What works where. "Validated" means exercised by the project's tests; see [Valid
 | Linux x86-64 | host-only, or with CUDA (`-DTBCCL_ENABLE_CUDA=ON`) | `Host`, `Cuda` | validated with an NVIDIA GPU |
 | macOS arm64 | host-only, or with Metal (`-DTBCCL_ENABLE_METAL=ON`) | `Host`, `MetalShared` | validated on Apple silicon |
 
-The C ABI header's layouts are pinned by static assertions for LP64 Linux and macOS (arm64 and x86-64). TCP over IPv4 is the only transport. Windows is neither built nor tested.
+The C ABI header's layouts are pinned by static assertions for LP64 Linux and macOS (arm64 and x86-64). TCP over IPv4 is the ordinary transport; the experimental native Verbs transport (two ranks, Linux and macOS with the Thunderbolt-RDMA driver) is the only other one. Windows is neither built nor tested.
 
 ## Operations by world size
 
@@ -43,4 +43,4 @@ Only `Sum` is available through `Communicator::all_reduce` and the C `tbcclAllRe
 
 ## Not supported
 
-Hidden rendezvous bootstrap, group start/end calls, user tags, communicator split, shrink or grow, fault recovery, FP8 or INT4 reductions, non-IPv4 endpoints, RDMA or other non-TCP transports. See {doc}`../adr/0008-nonblocking-submission-without-group-calls` for the group-call decision.
+Hidden rendezvous bootstrap, group start/end calls, user tags, communicator split, shrink or grow, fault recovery, FP8 or INT4 reductions, non-IPv4 endpoints, transports other than TCP and the experimental two-rank native Verbs transport. See {doc}`../adr/0008-nonblocking-submission-without-group-calls` for the group-call decision.

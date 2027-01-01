@@ -1,10 +1,10 @@
 # Low-precision arithmetic vs opaque quantized payloads
 
-TBCCL supports two different things, and keeps them apart on purpose.
+BoltCCL supports two different things, and keeps them apart on purpose.
 
 | | A. Arithmetic reduction types | B. Opaque byte transport |
 |---|---|---|
-| What TBCCL does | combines two buffers element by element (`all_reduce`, `reduce`, `reduce_scatter`) | moves bytes unchanged (`send`/`recv`, `broadcast`, `all_gather`) |
+| What BoltCCL does | combines two buffers element by element (`all_reduce`, `reduce`, `reduce_scatter`) | moves bytes unchanged (`send`/`recv`, `broadcast`, `all_gather`) |
 | What it must understand | element type, element count, reduction op | nothing: `BufferView{kind, pointer, bytes}` |
 | Public API shape | `BufferView` + `count` + `DataType` + `ReduceOp` | `BufferView` only (P2P also takes a size-check hint, see below) |
 | Examples | Float16, BFloat16, Float32, Float64, Int8, UInt8, Int32, Int64 | FP8 (E4M3, E5M2, ...), INT8 weights, packed INT4/FP4 weights, scales, zero points, any future format |
@@ -54,19 +54,19 @@ for (const tbccl::BufferView *v : {&packed, &scales, &zeros})
 ```
 
 ```python
-# the same through torch.distributed (torch-tbccl): any dense dtype is byte-generic for send/recv, broadcast and all_gather
+# the same through torch.distributed (torch-boltccl): any dense dtype is byte-generic for send/recv, broadcast and all_gather
 for t in (packed_uint8, scales_fp16, zeros_int8):
     dist.send(t, dst=1)
 ```
 
-TBCCL does **not** know what the scales mean, how to dequantize, how groups are arranged, or that the weights are 4-bit. The receiver gets exactly the sender's bytes; the shape and layout
+BoltCCL does **not** know what the scales mean, how to dequantize, how groups are arranged, or that the weights are 4-bit. The receiver gets exactly the sender's bytes; the shape and layout
 metadata (rows, columns, group size, packing order) is shared between the two framework processes by whatever means they already use. The same holds for FP8 words: an E4M3 and an E5M2 tensor are
 both just bytes (NaN encodings and negative zero survive, because nothing is converted).
 
 ### Future formats (FP4, MXFP4, NVFP4, sub-byte formats)
 
 The opaque approach needs no change for them: a packed FP4 tensor is a byte buffer, and an MX/NV block-scaled format is a payload buffer plus one or more scale buffers, transported as separate
-buffers exactly like the INT4 bundle above, provided the owning framework transfers every metadata buffer the receiver needs. No special case is ever added to TBCCL. An arithmetic reduction on
+buffers exactly like the INT4 bundle above, provided the owning framework transfers every metadata buffer the receiver needs. No special case is ever added to BoltCCL. An arithmetic reduction on
 such a format would need its own design (a separate storage-format concept, not an element-count `DataType`); sub-byte elements cannot be described by `count * datatype_size`.
 
 ## Where this is tested
@@ -75,4 +75,4 @@ such a format would need its own design (a separate storage-format concept, not 
 * `tests/reduction_low_precision_test.cpp`, `tests/reduction_int8_test.cpp`: host arithmetic (conversions proven by construction; all 65536 Int8/UInt8 pairs) and the real N=2 collectives.
 * `tests/reduction_low_precision_cuda_test.cpp`: device == host bit for bit (all 2^32 pairs with `TBCCL_EXHAUSTIVE_LOWP=1`), Communicator paths CUDA<->Host both orientations and CUDA<->CUDA, delayed producer on a non-blocking stream.
 * `tests/byte_transport_formats_test.cpp`: FP8 words, 16-bit/int8 buffers, a packed-int4 bundle with scales and zero points, and random bytes through send/recv, broadcast and all_gather, Host and CUDA.
-* torch-tbccl `tests/test_lowprecision.py` and `tests/test_byte_transport.py`: the same through `torch.distributed` with real `torch.float8_e4m3fn` / `torch.float8_e5m2` tensors, packed-int4 bundles and every dtype this torch build provides.
+* torch-boltccl `tests/test_lowprecision.py` and `tests/test_byte_transport.py`: the same through `torch.distributed` with real `torch.float8_e4m3fn` / `torch.float8_e5m2` tensors, packed-int4 bundles and every dtype this torch build provides.

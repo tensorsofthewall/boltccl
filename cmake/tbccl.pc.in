@@ -7,4 +7,4 @@ Description: Thunderbolt Collective Communication Library (static C++ runtime an
 Version: @PROJECT_VERSION@
 Cflags: -I${includedir}
 Libs: -L${libdir} -ltbccl_c @TBCCL_PC_CUDA_LIBS@-ltbccl
-Libs.private: -lpthread
+Libs.private: -lpthread@TBCCL_PC_VERBS_LIBS@

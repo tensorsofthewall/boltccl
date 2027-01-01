@@ -4,7 +4,7 @@ Technical guidance for contributors and coding agents working in this repository
 
 ## Purpose
 
-TBCCL is a C++17 collective-communication runtime with a stable C ABI. It moves tensors between heterogeneous machines (for example Linux/NVIDIA and a Mac) over TCP, including a direct Thunderbolt 4 link. It is a transport and collectives library only: it has no notion of models, placement or any ML framework.
+BoltCCL is a C++17 collective-communication runtime with a stable C ABI. It moves tensors between heterogeneous machines (for example Linux/NVIDIA and a Mac) over TCP, including a direct Thunderbolt 4 link. It is a transport and collectives library only: it has no notion of models, placement or any ML framework.
 
 ## Layout
 
@@ -18,7 +18,7 @@ TBCCL is a C++17 collective-communication runtime with a stable C ABI. It moves 
 | `benchmarks/tensor/` | Optional CUDA and Metal device backends |
 | `tests/`, `tools/`, `benchmarks/`, `examples/`, `scripts/` | Tests, diagnostics, benchmarks, examples, helper scripts |
 
-Consumers (`torch-tbccl`, `vllm-tbccl`, `exo-tbccl`) live in separate repositories and depend on an installed TBCCL package. TBCCL never depends on them.
+Consumers (`torch-boltccl`, `vllm-boltccl`, `exo-boltccl`) live in separate repositories and depend on an installed BoltCCL package. BoltCCL never depends on them.
 
 ## Architecture boundaries
 

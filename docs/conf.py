@@ -6,9 +6,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
-project = "TBCCL"
+project = "BoltCCL"
 author = "TBCCL contributors"
-copyright = "TBCCL contributors"
+copyright = "BoltCCL contributors"
 
 _m = re.search(r"VERSION\s+(\d+\.\d+\.\d+)", (ROOT / "CMakeLists.txt").read_text(), re.M)
 release = _m.group(1) if _m else "unknown"
@@ -24,7 +24,7 @@ myst_enable_extensions = ["colon_fence", "deflist"]
 myst_heading_anchors = 3
 
 html_theme = "furo"
-html_title = f"TBCCL {release}"
+html_title = f"BoltCCL {release}"
 html_static_path = ["_static"]
 html_css_files = ["custom.css"]
 html_favicon = "_static/brand/favicon.svg"
@@ -113,10 +113,10 @@ if not _released_build:
 # Cross-project references are opt-in: the build never needs the network unless DOCS_INTERSPHINX=1. A local inventory can be given with
 # DOCS_INVENTORY_<PROJECT> (for example DOCS_INVENTORY_TORCH_TBCCL=/path/to/objects.inv).
 _SITES = {
-    "tbccl": "https://tbccl.tensorsofthewall.com/en/latest/",
-    "torch-tbccl": "https://torch-tbccl.tensorsofthewall.com/en/latest/",
-    "vllm-tbccl": "https://vllm-tbccl.tensorsofthewall.com/en/latest/",
-    "exo-tbccl": "https://exo-tbccl.tensorsofthewall.com/en/latest/",
+    "tbccl": "https://boltccl.tensorsofthewall.com/en/latest/",
+    "torch-boltccl": "https://torch-boltccl.tensorsofthewall.com/en/latest/",
+    "vllm-boltccl": "https://vllm-boltccl.tensorsofthewall.com/en/latest/",
+    "exo-boltccl": "https://exo-boltccl.tensorsofthewall.com/en/latest/",
 }
 if os.environ.get("DOCS_INTERSPHINX") == "1":
     extensions.append("sphinx.ext.intersphinx")

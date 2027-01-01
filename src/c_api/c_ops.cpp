@@ -2,6 +2,7 @@
 // them waits for transport progress. P2P is byte-based; collectives follow docs/reference/c-abi.md.
 
 #include "c_internal.hpp"
+#include "../core/collective_rejection.hpp"
 
 #include <tbccl/reduction.hpp>
 
@@ -33,6 +34,15 @@ private:
 };
 
 bool peer_ok(const tbcclComm_st &c, uint32_t peer) { return peer < c.comm->world_size() && peer != c.comm->rank(); }
+
+// A collective this layer (or the runtime) refused is a rank-local rejection like any other: see detail::reject_collective.
+template <class Fn>
+tbcclResult_t collective(tbcclComm_t comm, const char *operation, Fn &&fn)
+{
+    const tbcclResult_t result = guard(fn);
+    if (result != TBCCL_SUCCESS && comm != nullptr) tbccl::detail::reject_collective(*comm->comm, operation, tbcclGetResultString(result));
+    return result;
+}
 } // namespace
 
 extern "C"
@@ -74,7 +84,7 @@ tbcclResult_t TBCCL_CALL tbcclRecv(tbcclComm_t comm, const tbcclBuffer *buffer, 
 
 tbcclResult_t TBCCL_CALL tbcclBarrier(tbcclComm_t comm, tbcclWork_t *work)
 {
-    return guard([&]() -> tbcclResult_t {
+    return collective(comm, "barrier", [&]() -> tbcclResult_t {
         if (work == nullptr) return TBCCL_INVALID_ARGUMENT;
         *work = nullptr;
         if (comm == nullptr) return TBCCL_INVALID_ARGUMENT;
@@ -86,7 +96,7 @@ tbcclResult_t TBCCL_CALL tbcclBarrier(tbcclComm_t comm, tbcclWork_t *work)
 
 tbcclResult_t TBCCL_CALL tbcclBroadcast(tbcclComm_t comm, const tbcclBuffer *buffer, uint32_t root, const tbcclExecContext *ctx, tbcclWork_t *work)
 {
-    return guard([&]() -> tbcclResult_t {
+    return collective(comm, "broadcast", [&]() -> tbcclResult_t {
         if (work == nullptr) return TBCCL_INVALID_ARGUMENT;
         *work = nullptr;
         if (comm == nullptr) return TBCCL_INVALID_ARGUMENT;
@@ -103,7 +113,7 @@ tbcclResult_t TBCCL_CALL tbcclBroadcast(tbcclComm_t comm, const tbcclBuffer *buf
 
 tbcclResult_t TBCCL_CALL tbcclAllGather(tbcclComm_t comm, const tbcclBuffer *send, const tbcclBuffer *recv, const tbcclExecContext *ctx, tbcclWork_t *work)
 {
-    return guard([&]() -> tbcclResult_t {
+    return collective(comm, "all_gather", [&]() -> tbcclResult_t {
         if (work == nullptr) return TBCCL_INVALID_ARGUMENT;
         *work = nullptr;
         if (comm == nullptr) return TBCCL_INVALID_ARGUMENT;
@@ -132,7 +142,7 @@ tbcclResult_t TBCCL_CALL tbcclAllReduce(
     tbcclComm_t comm, const tbcclBuffer *send, const tbcclBuffer *recv, uint64_t count, tbcclDataType_t dtype, tbcclReduceOp_t op,
     const tbcclExecContext *ctx, tbcclWork_t *work)
 {
-    return guard([&]() -> tbcclResult_t {
+    return collective(comm, "all_reduce", [&]() -> tbcclResult_t {
         if (work == nullptr) return TBCCL_INVALID_ARGUMENT;
         *work = nullptr;
         if (comm == nullptr) return TBCCL_INVALID_ARGUMENT;

@@ -2,7 +2,7 @@
 
 This is the maintainer checklist for releasing tbccl. It contains no credentials and no machine-specific paths. The automation does the repetitive checks; the physical qualification is still a person's job. GitHub CI does not replace physical qualification.
 
-First decide what kind of change this is: the table in [the maintenance policy](https://tbccl.tensorsofthewall.com/en/latest/development/maintenance.html#what-needs-physical-requalification) says which changes need none, a targeted run, or the full physical qualification. A documentation, test, CI or release-metadata change needs no physical run and normally needs no release at all.
+First decide what kind of change this is: the table in [the maintenance policy](https://boltccl.tensorsofthewall.com/en/latest/development/maintenance.html#what-needs-physical-requalification) says which changes need none, a targeted run, or the full physical qualification. A documentation, test, CI or release-metadata change needs no physical run and normally needs no release at all.
 
 ## Before tagging
 
@@ -28,7 +28,7 @@ h. The `stable` documentation is built from the release tag, so it carries the d
 
 ## Build, inspect and preflight
 
-7. Run the `release-artifacts` workflow on the release commit, passing the intended tag as `release_tag` where the workflow has that input. The guard job refuses to build when the tag, the package version, the manifest, the framework pin or the TBCCL line disagree. Only this workflow builds artifacts.
+7. Run the `release-artifacts` workflow on the release commit, passing the intended tag as `release_tag` where the workflow has that input. The guard job refuses to build when the tag, the package version, the manifest, the framework pin or the BoltCCL line disagree. Only this workflow builds artifacts.
 8. Run the `release-preflight` workflow with the intended tag. It must end with `READY`: version and manifest consistency, the pins, the tooling tests, the links, the documentation build, a free tag name, and a successful `release-artifacts` run for exactly this commit whose artifacts have the expected names, SBOMs and checksums. It publishes nothing.
 9. Public-artifact smoke: install the built artifacts in a clean environment (never an editable install, never a path inside a working tree) and run the smoke check from the installation documentation.
 
@@ -43,7 +43,7 @@ h. The `stable` documentation is built from the release tag, so it carries the d
 
 14. `python3 tools/verify_public_release.py --download` verifies the release from the outside: the release and tag exist, the artifacts match the manifest's `release_assets`, every file matches `SHA256SUMS`, the SBOMs are attached and the attestations verify. The scheduled `maintenance` workflow repeats the metadata part every week.
 15. Run the physical smoke from the public artifacts again where the checklist above required physical qualification.
-16. Confirm the published documentation matches the tag. Documentation built from a tag is historical by design; the current ecosystem status lives in the TBCCL documentation (`docs/project/ecosystem.md`, from `release/ecosystem.json`).
+16. Confirm the published documentation matches the tag. Documentation built from a tag is historical by design; the current ecosystem status lives in the BoltCCL documentation (`docs/project/ecosystem.md`, from `release/ecosystem.json`).
 
 ## Release artifacts
 
@@ -54,7 +54,7 @@ tbccl releases a source archive (and build artifacts only if a binary distributi
 - Format: SPDX 2.3 JSON for each artifact.
 - Tool: a CI step run on the tagged commit generates it (the Syft command line is the intended tool); the exact version is pinned in the workflow.
 - Attached to: the GitHub release next to the artifact it describes, and verified after publishing.
-- Scope: the contents of the artifact and its declared dependencies. For artifacts that statically link TBCCL, the SBOM lists the linked TBCCL version.
+- Scope: the contents of the artifact and its declared dependencies. For artifacts that statically link BoltCCL, the SBOM lists the linked BoltCCL version.
 
 ## Provenance
 

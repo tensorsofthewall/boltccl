@@ -272,8 +272,9 @@ public:
     // cooperation needed) and its Work fails only after TBCCL has stopped touching its buffers; abort() returns once that
     // has happened. The communicator cannot be reused. The first reason (from abort() or from a fatal
     // transport/protocol/device error) is kept. Limit: finite local device work already running (e.g. a user CUDA kernel
-    // TBCCL is synchronizing on) is not preempted. A caller-side Work::wait(timeout) expiring never aborts; failures
-    // detected before protocol start (invalid arguments) do not poison the communicator.
+    // TBCCL is synchronizing on) is not preempted. A caller-side Work::wait(timeout) expiring never aborts. A rejected send()/recv() does not abort.
+    // A collective rejected on one rank of two or more does: the others could not otherwise be told, and this rank's next collective would be matched
+    // with the one they still have pending. Terminal failure is guaranteed on every rank; delivery of the reason to the others is best effort.
     void abort(const std::string &reason = "");
     bool aborted() const noexcept;
     std::string abort_reason() const;

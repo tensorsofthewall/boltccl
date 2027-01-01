@@ -1,0 +1,17 @@
+# BCCL-7I: the receive-ring contract between BoltCCL and the Linux driver (thunderbolt_dma / thunderbolt_rdma).
+# THIS FILE IS THE DRIFT PIN. The values below must equal what the driver documents; src/transport/verbs/ring_admission.hpp must equal this file
+# (checked by tools/check_ring_contract.py and the ring_admission_test). When the driver changes any of them, change this file in the same
+# step and re-run `tools/check_ring_contract.py --driver <driver worktree>`.
+#
+#   reserve_frames      R: descriptors kept free beyond fpm * W frames (policy constant; equals the posted capacity of the original 32 ring)
+#   frame_bytes         bytes per received frame (one NHI frame)
+#   validated_sizes     ring sizes (descriptors) the driver accepts at load / arm time; every other size is refused by the driver
+#   attribute           per-device sysfs attribute holding the armed ring size in descriptors (decimal, 0444)
+#   sysfs_root          where the attribute lives: <sysfs_root>/<ibdev name>/<attribute>
+#   required_16k_w32    the validated geometry: 4 * 32 + R + 1
+reserve_frames=31
+frame_bytes=4096
+validated_sizes=32,160
+attribute=rx_ring_descriptors
+sysfs_root=/sys/class/infiniband
+required_16k_w32=160

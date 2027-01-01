@@ -1,6 +1,6 @@
 # Benchmark suite inventory and integration design
 
-This page is the audit that the benchmark suite in `benchmarks/suite/` is built on. It lists what each existing TBCCL benchmark measures, how it is invoked, what it prints, where its timer starts and stops, and what it can and cannot be trusted for. The suite drives these executables; it does not replace them. Nothing here is part of the libtbccl runtime API.
+This page is the audit that the benchmark suite in `benchmarks/suite/` is built on. It lists what each existing BoltCCL benchmark measures, how it is invoked, what it prints, where its timer starts and stops, and what it can and cannot be trusted for. The suite drives these executables; it does not replace them. Nothing here is part of the libtbccl runtime API.
 
 How to read the audit: everything below was read from the benchmark sources in this repository when the suite was written, and the six core executables were also run once on loopback to capture their real output.
 
@@ -8,7 +8,7 @@ How to read the audit: everything below was read from the benchmark sources in t
 
 | Workload | Canonical executable | Why this one |
 |---|---|---|
-| Raw TCP latency and throughput (transport reference) | `tb_pingpong` (`benchmarks/tcp_pingpong.cpp`) | Only benchmark with no TBCCL protocol in the path. |
+| Raw TCP latency and throughput (transport reference) | `tb_pingpong` (`benchmarks/tcp_pingpong.cpp`) | Only benchmark with no BoltCCL protocol in the path. |
 | Small-message latency through the Communicator | `small_message_latency` | The only one that uses the nonblocking Communicator and records process CPU use. |
 | Point-to-point tensor transfer (latency floor, streaming, device end-to-end) | `tbccl_tensor_transfer_bench` | Rich CSV, verification outside timed loops, per-stage staging breakdown, per-rank backend choice (heterogeneous). |
 | all-reduce / all-gather / reduce-scatter, algorithm comparison | `tbccl_collective_bench` | The only one with `reference`/`ring`/`auto`/`ring-pipelined` and a recorded resolved algorithm. |
@@ -137,7 +137,7 @@ Integrated (`hetero_allreduce`). N=2 float32 SUM all-reduce; `--count` is in **e
 | `scripts/latency_sweep.py` | Repeated `tb_pingpong` trials into raw CSV and a summary. | Raw files accepted by the CSV importer. |
 | `scripts/tb4_health_snapshot.py` | Read-only snapshot and same-boot comparison with a stop policy; no sudo. | Reused for physical preflight and before/after snapshots. |
 | `scripts/run_tb4_sustained_session.py` | Sustained session with ftrace, hard-coded SSH host and passwordless sudo. | **Not used**: it assumes sudo and a fixed host, both of which the suite must not. |
-| `tools/benchmark_allreduce.py` | torch-tbccl all_reduce harness (needs PyTorch). Writes `tbccl-benchmark/1` JSON. | Result files accepted by the JSON importer; not executed by the suite. |
+| `tools/benchmark_allreduce.py` | torch-boltccl all_reduce harness (needs PyTorch). Writes `tbccl-benchmark/1` JSON. | Result files accepted by the JSON importer; not executed by the suite. |
 | `tools/thunderbolt_link_doctor.py` | Read-only link diagnosis. | Optional extra check from `doctor` for a physical peer. |
 | `results/*.csv`, `results/latency-v1/`, iperf3 JSON | Historical measurements. | Importable with provenance `imported`. |
 
@@ -166,9 +166,9 @@ No violation was found, so nothing in the suite needs to disable or work around 
 
 | Repository | What exists | Relation to this suite |
 |---|---|---|
-| `torch-tbccl` | `examples/cross_host_collectives.py`, `examples/real_link_overlap.py`, `examples/ddp_train.py`, `examples/ddp_mlp.py`; `tools/p71_physical_ops.py`, `tools/p72_hetero_ops.py`; recorded JSON and logs under `docs/data/`. Real-link harnesses use one process per host, monotonic timestamps from one process only, and verify outside timed regions. | Not executed by the suite. The suite's own PyTorch adapter (`torch_collectives`, `torch_p2p`, `torch_async`, `torch_ddp`) runs `torch.distributed` over torch-tbccl through its own wrapper scripts. The schema holds per-host timelines and never subtracts timestamps across hosts. |
-| `vllm-tbccl` | `tools/p70_perf.py` (TTFT and decode time per token against a running server), `examples/p48_bench.py`, `examples/pp_latency.py`, `tools/perf_table.py`, JSONL results. | Future adapter. These are application-level latencies, not collective timings; the schema has a free-form category for them. |
-| `exo-tbccl` | About 47 files under `benchmarks/` (critical-path decomposition, `clock_sync.py` cross-host offset estimation, `compare_runs.py`, emulator profiles). | Future adapter. `clock_sync.py` shows how cross-host alignment is done; the suite does not attempt it. No exo adapter exists yet, and systematic exo measurements with the suite have not been made. |
+| `torch-boltccl` | `examples/cross_host_collectives.py`, `examples/real_link_overlap.py`, `examples/ddp_train.py`, `examples/ddp_mlp.py`; `tools/p71_physical_ops.py`, `tools/p72_hetero_ops.py`; recorded JSON and logs under `docs/data/`. Real-link harnesses use one process per host, monotonic timestamps from one process only, and verify outside timed regions. | Not executed by the suite. The suite's own PyTorch adapter (`torch_collectives`, `torch_p2p`, `torch_async`, `torch_ddp`) runs `torch.distributed` over torch-boltccl through its own wrapper scripts. The schema holds per-host timelines and never subtracts timestamps across hosts. |
+| `vllm-boltccl` | `tools/p70_perf.py` (TTFT and decode time per token against a running server), `examples/p48_bench.py`, `examples/pp_latency.py`, `tools/perf_table.py`, JSONL results. | Future adapter. These are application-level latencies, not collective timings; the schema has a free-form category for them. |
+| `exo-boltccl` | About 47 files under `benchmarks/` (critical-path decomposition, `clock_sync.py` cross-host offset estimation, `compare_runs.py`, emulator profiles). | Future adapter. `clock_sync.py` shows how cross-host alignment is done; the suite does not attempt it. No exo adapter exists yet, and systematic exo measurements with the suite have not been made. |
 
 None of these were modified.
 
@@ -215,4 +215,4 @@ Design decisions:
 | `tbccl_async_transfer_bench`, `tbccl_async_overlap_bench`, `tbccl_cuda_overlap_bench`, `tbccl_hetero_allreduce_bench` | Integrated |
 | Other `communicator_*` benches, bucketed all-reduce, raw transport bench | Not integrated |
 | iperf3 | Detected only (baseline interface; no execution) |
-| torch-tbccl, vllm-tbccl, exo-tbccl | Deferred |
+| torch-boltccl, vllm-boltccl, exo-boltccl | Deferred |

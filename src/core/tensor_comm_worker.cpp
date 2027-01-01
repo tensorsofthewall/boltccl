@@ -12,6 +12,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <deque>
 #include <functional>
@@ -101,6 +102,7 @@ struct TransferWork::State
     ErrorCode error_code = ErrorCode::Success;
     std::string error_message;
     std::uint64_t lat_id = 0; // the latency-audit work trace id (0 = untraced)
+    std::shared_ptr<detail::RecvProgress> recv_progress; // the request's per-chunk progress, finished with the Work (set by enqueue)
 };
 
 TransferWork::TransferWork() : state_(std::make_shared<State>())
@@ -160,6 +162,7 @@ namespace detail
             state->done = true;
             detail::lat_event(detail::kLatTerminal, state->lat_id);
         }
+        if (state->recv_progress) state->recv_progress->finish();
         state->cv.notify_all();
     }
 
@@ -176,6 +179,7 @@ namespace detail
             state->error_code = code;
             state->error_message = message;
         }
+        if (state->recv_progress) state->recv_progress->finish();
         state->cv.notify_all();
     }
 
@@ -209,17 +213,24 @@ namespace
         std::vector<std::size_t> slot_for;
         std::size_t ready_count = 0;
         bool failed = false;
+        std::shared_ptr<detail::RecvProgress> sink; // the request's RecvProgress (null unless the caller asked for it): told of a stage failure at once
+        std::shared_ptr<detail::SendGate> gate;     // the request's SendGate (null unless the caller asked for it): closed when a stage fails, told of a staging failure
+        std::atomic<std::size_t> staging_offset{0}, network_offset{0}; // the byte offset of the send chunk each stage is working on (failure text)
         ErrorCode error_code = ErrorCode::InternalError;
         std::string error_message;
     };
 
-    void mark_failed(ChunkProgress &progress, const std::exception &error) noexcept
+    // `notify_sink`: the failure came from the staging stage, so the network stage may still be blocked in the transport and the request will not end by itself; a failure of the
+    // network stage ends the request promptly and is reported through its completion (a waiter that interrupted it first would turn the cause into an Aborted).
+    void mark_failed(ChunkProgress &progress, const std::exception &error, bool notify_sink = false) noexcept
     {
         {
             std::lock_guard<std::mutex> lock(progress.mutex);
             if (!progress.failed)
             {
                 progress.failed = true;
+                if (notify_sink && progress.sink) progress.sink->fail();
+                if (notify_sink && progress.gate) progress.gate->fail(); // the first failure only: a staging stage woken by another stage's failure (the cancelled pool) is a consequence
                 progress.error_code = error_code_of(error);
                 try
                 {
@@ -285,15 +296,30 @@ namespace
         }
     }
 
+    // After a stage of a gated send failed (its failure is recorded and the pool cancelled): a staging stage that is waiting for the gate would never wake (cancelling the pool does not
+    // reach it), and the request would never end. Outside every lock. (A staging failure is told to the owner by mark_failed, which runs for the first failure only.)
+    void close_gate_after_failure(ChunkProgress &progress) noexcept
+    {
+        if (progress.gate) progress.gate->close();
+    }
+
     void fail_transfer(const char *stage, ChunkProgress &progress, StagingPool &pool, const std::exception &error, std::size_t owned_slot = kNoSlot) noexcept
     {
-        run_failure_transition(stage, pool, owned_slot, [&]() noexcept { mark_failed(progress, error); });
+        const bool staging_stage = std::strstr(stage, "staging") != nullptr;
+        if (progress.sink) progress.sink->failure_point(staging_stage ? progress.sink->committed() : progress.sink->received()); // the first chunk this stage did not complete (first failure wins)
+        if (progress.gate && std::strcmp(stage, "send.gate") != 0) progress.gate->failure_point(staging_stage ? progress.staging_offset.load() : progress.network_offset.load());
+        run_failure_transition(stage, pool, owned_slot, [&]() noexcept { mark_failed(progress, error, staging_stage); });
+        close_gate_after_failure(progress);
     }
 
     // The same transition for an exception that is not a std::exception: no exception object is built to describe it.
     void fail_transfer_unknown(const char *stage, ChunkProgress &progress, StagingPool &pool, const char *message) noexcept
     {
+        // Only the network stage fails with an exception that is not a std::exception here (a staging stage's one ends the process, as it always did).
+        if (progress.sink) progress.sink->failure_point(progress.sink->received());
+        if (progress.gate) progress.gate->failure_point(progress.network_offset.load());
         run_failure_transition(stage, pool, kNoSlot, [&]() noexcept { mark_failed_unknown(progress, message); });
+        close_gate_after_failure(progress);
     }
 
     // Staging thread's role for a Send request: acquire a slot, ask the
@@ -314,6 +340,13 @@ namespace
         const bool timing = timing_enabled();
         for (std::size_t i = 0; i < chunks.size(); ++i)
         {
+            progress.staging_offset.store(chunks[i].offset);
+            // A gated send waits for the reduction of this chunk BEFORE it takes a slot: a slot held while waiting for the owner could starve a receive of the same worker.
+            if (request.gate && !request.gate->wait(chunks[i].offset + chunks[i].size))
+            {
+                fail_transfer("send.gate", progress, pool, Error(ErrorCode::Aborted, "aborted: the result of the all_reduce was not completed (send-ahead gate closed)"));
+                return;
+            }
             std::size_t slot;
             try
             {
@@ -391,6 +424,7 @@ namespace
                 slot = progress.slot_for[i];
             }
 
+            progress.network_offset.store(chunks[i].offset);
             if (timing)
             {
                 std::fprintf(stderr,
@@ -477,8 +511,120 @@ namespace
                 pool.release(slot);
                 return;
             }
+            if (progress.sink) progress.sink->received_to(chunks[i].offset + chunks[i].size);
             progress.cv.notify_all();
         }
+    }
+
+    // R1+P: network_produce_recv with the receive of chunk i+1 posted (Transport::post_recv, its own pool slot) before chunk i's is waited for, so the peer's window for the next chunk
+    // is granted while the current one completes and its commit runs. At most two receives are outstanding; they complete in post order (the stream's byte order), so chunk i is
+    // published to the staging stage exactly when its own receive is terminal and in the same order as the blocking path. The calls into the transport carry the same sizes in the same
+    // order.
+    //
+    // Ownership: a slot belongs to its posted receive from the post until that receive is terminal (the transport may write into it until then); only then is it published to the
+    // staging stage, which releases it after the commit. When this stage finds a failure (a receive failed, a post was refused, the pool was cancelled by the other stage) the failure
+    // is recorded and the pool cancelled first (nothing new is handed out), then the transport is aborted so no outstanding receive can wait for a peer that will not answer, then
+    // each outstanding receive is waited for until terminal, and only then are the slots given back. Nothing leaves this function with a receive still outstanding.
+    // A failure of the STAGING stage (a commit) does not abort the transport from here, exactly as with the blocking receive: the network stage waits in a receive, and the request's
+    // owner, told through RecvProgress, interrupts the exchange (the all_reduce root does); the receive then fails, and this function ends as above.
+    // Returns false (nothing posted, no slot held) when the transport has no posted-receive capability: the caller runs the blocking path.
+    bool network_produce_recv_ahead(
+        const TransferRequest &request,
+        const std::vector<Chunk> &chunks,
+        StagingPool &pool,
+        ChunkProgress &progress)
+    {
+        struct Posted
+        {
+            std::size_t chunk = 0, slot = kNoSlot;
+            std::unique_ptr<PostedRecv> op;
+        };
+        const bool timing = timing_enabled();
+        // At most two receives are outstanding, kept in fixed storage so that nothing can throw between a receive being posted and its being tracked (an allocation there would
+        // leave a receive writing into a slot nobody waits for). `head` is the oldest, the one that completes next.
+        Posted ring[2];
+        std::size_t head = 0, count = 0;
+        const auto give_up = [&](const char *stage, const std::exception *error, const char *unknown_message) noexcept {
+            if (error) fail_transfer(stage, progress, pool, *error);
+            else fail_transfer_unknown(stage, progress, pool, unknown_message);
+            // The owner is told of a staging failure through the request's progress and interrupts the exchange; a failure that is found here (a receive that failed, a post that was
+            // refused, the pool cancelled by the other stage) ends the receives that are still outstanding by aborting the transport, so none of them can wait for a peer that will not answer.
+            try { request.transport->abort(std::string()); } catch (...) {}
+            for (std::size_t n = 0; n < count; ++n) ring[(head + n) % 2].op->wait_terminal();
+            for (std::size_t n = 0; n < count; ++n) try { pool.release(ring[(head + n) % 2].slot); } catch (...) {}
+            count = 0;
+        };
+        const auto post = [&](std::size_t i) -> bool {
+            const std::size_t slot = pool.acquire();
+            std::unique_ptr<PostedRecv> op;
+            try
+            {
+                op = request.transport->post_recv(pool.data(slot), chunks[i].size);
+            }
+            catch (...)
+            {
+                pool.release(slot); // nothing was posted
+                throw;
+            }
+            if (!op)
+            {
+                pool.release(slot);
+                return false;
+            }
+            if (timing)
+                std::fprintf(stderr, "[tbccl_chunk_timing] stage=network_start chunk=%zu transfer_id=%llu t_us=%.1f\n", i, static_cast<unsigned long long>(request.transfer_id), now_us());
+            Posted &tail = ring[(head + count) % 2]; // no allocation and nothing that can throw from here on
+            tail.chunk = i;
+            tail.slot = slot;
+            tail.op = std::move(op);
+            ++count;
+            return true;
+        };
+        try
+        {
+            if (!post(0)) return false; // before any chunk was posted: the blocking path takes over
+            for (std::size_t i = 0; i < chunks.size(); ++i)
+            {
+                if (i + 1 < chunks.size() && count < 2 && !post(i + 1)) throw Error(ErrorCode::InternalError, "a transport that posted a receive declined the next one");
+                Posted &current = ring[head]; // stays tracked (and its slot ours) until its receive is terminal and the chunk is published
+                current.op->wait();
+                const std::size_t current_slot = current.slot;
+                current.op.reset();
+                head = (head + 1) % 2;
+                --count;
+                if (timing)
+                    std::fprintf(stderr, "[tbccl_chunk_timing] stage=network_end chunk=%zu transfer_id=%llu t_us=%.1f\n", i, static_cast<unsigned long long>(request.transfer_id), now_us());
+                bool already_failed;
+                {
+                    std::lock_guard<std::mutex> lock(progress.mutex);
+                    already_failed = progress.failed;
+                    if (!already_failed)
+                    {
+                        progress.slot_for[i] = current_slot;
+                        progress.ready_count = i + 1;
+                    }
+                }
+                if (already_failed)
+                {
+                    // the other stage failed: this receive is terminal, so its slot is ours; the one posted ahead is not terminal yet
+                    pool.release(current_slot);
+                    give_up("recv.network", nullptr, "");
+                    return true;
+                }
+                if (progress.sink) progress.sink->received_to(chunks[i].offset + chunks[i].size);
+                progress.cv.notify_all();
+            }
+            return true;
+        }
+        catch (const std::exception &error)
+        {
+            give_up("recv.network", &error, "");
+        }
+        catch (...)
+        {
+            give_up("recv.network", nullptr, "unknown exception in the network stage");
+        }
+        return true;
     }
 
     // Staging thread's role for a Recv request: wait for each received
@@ -529,6 +675,7 @@ namespace
             }
 
             pool.release(slot);
+            if (progress.sink) progress.sink->advance(chunks[i].offset + chunks[i].size); // committed: the destination range is final
         }
     }
 
@@ -572,6 +719,43 @@ struct TensorCommWorker::Impl
     std::mutex stats_mutex;
     TensorCommWorker::Stats stats;
 
+    // The SendGate of the request the network thread is running (send-ahead), so that a worker abort or shutdown wakes a staging stage that is waiting for the owner to release a
+    // chunk (it would otherwise wait for an owner that may be gone). Registered before the staging job starts and re-checked against the abort flag afterwards, so an abort that
+    // arrives in between is not lost.
+    std::mutex gate_mutex;
+    std::shared_ptr<detail::SendGate> active_gate;
+    void close_active_gate() noexcept
+    {
+        std::shared_ptr<detail::SendGate> gate;
+        {
+            std::lock_guard<std::mutex> lock(gate_mutex);
+            gate = active_gate;
+        }
+        if (gate) gate->close();
+    }
+    struct GateRegistration
+    {
+        GateRegistration(Impl &impl, const std::shared_ptr<detail::SendGate> &gate) : impl_(impl), registered_(static_cast<bool>(gate))
+        {
+            if (!registered_) return;
+            {
+                std::lock_guard<std::mutex> lock(impl_.gate_mutex);
+                impl_.active_gate = gate;
+            }
+            if (impl_.aborted.load() || impl_.stopping.load()) gate->close();
+        }
+        ~GateRegistration()
+        {
+            if (!registered_) return;
+            std::lock_guard<std::mutex> lock(impl_.gate_mutex);
+            impl_.active_gate.reset();
+        }
+        GateRegistration(const GateRegistration &) = delete;
+        GateRegistration &operator=(const GateRegistration &) = delete;
+        Impl &impl_;
+        bool registered_;
+    };
+
     // A fresh StagingPool per request was measured to cost an order of
     // magnitude more than a reused one for large buffers --
     // first-touch page faults on freshly allocated memory, not the
@@ -587,6 +771,10 @@ struct TensorCommWorker::Impl
     std::unique_ptr<StagingPool> cached_pool;
     std::size_t cached_chunk_capacity = 0;
     std::size_t cached_depth = 0;
+    // The opt-in single-request receive (RecvProgress: R1 and R1+P) keeps its own pool and reuses it for any chunk size it holds: the all_reduce root alternates between buckets of
+    // different chunk sizes, and building a pool per bucket costs about 0.9 ms (2 slots) to 1.3 ms (3 slots) of first-touch page faults for 2 MiB chunks, in the critical path of
+    // the first receive. Same ownership as cached_pool (only the network thread touches it; discarded after any failure); the depth is exact, so the memory bound holds.
+    std::unique_ptr<StagingPool> reuse_pool;
 
     // Declared last: both threads' functions touch every member above
     // this point, and std::thread launches immediately -- see
@@ -621,6 +809,7 @@ struct TensorCommWorker::Impl
             std::lock_guard<std::mutex> lock(queue_mutex);
             stopping.store(true);
         }
+        close_active_gate();
         {
             std::lock_guard<std::mutex> lock(job_mutex);
         }
@@ -679,6 +868,7 @@ struct TensorCommWorker::Impl
             abort_reason = reason;
             aborted.store(true);
         }
+        close_active_gate();
         drain_queue_failed();
     }
 
@@ -935,16 +1125,25 @@ struct TensorCommWorker::Impl
             }
 
             const std::size_t depth =
-                std::max<std::size_t>(1, std::min(pipeline_depth, chunks.size()));
+                std::max<std::size_t>(1, std::min(request.pool_depth != 0 ? request.pool_depth : pipeline_depth, chunks.size()));
 
-            if (!cached_pool || cached_pool->cancelled() || cached_chunk_capacity != chunk_capacity || cached_depth != depth)
+            const bool opt_in_pool = static_cast<bool>(request.progress) || static_cast<bool>(request.gate);
+            if (opt_in_pool)
+            {
+                if (!reuse_pool || reuse_pool->cancelled() || reuse_pool->slot_bytes() < chunk_capacity || reuse_pool->depth() != depth)
+                    reuse_pool = std::make_unique<StagingPool>(chunk_capacity, depth);
+            }
+            else if (!cached_pool || cached_pool->cancelled() || cached_chunk_capacity != chunk_capacity || cached_depth != depth)
             {
                 cached_pool = std::make_unique<StagingPool>(chunk_capacity, depth);
                 cached_chunk_capacity = chunk_capacity;
                 cached_depth = depth;
             }
-            StagingPool &pool = *cached_pool;
+            StagingPool &pool = opt_in_pool ? *reuse_pool : *cached_pool;
             ChunkProgress progress(chunks.size());
+            progress.sink = request.progress;
+            progress.gate = request.direction == TransferDirection::Send ? request.gate : nullptr;
+            const GateRegistration gate_registration(*this, progress.gate);
             ensure_staging_thread();
 
             const bool is_send = request.direction == TransferDirection::Send;
@@ -968,7 +1167,10 @@ struct TensorCommWorker::Impl
                 }
                 else
                 {
-                    network_produce_recv(request, chunks, pool, progress);
+                    // R1+P: the receive of the next chunk is posted ahead when the request asked for it, the pool has the third slot it needs and the transport can.
+                    // (the owner needs the progress object to learn of a staging failure while the network stage waits in a receive)
+                const bool ahead = request.recv_ahead && request.progress && pool.depth() >= 3 && chunks.size() >= 3;
+                    if (!ahead || !network_produce_recv_ahead(request, chunks, pool, progress)) network_produce_recv(request, chunks, pool, progress);
                 }
             }
             catch (const std::exception &error)
@@ -984,7 +1186,8 @@ struct TensorCommWorker::Impl
             if (progress.failed)
             {
                 // Both stages have returned (wait_job), so nothing references the cancelled pool: discard it. It is never reused or reset; the next request builds a fresh one.
-                cached_pool.reset();
+                if (opt_in_pool) reuse_pool.reset();
+                else cached_pool.reset();
                 const bool was_aborted = aborted.load();
                 fatal(progress.error_message);
                 retire(request.direction);
@@ -1073,6 +1276,7 @@ TransferWork TensorCommWorker::enqueue(TransferRequest request)
     const TransferDirection request_direction = request.direction; // `request` is moved into the queue below
     lane.inflight[Impl::dir_index(request.direction)].fetch_add(1, std::memory_order_acq_rel);
     TransferWork work;
+    work.state_->recv_progress = request.progress;
     if (detail::lat_on())
     {
         auto &trace = detail::LatencyTrace::get();

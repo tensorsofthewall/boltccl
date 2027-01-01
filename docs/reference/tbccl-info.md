@@ -1,11 +1,11 @@
 # tbccl-info
 
-`tbccl-info` is a small read-only tool installed with TBCCL (in `bin/` of every install prefix and release archive). It prints the version, the interface versions, the platform and the memory providers that were compiled in. It opens no sockets, starts no threads and reads no configuration, so it is always safe to run. **It is the first command to run when something about the runtime looks wrong.**
+`tbccl-info` is a small read-only tool installed with BoltCCL (in `bin/` of every install prefix and release archive). It prints the version, the interface versions, the platform and the memory providers that were compiled in. It opens no sockets, starts no threads and reads no configuration, so it is always safe to run. **It is the first command to run when something about the runtime looks wrong.**
 
 ```text
 $ tbccl-info
-TBCCL 0.7.1
-Package version:   0.7.1
+TBCCL 0.8.0
+Package version:   0.8.0
 C ABI version:     1
 Wire protocol:     4
 Platform:          linux x86_64
@@ -15,14 +15,14 @@ Memory providers:  host, cuda
 `tbccl-info --json` prints the same information as one JSON object, for scripts and bug reports:
 
 ```json
-{"public_version": "0.7.1", "package_version": "0.7.1", "c_abi": 1, "wire_protocol": 4, "os": "linux", "arch": "x86_64", "providers": {"host": true, "cuda": true, "metal_shared": false}}
+{"public_version": "0.8.0", "package_version": "0.8.0", "c_abi": 1, "wire_protocol": 4, "os": "linux", "arch": "x86_64", "providers": {"host": true, "cuda": true, "metal_shared": false}}
 ```
 
 ## Fields
 
 | Field | Meaning | What to compare |
 |---|---|---|
-| public version (`TBCCL 0.7.1`) | the release name (`0.7.1`; a release candidate carries an `rcN` suffix) | what you intended to install |
+| public version (`TBCCL 0.8.0`) | the release name (`0.8.0`; a release candidate carries an `rcN` suffix) | what you intended to install |
 | package version | the numeric `major.minor.patch` of the CMake package and `tbcclGetPackageVersion` | the minimum an adapter requires |
 | C ABI version | the stable binary interface (`TBCCL_C_ABI_VERSION`) | must match what a consumer was built against |
 | wire protocol | what ranks exchange on the network | **must be equal on every rank** |
@@ -31,4 +31,4 @@ Memory providers:  host, cuda
 
 `providers` reports what is compiled in, not what the machine has: `cuda` can be true on a machine without a GPU. The same strings are available to programs through the installed `tbccl/version.h` (`TBCCL_VERSION_STRING`, `TBCCL_VERSION_MAJOR`, `TBCCL_VERSION_MINOR`, `TBCCL_VERSION_PATCH`) and `tbcclGetAbiVersion` / `tbcclGetPackageVersion`.
 
-Adapters report the TBCCL they were built with in their own diagnostics (`python -m torch_tbccl.info`, `python -m vllm_tbccl.info`); compare those fields with the `tbccl-info` output of the release you expect. See [diagnostics](../guides/diagnostics.md) and [versioning](versioning.md).
+Adapters report the BoltCCL they were built with in their own diagnostics (`python -m torch_tbccl.info`, `python -m vllm_tbccl.info`); compare those fields with the `tbccl-info` output of the release you expect. See [diagnostics](../guides/diagnostics.md) and [versioning](versioning.md).

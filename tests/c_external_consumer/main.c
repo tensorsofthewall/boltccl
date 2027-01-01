@@ -176,7 +176,9 @@ static void host_exercise(tbcclComm_t comm, int rank, int world, int to_parent, 
     } else if (world > 2) {
         uint16_t h[8] = {0};
         tbcclBuffer hb = host_buf(h, sizeof(h));
-        CHECK(tbcclAllReduce(comm, &hb, &hb, 8, TBCCL_FLOAT16, TBCCL_SUM, NULL, &w) == TBCCL_UNSUPPORTED);
+        /* A rejected collective aborts the communicator at every group size: a rank slower than a peer sees the peer's abort (ABORTED) instead of its own rejection. */
+        const tbcclResult_t rejected = tbcclAllReduce(comm, &hb, &hb, 8, TBCCL_FLOAT16, TBCCL_SUM, NULL, &w);
+        CHECK(rejected == TBCCL_UNSUPPORTED || rejected == TBCCL_ABORTED);
     }
 
     /* Process-level gate (N=2): rank 0 posts 100 large sends while rank 1 has posted NOTHING; every post must return, rank 0 reports POSTED, only then does the
@@ -221,9 +223,11 @@ static void host_exercise(tbcclComm_t comm, int rank, int world, int to_parent, 
 
     /* abort, then everything reports ABORTED and the reason is queryable. An abort kills operations still in flight on the peers, so no rank aborts before the
      * parent has heard that EVERY rank finished its last barrier. */
-    CHECK_OK(tbcclBarrier(comm, &w));
-    CHECK(wait_op(w) == TBCCL_SUCCESS);
-    CHECK_OK(tbcclWorkDestroy(w));
+    if (world <= 2) {   /* (above two ranks the rejection above has already aborted the communicator) */
+        CHECK_OK(tbcclBarrier(comm, &w));
+        CHECK(wait_op(w) == TBCCL_SUCCESS);
+        CHECK_OK(tbcclWorkDestroy(w));
+    }
     {
         char done_mark = 'D', go_abort = 0;
         write_all(to_parent, &done_mark, 1);
@@ -237,7 +241,7 @@ static void host_exercise(tbcclComm_t comm, int rank, int world, int to_parent, 
     char reason[64];
     size_t need = 0;
     CHECK_OK(tbcclCommGetAbortReason(comm, reason, sizeof(reason), &need));
-    CHECK(strstr(reason, "consumer finished") != NULL);
+    CHECK(world > 2 || strstr(reason, "consumer finished") != NULL);   /* above two ranks the first abort (the rejection) keeps its reason */
     tbcclWork_t after = NULL;
     CHECK(tbcclBarrier(comm, &after) == TBCCL_ABORTED);
 }

@@ -216,18 +216,28 @@ void test_capabilities_and_errors()
         [&](tbccl::Communicator &c) {
             expect(c.capabilities().supports_collective_broadcast(tbccl::MemoryKind::Host), "broadcast cap");
             expect(c.capabilities().supports_collective_all_gather(tbccl::MemoryKind::Host), "all_gather cap");
-            std::uint8_t b[4] = {0};
-            auto throws = [](const std::function<void()> &f, const std::string &needle) {
-                try { f(); } catch (const std::runtime_error &e) { return std::string(e.what()).find(needle) != std::string::npos; }
-                return false;
-            };
-            expect(throws([&] { c.broadcast({tbccl::MemoryKind::Host, b, 4, 0}, 2); }, "invalid_argument"), "root range");
-            expect(throws([&] { c.broadcast({tbccl::MemoryKind::Host, nullptr, 4, 0}, 0); }, "invalid_argument"), "null buffer");
-            expect(throws([&] { c.all_gather({tbccl::MemoryKind::Host, b, 4, 0}, {{tbccl::MemoryKind::Host, b, 4, 0}}); }, "invalid_argument"), "outputs count");
-            expect(throws([&] { c.all_gather({tbccl::MemoryKind::Host, b, 4, 0}, {{tbccl::MemoryKind::Host, b, 4, 0}, {tbccl::MemoryKind::Host, b, 2, 0}}); }, "invalid_argument"), "output size");
             wait_ok(c.broadcast({tbccl::MemoryKind::Host, nullptr, 0, 0}, 0), "zero-byte broadcast");
         },
         [&](tbccl::Communicator &c) { wait_ok(c.broadcast({tbccl::MemoryKind::Host, nullptr, 0, 0}, 0), "zero-byte broadcast"); });
+    // With two ranks a rejected collective aborts the communicator, so each case gets its own pair.
+    static std::uint8_t b[4];
+    const std::pair<const char *, std::function<void(tbccl::Communicator &)>> cases[] = {
+        {"root range", [](tbccl::Communicator &c) { c.broadcast({tbccl::MemoryKind::Host, b, 4, 0}, 2); }},
+        {"null buffer", [](tbccl::Communicator &c) { c.broadcast({tbccl::MemoryKind::Host, nullptr, 4, 0}, 0); }},
+        {"outputs count", [](tbccl::Communicator &c) { c.all_gather({tbccl::MemoryKind::Host, b, 4, 0}, {{tbccl::MemoryKind::Host, b, 4, 0}}); }},
+        {"output size", [](tbccl::Communicator &c) { c.all_gather({tbccl::MemoryKind::Host, b, 4, 0}, {{tbccl::MemoryKind::Host, b, 4, 0}, {tbccl::MemoryKind::Host, b, 2, 0}}); }},
+    };
+    for (const auto &[name, call] : cases)
+    {
+        run_pair(
+            next_port(),
+            [&](tbccl::Communicator &c) {
+                bool rejected = false;
+                try { call(c); } catch (const std::runtime_error &e) { rejected = std::string(e.what()).find("invalid_argument") != std::string::npos; }
+                expect(rejected && c.failed(), name);
+            },
+            [](tbccl::Communicator &) {});
+    }
     std::cout << "[PASS] test_capabilities_and_errors\n";
 }
 

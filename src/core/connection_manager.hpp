@@ -20,6 +20,8 @@
 #include "bootstrap_config.hpp"
 #include "collective_protocol.hpp"
 
+#include "../transport/verbs/peer_session.hpp"
+
 #include <tbccl/async_transfer.hpp>
 #include <tbccl/communicator.hpp>
 #include <tbccl/peer_capabilities.hpp>
@@ -45,6 +47,9 @@ struct PeerChannel
     std::size_t peer_rank = 0;
     // Destruction order (reverse of declaration): worker threads are joined before the transport they use is closed.
     std::unique_ptr<Connection> control;
+    // Set when this pair committed to native transport; `data` and `coll_data` are then channels of its link (a session of its own, or
+    // a lease on a hub shared with other communicators). Declared before them, so it outlives every transport that uses the link.
+    std::unique_ptr<verbs::NativeBinding> native;
     // Two independent ordering domains per peer, each with its OWN data connection and duplex worker, so a point-to-point byte can never be consumed by
     // collective receive logic or the reverse, whatever the relative order of the two kinds of calls on either rank. `data` / `worker`: the point-to-point domain
     // (framed messages). `coll_data` / `coll_worker`: the collective domain (every collective's child transfers). Each transport is a TcpTransport established at
@@ -126,6 +131,8 @@ public:
 
     // True while any lane of any peer has queued or active work.
     bool busy() const;
+    // True when the native session in use was selected by the shipped default profile; then (and only then) the qualified all_reduce schedule is the default.
+    bool shipped_native_profile() const { return shipped_native_profile_; }
     // Blocks (event-driven) until every lane of every peer is idle.
     void wait_idle();
     void set_fatal_handler(const std::function<void(const std::string &)> &handler);
@@ -153,6 +160,9 @@ public:
     void stop_watchers();
     // Best effort, never blocks on a dead peer: tells every peer this rank is aborting (`origin` = the rank that first aborted).
     void broadcast_abort(std::size_t origin, const std::string &reason);
+    // True when the data of `peer` travels over the native link; its link for diagnostics.
+    std::shared_ptr<verbs::VerbsLink> native_link(std::size_t peer) const;
+
     // Best effort: tells every peer this rank is leaving cleanly, so the sockets closing afterwards is not reported as a failure.
     void goodbye();
 
@@ -162,6 +172,14 @@ private:
 
     std::size_t rank_ = 0;
     std::atomic<bool> closing_{false};
+    // Native pairs: control-connection heartbeats, so a silent peer process or host is detected within the peer timeout.
+    std::chrono::milliseconds heartbeat_interval_{1000}, peer_timeout_{5000};
+    std::thread heartbeat_;
+    std::mutex heartbeat_mutex_;
+    std::condition_variable heartbeat_cv_;
+    bool heartbeat_stop_ = false;
+    bool send_heartbeats_ = true;
+    bool shipped_native_profile_ = false; // a native session selected by the shipped default profile (TBCCL_TRANSPORT unset, slot size defaulted)
     CollectiveMailbox mailbox_;
 
     // world_size > 2: the lower rank of a pair keeps listening for the higher rank's lazy data dial.

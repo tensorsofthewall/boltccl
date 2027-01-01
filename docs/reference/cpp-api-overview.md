@@ -89,4 +89,4 @@ A single `Communicator` may be used from several application threads concurrentl
 
 - World sizes 1 to 4 are validated (up to 8 accepted); only `Sum` reductions through `Communicator::all_reduce`; Float16/BFloat16 reductions at world size 2 only.
 - Out-of-place `all_reduce` is not supported for `MemoryKind::Cuda`.
-- IPv4 endpoints only; TCP is the only transport.
+- IPv4 endpoints only; TCP is the only transport apart from the experimental, opt-in [native Verbs transport](../concepts/native-verbs-transport.md).

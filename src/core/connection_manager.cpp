@@ -5,7 +5,14 @@
 
 #include "wire_protocol.hpp"
 
+#include "../transport/verbs/bootstrap.hpp"
+#include "../transport/verbs/hub.hpp"
+#include "../transport/verbs/quarantine.hpp"
+
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
 #include <stdexcept>
 #include <thread>
 
@@ -162,6 +169,13 @@ namespace
 {
 
 using Clock = std::chrono::steady_clock;
+
+// Capability-record entry of a rank that will not run without the native transport. It is not a transport: a peer that does not offer native
+// fails creation when it sees it, instead of failing at its first operation. Versions that do not know the value ignore it.
+constexpr auto kNativeRequired = static_cast<TransportKind>(0x80);
+// Capability-record entry of a rank that asks for many native communicators over one queue pair (TBCCL_NATIVE_MULTI=1). Same rules: it is
+// not a transport, versions that do not know it ignore it, and it is advertised only by a rank that offers native transport.
+constexpr auto kNativeMulti = static_cast<TransportKind>(0x81);
 
 std::chrono::milliseconds remaining(Clock::time_point deadline)
 {
@@ -372,6 +386,45 @@ NegotiationResult fold_negotiation(const std::vector<NegotiationResult> &results
     return out;
 }
 
+// The separate connection the native bootstrap runs on: the higher rank dials the lower rank's data listener, as for data connections.
+std::unique_ptr<Connection> native_bootstrap_connection(const ResolvedBootstrap &boot, std::size_t peer, Listener *listener, Clock::time_point deadline)
+{
+    if (peer < boot.rank)
+    {
+        auto connection = connect_with_retry(boot.directory.entries[peer].data, deadline, "rank " + std::to_string(peer) + " native bootstrap endpoint");
+        connection->set_io_timeout(std::max(std::chrono::milliseconds(1), remaining(deadline)));
+        dial_handshake(*connection,
+            Hello{kWireProtocolVersion, boot.communicator_id, static_cast<std::uint32_t>(boot.rank), static_cast<std::uint32_t>(boot.world_size), ConnectionRole::NativeBootstrap},
+            peer);
+        return connection;
+    }
+    for (;;)
+    {
+        const auto left = remaining(deadline);
+        if (left.count() <= 0)
+            throw Error(ErrorCode::Timeout, "timeout: rank " + std::to_string(boot.rank) + " timed out waiting for the native-bootstrap connection from rank " + std::to_string(peer));
+        auto connection = listener->accept_for(left);
+        if (!connection) continue;
+        connection->set_io_timeout(std::min(std::max(std::chrono::milliseconds(1), left), std::chrono::milliseconds(2000)));
+        AcceptExpectation expect;
+        expect.communicator_id = boot.communicator_id;
+        expect.local_rank = boot.rank;
+        expect.world_size = boot.world_size;
+        expect.role = ConnectionRole::NativeBootstrap;
+        try
+        {
+            accept_handshake(*connection, expect);
+        }
+        catch (const std::runtime_error &e)
+        {
+            if (starts_with(e.what(), "protocol_mismatch: not a TBCCL peer")) continue;
+            throw;
+        }
+        connection->set_io_timeout(std::max(std::chrono::milliseconds(1), remaining(deadline)));
+        return connection;
+    }
+}
+
 } // namespace
 
 std::unique_ptr<Connection> dial_data_peer(const DialSpec &spec, const std::function<bool()> &cancelled, const std::function<void(Connection *)> &registered)
@@ -393,6 +446,15 @@ std::unique_ptr<Connection> dial_data_peer(const DialSpec &spec, const std::func
     return connection;
 }
 
+namespace
+{
+bool profile_report_requested()
+{
+    const char *v = std::getenv("TBCCL_PROFILE_REPORT");
+    return v != nullptr && std::string(v) == "1";
+}
+} // namespace
+
 std::unique_ptr<ConnectionManager> ConnectionManager::establish(
     const ResolvedBootstrap &boot, std::chrono::milliseconds timeout, CommunicatorListeners *prebound, const PeerCapabilities &local,
     NegotiationResult &aggregate_negotiation)
@@ -408,6 +470,26 @@ std::unique_ptr<ConnectionManager> ConnectionManager::establish(
         aggregate_negotiation = negotiate(local, local);
         return mgr; // no sockets at all
     }
+
+    // Native transport is limited to two ranks: one device and one queue pair exist per peer, and only one peer is qualified.
+    const verbs::NativeSetup native = verbs::native_setup_from_environment();
+    // BCCL-7R: native is REQUIRED when the mode is native, and also when the mode is auto and a slot size above 4096 was configured: a deliberate multi-frame choice is never answered by a quiet
+    // change of transport (on this rank, on the peer, or because a build or device offers no native transport); it either runs natively on an admitted ring or fails explicitly on both ranks.
+    const bool require_native = native.mode == verbs::TransportMode::Native ||
+        (native.mode == verbs::TransportMode::Auto && native.link.slot_bytes > verbs::kRxRingFrameBytes && !native.slot_bytes_defaulted);
+    if (require_native && boot.world_size > 2)
+        throw Error(ErrorCode::Unsupported, std::string("unsupported: native transport supports exactly two ranks (world size ") + std::to_string(boot.world_size) + "); " +
+            (native.mode == verbs::TransportMode::Native ? "use TBCCL_TRANSPORT=tcp or auto for more ranks"
+                                                         : "TBCCL_VERBS_SLOT_BYTES above 4096 requires native: unset it (or use TBCCL_TRANSPORT=tcp) for more than two ranks"));
+    // Advertised through the capability record. Native mode advertises even without native support in the build, so that both ranks
+    // learn why at the native bootstrap instead of one of them seeing a closed connection.
+    const bool offer_native = boot.world_size == 2 &&
+        (require_native || (native.mode == verbs::TransportMode::Auto && native.factory != nullptr));
+    PeerCapabilities advertised = local;
+    if (offer_native) advertised.transports.push_back(TransportKind::Rdma);
+    if (boot.world_size == 2 && require_native) advertised.transports.push_back(kNativeRequired);
+    if (offer_native && native.multi) advertised.transports.push_back(kNativeMulti);
+    bool native_committed = false;
 
     const auto deadline = Clock::now() + timeout;
 
@@ -429,15 +511,27 @@ std::unique_ptr<ConnectionManager> ConnectionManager::establish(
     }
 
     std::vector<std::unique_ptr<Connection>> control(boot.world_size), data(boot.world_size), coll(boot.world_size);
-    dial_lower_ranks(boot, ConnectionRole::Control, deadline, control);
-    if (control_listener) accept_higher_ranks(boot, ConnectionRole::Control, *control_listener, deadline, control);
-    if (!lazy_data)
+    try
     {
-        // world_size 2: the single data connection is made at bootstrap (the specialised fast path must not pay a first-use dial).
-        dial_lower_ranks(boot, ConnectionRole::Data, deadline, data);
-        dial_lower_ranks(boot, ConnectionRole::CollectiveData, deadline, coll);
-        if (data_listener) accept_higher_ranks_data(boot, *data_listener, deadline, data, coll);
-        data_listener.reset();
+        dial_lower_ranks(boot, ConnectionRole::Control, deadline, control);
+        if (control_listener) accept_higher_ranks(boot, ConnectionRole::Control, *control_listener, deadline, control);
+        if (!lazy_data)
+        {
+            // world_size 2: the single data connection is made at bootstrap (the specialised fast path must not pay a first-use dial).
+            dial_lower_ranks(boot, ConnectionRole::Data, deadline, data);
+            dial_lower_ranks(boot, ConnectionRole::CollectiveData, deadline, coll);
+            if (data_listener) accept_higher_ranks_data(boot, *data_listener, deadline, data, coll);
+            if (!offer_native) data_listener.reset(); // the native bootstrap would still need it
+        }
+    }
+    catch (const Error &e)
+    {
+        // The rank addresses are the control and the TCP route, also when native is selected and when it falls back. While the Thunderbolt DMA transport is armed on this Linux host (its RDMA device is
+        // published) the Thunderbolt IP interface carries no TCP traffic: an address on it cannot be reached, whatever the transport. Say so; never claim a fallback that has no route.
+        if (verbs::thunderbolt_rdma_device_published())
+            throw Error(e.code(), std::string(e.what()) + " [note: a Thunderbolt-RDMA device is published on this host, which means the DMA transport is armed and the Thunderbolt IP interface carries no TCP "
+                "traffic; the rank addresses must be reachable over another network (for example the management LAN). Falling back to TCP needs that route too. See the native transport guide, section on the TCP route.]");
+        throw;
     }
     control_listener.reset();
 
@@ -451,7 +545,7 @@ std::unique_ptr<ConnectionManager> ConnectionManager::establish(
         control[peer]->set_io_timeout(std::max(std::chrono::milliseconds(1), remaining(deadline)));
         try
         {
-            channel->capabilities = exchange_capabilities(*control[peer], local);
+            channel->capabilities = exchange_capabilities(*control[peer], advertised);
         }
         catch (const std::exception &e)
         {
@@ -461,9 +555,73 @@ std::unique_ptr<ConnectionManager> ConnectionManager::establish(
         negotiated_ranks.push_back(peer);
         if (!negotiations.back().ok)
             throw Error(ErrorCode::TransportError, "transport_error: capability negotiation with rank " + std::to_string(peer) + " failed: " + negotiations.back().failure_reason);
+        // Native transport: both ranks decide from the same two records whether to run the native bootstrap, and it decides the rest.
+        auto &offered = channel->capabilities.transports;
+        const auto required = std::remove(offered.begin(), offered.end(), kNativeRequired);
+        const bool peer_requires = required != offered.end();
+        offered.erase(required, offered.end()); // a bootstrap marker, not a transport: not shown to the application
+        const auto multi_marker = std::remove(offered.begin(), offered.end(), kNativeMulti);
+        const bool peer_multi = multi_marker != offered.end();
+        offered.erase(multi_marker, offered.end()); // likewise
+        const bool peer_offers = std::find(offered.begin(), offered.end(), TransportKind::Rdma) != offered.end();
+        if (require_native && !peer_offers)
+            throw Error(ErrorCode::Unsupported, "unsupported: rank " + std::to_string(peer) +
+                " does not offer native transport (TBCCL_TRANSPORT=native, or auto with a slot size above 4096, needs it on both ranks)");
+        if (peer_requires && !offer_native)
+            throw Error(ErrorCode::Unsupported, "unsupported: rank " + std::to_string(peer) +
+                " requires native transport (TBCCL_TRANSPORT=native) and this rank does not offer it (TBCCL_TRANSPORT is tcp, or this build has no native support)");
+        if (offer_native && peer_offers)
+        {
+            std::string declined;
+            try
+            {
+                auto connection = native_bootstrap_connection(boot, peer, data_listener.get(), deadline);
+                const verbs::BootstrapContext context{boot.rank, peer, boot.world_size, boot.communicator_id};
+                if (native.multi && peer_multi)
+                    channel->native = verbs::attach_hub(*connection, context, native, declined, deadline); // a lease on the hub to this peer process
+                else
+                    channel->native = verbs::negotiate_native(*connection, context, native, declined);
+            }
+            catch (const Error &)
+            {
+                throw;
+            }
+            catch (const std::exception &e)
+            {
+                throw Error(wrapped_code(e, ErrorCode::TransportError), "transport_error: native bootstrap with rank " + std::to_string(peer) + " failed: " + e.what());
+            }
+            // A fallback to TCP is always visible (TBCCL_PROFILE_REPORT only adds the effective record). It is a decision of initial selection, made here, on both ranks: a transport is never
+            // switched once communication has begun. A quarantined Linux path is named only when the reason says so (verbs/quarantine.hpp).
+            // Ordinary TCP-only configuration: in the implicit default profile a host with no Verbs device of its own (a Mac without the Thunderbolt RDMA device; a Linux host without one never offers)
+            // stays on TCP without a word. A peer that has no device while this rank has one is NOT silent: native was available here.
+            if (!channel->native && !(native.profile_implicit && verbs::reason_is_own_no_device(declined)))
+                std::fprintf(stderr, "%s\n", verbs::native_fallback_notice(boot.rank, peer, declined).c_str());
+        }
+        else if (offer_native && !native.profile_implicit)
+        {
+            // An explicit TBCCL_TRANSPORT=auto: this rank has native available and the peer does not offer it (another build, TBCCL_TRANSPORT=tcp there): TCP is used, and the rank that asked for native says so. The implicit default profile stays silent here: a TCP job with a host that offers nothing is an ordinary TCP-only configuration. A rank that does not offer native (TBCCL_TRANSPORT=tcp, no native support in the build, no RDMA device in the implicit default profile, a world of more than two ranks) is an ordinary TCP-only configuration and says nothing.
+            std::fprintf(stderr, "%s\n", verbs::native_fallback_notice(boot.rank, peer, "rank " + std::to_string(peer) + " does not offer native transport").c_str());
+        }
         control[peer]->set_io_timeout(std::chrono::milliseconds(0));
         channel->control = std::move(control[peer]);
-        if (!lazy_data)
+        if (channel->native)
+        {
+            // Committed: the TCP data connections made above are closed unused, on both ranks.
+            native_committed = true;
+            const auto &link = channel->native->link();
+            const std::string label = "verbs:rank" + std::to_string(peer);
+            const bool leased = channel->native->leased();
+            channel->data = std::make_unique<verbs::VerbsStreamTransport>(link, channel->native->data_channel(), label, leased);
+            channel->coll_data = std::make_unique<verbs::VerbsStreamTransport>(link, channel->native->coll_channel(), label, leased);
+            mgr->heartbeat_interval_ = std::chrono::milliseconds(native.link.heartbeat_interval_ms);
+            mgr->peer_timeout_ = std::chrono::milliseconds(native.link.failure_threshold_ms);
+            mgr->send_heartbeats_ = native.control_heartbeat;
+            mgr->shipped_native_profile_ = native.profile_default && native.slot_bytes_defaulted;
+            if (profile_report_requested())
+                std::fprintf(stderr, "tbccl: effective rank %zu peer %zu transport native slot_bytes %u data_slots %u ctl_slots %u idle_policy %d profile %s\n", boot.rank, peer,
+                    native.link.slot_bytes, native.link.recv_data_slots, native.link.recv_ctl_slots, static_cast<int>(native.link.idle_policy), mgr->shipped_native_profile_ ? "default" : "explicit");
+        }
+        else if (!lazy_data)
         {
             data[peer]->set_io_timeout(std::chrono::milliseconds(0));
             coll[peer]->set_io_timeout(std::chrono::milliseconds(0));
@@ -492,6 +650,7 @@ std::unique_ptr<ConnectionManager> ConnectionManager::establish(
         mgr->channels_[peer] = std::move(channel);
     }
     aggregate_negotiation = fold_negotiation(negotiations, negotiated_ranks);
+    if (native_committed) aggregate_negotiation.transport = TransportKind::Rdma;
     if (lazy_data && data_listener)
     {
         mgr->data_listener_endpoint_ = boot.directory.entries[boot.rank].data;
@@ -578,6 +737,15 @@ ConnectionManager::~ConnectionManager()
 void ConnectionManager::stop_watchers()
 {
     closing_.store(true);
+    // No link failure may reach a Communicator that is being torn down, and no heartbeat may use a connection that is closing.
+    for (const auto &c : channels_)
+        if (c && c->native) c->native->set_failure_handler(nullptr);
+    {
+        std::lock_guard<std::mutex> lock(heartbeat_mutex_);
+        heartbeat_stop_ = true;
+    }
+    heartbeat_cv_.notify_all();
+    if (heartbeat_.joinable()) heartbeat_.join();
     if (data_acceptor_.joinable())
     {
         try
@@ -606,6 +774,8 @@ void ConnectionManager::start_watchers(PeerEventHandler handler)
     {
         if (!c) continue;
         PeerChannel *channel = c.get();
+        // A native pair's data path cannot tell a dead peer process from a quiet one as surely as TCP can: bound the silence.
+        if (channel->native) channel->control->set_io_timeout(peer_timeout_);
         channel->watcher = std::thread([this, channel, handler] {
             try
             {
@@ -632,7 +802,7 @@ void ConnectionManager::start_watchers(PeerEventHandler handler)
                         mailbox_.post_verdict(channel->peer_rank, frame.payload);
                         continue;
                     }
-                    // Unknown frame types are ignored: a newer peer may add some.
+                    // Heartbeat only resets the receive timeout. Unknown frame types are ignored: a newer peer may add some.
                 }
             }
             catch (const std::exception &e)
@@ -642,6 +812,37 @@ void ConnectionManager::start_watchers(PeerEventHandler handler)
             }
         });
     }
+    bool any_native = false;
+    for (const auto &c : channels_) any_native = any_native || (c && c->native);
+    if (!any_native || !send_heartbeats_) return;
+    heartbeat_ = std::thread([this] {
+        std::unique_lock<std::mutex> lock(heartbeat_mutex_);
+        while (!heartbeat_cv_.wait_for(lock, heartbeat_interval_, [this] { return heartbeat_stop_; }))
+        {
+            for (const auto &c : channels_)
+            {
+                if (!c || !c->native || c->departed.load()) continue;
+                try
+                {
+                    std::lock_guard<std::mutex> send_lock(c->control_send_mutex);
+                    ControlFrame frame;
+                    frame.type = ControlFrameType::Heartbeat;
+                    frame.origin_rank = static_cast<std::uint32_t>(rank_);
+                    send_control_frame(*c->control, frame);
+                }
+                catch (const std::exception &)
+                {
+                    // The watcher reports a lost peer.
+                }
+            }
+        }
+    });
+}
+
+std::shared_ptr<verbs::VerbsLink> ConnectionManager::native_link(std::size_t peer) const
+{
+    const auto &c = channels_.at(peer);
+    return c && c->native ? c->native->link() : nullptr;
 }
 
 void ConnectionManager::broadcast_abort(std::size_t origin, const std::string &reason)
@@ -715,6 +916,7 @@ void ConnectionManager::set_fatal_handler(const std::function<void(const std::st
         {
             c->worker->set_fatal_handler(handler);
             c->coll_worker->set_fatal_handler(handler);
+            if (c->native) c->native->set_failure_handler(handler);
         }
 }
 
@@ -857,7 +1059,7 @@ bool ConnectionManager::data_connected(std::size_t peer) const
     if (!c) return false;
     const auto *lazy = dynamic_cast<const LazyDataTransport *>(c->data.get());
     const auto *lazy_coll = dynamic_cast<const LazyDataTransport *>(c->coll_data.get());
-    if (!lazy) return true;
+    if (!lazy) return true; // TCP from bootstrap, or a native link
     return lazy->connected() || (lazy_coll && lazy_coll->connected()); // either domain's connection counts as "this peer has data connectivity"
 }
 

@@ -8,15 +8,34 @@
 
 #include <atomic>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace tbccl::detail
 {
 
+namespace verbs
+{
+class VerbsLink;
+}
+
 // Ranks this communicator currently has an established DATA connection to (world_size 2: its one peer from bootstrap; above that, only what lazy
 // establishment has connected so far). The control plane is always a full mesh and is not reported here.
 std::vector<std::size_t> debug_connected_data_peers(const Communicator &comm);
+
+// The native link to `peer`, or null when that pair uses TCP.
+std::shared_ptr<verbs::VerbsLink> debug_native_link(const Communicator &comm, std::size_t peer);
+
+// The all_reduce schedule this communicator resolved at creation, and whether it came with a native session selected by the shipped default profile.
+struct DebugAllreduceTuning
+{
+    std::size_t pipeline_bytes = 0;
+    int recv_ahead = 0;
+    bool send_ahead = false;
+    bool shipped_native_profile = false;
+};
+DebugAllreduceTuning debug_allreduce_tuning(const Communicator &comm);
 
 // Test hook: the next `count` P2P admissions on this communicator fail as if allocation failed (ErrorCode::ResourceExhausted).
 void debug_fail_next_admissions(const Communicator &comm, int count);

@@ -1,9 +1,9 @@
 name: clean install
 
 # Installs each adapter into a brand-new environment with scripts/install_adapter.py from the wheels on the current stable GitHub Releases, then runs it:
-# the helper's own verification, a two-rank loopback all_reduce (torch-tbccl) or the version and plugin check (vllm-tbccl). It builds nothing, downloads no
-# model, creates no tag or release and publishes nothing. Linux needs the CUDA build of PyTorch to import torch-tbccl (a GPU is not needed), which is a
-# large download, so this runs weekly, by hand and when the install tooling changes, not on every push. Not covered here: vllm-tbccl on Linux (vLLM's CUDA
+# the helper's own verification, a two-rank loopback all_reduce (torch-boltccl) or the version and plugin check (vllm-boltccl). It builds nothing, downloads no
+# model, creates no tag or release and publishes nothing. Linux needs the CUDA build of PyTorch to import torch-boltccl (a GPU is not needed), which is a
+# large download, so this runs weekly, by hand and when the install tooling changes, not on every push. Not covered here: vllm-boltccl on Linux (vLLM's CUDA
 # install is larger than a hosted runner's disk), and the Metal pairing (the fork wheel is not attached to a release yet).
 on:
   workflow_dispatch:
@@ -31,7 +31,7 @@ env:
 
 jobs:
   torch:
-    name: torch-tbccl on ${{ matrix.name }}
+    name: torch-boltccl on ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
@@ -72,10 +72,10 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          echo "torch-tbccl on ${{ matrix.name }}: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "torch-boltccl on ${{ matrix.name }}: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
 
   vllm:
-    name: vllm-tbccl on macOS arm64 (CPU wheel pairing)
+    name: vllm-boltccl on macOS arm64 (CPU wheel pairing)
     runs-on: macos-15
     timeout-minutes: 40
     steps:
@@ -99,4 +99,4 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          echo "vllm-tbccl on macOS arm64: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "vllm-boltccl on macOS arm64: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"

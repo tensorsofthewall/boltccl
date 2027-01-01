@@ -5,9 +5,9 @@ A **provider** is a directory of framework-specific benchmark workloads that liv
 | Provider | Owner | Directory (convention) | Workloads |
 |---|---|---|---|
 | native | this repository | built in | the executables built from this repository |
-| `torch-tbccl` | the torch-tbccl repository | `benchmarks/provider/` | PyTorch collectives, point-to-point, asynchronous work, DDP |
-| `vllm-tbccl` | the vllm-tbccl repository | `benchmarks/provider/` | vLLM pipeline inference |
-| `exo-tbccl` | the exo-tbccl repository | `benchmarks/provider/` | Exo pipeline inference, `MlxRing` and `MlxTbccl` |
+| `torch-boltccl` | the torch-boltccl repository | `benchmarks/provider/` | PyTorch collectives, point-to-point, asynchronous work, DDP |
+| `vllm-boltccl` | the vllm-boltccl repository | `benchmarks/provider/` | vLLM pipeline inference |
+| `exo-boltccl` | the exo-boltccl repository | `benchmarks/provider/` | Exo pipeline inference, `MlxRing` and `MlxTbccl` |
 
 Adapter providers do not depend on each other and are tested in their own environments. Only this contract is shared.
 
@@ -19,7 +19,7 @@ Adapter providers do not depend on each other and are tested in their own enviro
 | **Result schema** | how a measurement record is represented | `tbccl-bench-result/1` (unchanged; provenance is added as an optional field) |
 | **Methodology** | what a workload times and how | recorded in each record's `timing_method` and `completion_semantics` |
 
-A protocol bump never changes a record, and a methodology change never needs a protocol bump. None of them is the TBCCL package version, the C ABI or the wire protocol, which this feature does not touch. A provider names the result schema versions it can produce (`supported_result_schema_versions`); the runner accepts a provider only if one of them is a version it reads.
+A protocol bump never changes a record, and a methodology change never needs a protocol bump. None of them is the BoltCCL package version, the C ABI or the wire protocol, which this feature does not touch. A provider names the result schema versions it can produce (`supported_result_schema_versions`); the runner accepts a provider only if one of them is a version it reads.
 
 ## Operations
 
@@ -35,7 +35,7 @@ Protocol 1 has two operations that the provider implements and one that the runn
 
 ```json
 {
-  "provider_id": "torch-tbccl",
+  "provider_id": "torch-boltccl",
   "provider_protocol_version": 1,
   "provider_version": "0.2.0",
   "supported_workloads": ["collectives", "p2p", "async", "ddp"],
@@ -61,7 +61,7 @@ The JSON schema is `benchmarks/suite/schemas/provider-description-v1.json`. Beyo
 * `availability.status` is `available`, `environment_missing` or `unsupported`, and an unavailable provider lists its `reasons` (which package is missing, which platform is unsupported);
 * `entry_points` are paths relative to the provider directory that do not leave it;
 * `entry_point_sha256` (optional, recommended) names only known entry points and holds SHA-256 hex digests of the scripts the provider ships, so a result can say which scripts produced it;
-* `detected` holds only what the provider could determine; a value it could not determine is `null`, never a guess. `detected.native_modules` is the SHA-256 and size of each compiled extension in the installed adapter distribution (read from the files, never loaded); the TBCCL library bundled in an adapter wheel is linked into it, so the hash identifies the binary that ran and a record does not have to assume it matches the TBCCL checkout the runner came from. It is `null` when the distribution is not installed.
+* `detected` holds only what the provider could determine; a value it could not determine is `null`, never a guess. `detected.native_modules` is the SHA-256 and size of each compiled extension in the installed adapter distribution (read from the files, never loaded); the BoltCCL library bundled in an adapter wheel is linked into it, so the hash identifies the binary that ran and a record does not have to assume it matches the BoltCCL checkout the runner came from. It is `null` when the distribution is not installed.
 
 ## Configuring and discovering providers
 
@@ -79,7 +79,7 @@ The keys are `<name>_python` and `<name>_bench_dir` for `torch`, `vllm` and `exo
 
 `python3 -m benchmarks.suite providers [CONFIG]` lists the built-in native benchmarks and, per host, each provider's state: `available`, `environment missing`, `unsupported`, `not configured`, `describe failed` or `incompatible`, each with its reasons. A missing or broken provider never stops the native benchmarks or the other providers. Before a run starts, the preflight checks every framework provider the configuration uses on **every participating host** (`doctor CONFIG --probe` shows the same checks read-only): an unconfigured, missing, unsupported or incompatible provider, or a workload configuration the provider rejects, fails the preflight with its reason, and nothing is launched. A dry run only checks that the provider is configured. For a remote host the same call runs through the host's launcher and the suite's own helper; nothing is installed there.
 
-A `run` records, for every framework workload, `environment.providers`: the provider id, protocol and provider version, the interpreter, the directory, the framework versions the provider detected, the hash of the compiled extension the adapter wheel ships and the hashes of its scripts. Versions it could not detect are absent, not invented. A library bundled in an adapter wheel is identified by what the running workload reports about itself at execution time (the workload scripts record the library, C ABI and wire protocol versions they actually loaded), not by the TBCCL checkout the runner was started from.
+A `run` records, for every framework workload, `environment.providers`: the provider id, protocol and provider version, the interpreter, the directory, the framework versions the provider detected, the hash of the compiled extension the adapter wheel ships and the hashes of its scripts. Versions it could not detect are absent, not invented. A library bundled in an adapter wheel is identified by what the running workload reports about itself at execution time (the workload scripts record the library, C ABI and wire protocol versions they actually loaded), not by the BoltCCL checkout the runner was started from.
 
 A host that configures no `<name>_bench_dir` cannot plan that framework's workloads (the error names the missing key), and a record that is written for such a point says `status: not_configured`. Providers are configured; they are never searched for.
 

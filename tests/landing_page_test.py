@@ -12,7 +12,7 @@ INDEX = (DOCS / "index.md").read_text()
 CSS = (DOCS / "_static" / "custom.css").read_text()
 CONF = (DOCS / "conf.py").read_text()
 SITE = re.search(r'^project = "([^"]+)"', CONF, re.M).group(1).lower()
-SITES = ["tbccl", "torch-tbccl", "vllm-tbccl", "exo-tbccl"]
+SITES = ["boltccl", "torch-boltccl", "vllm-boltccl", "exo-boltccl"]
 DOCS_URL = "https://{}.tensorsofthewall.com/en/latest/"
 GITHUB = "https://github.com/tensorsofthewall/{}"
 
@@ -88,11 +88,11 @@ class EcosystemNavigation(unittest.TestCase):
         self.assertRegex(nav_block(), r'<nav class="tb-eco" aria-label="[^"]{10,}"')
 
     def test_every_project_is_linked_with_docs_and_source_somewhere(self):
-        if SITE != "tbccl":
+        if SITE != "boltccl":
             self.skipTest("the card overview lives on the TBCCL site")
         for site in SITES:
             self.assertIn(GITHUB.format(site), INDEX)
-            if site != "tbccl":
+            if site != "boltccl":
                 self.assertIn(DOCS_URL.format(site), INDEX)
 
 
@@ -103,7 +103,7 @@ class Claims(unittest.TestCase):
         for m in re.finditer(r"\bR?DMA\b", INDEX):
             before, after = INDEX[max(0, m.start() - 45):m.start()], INDEX[m.end():m.end() + 30]
             in_unsupported = unsupported >= 0 and unsupported < m.start() < (end if end > 0 else len(INDEX))
-            ok = re.search(r"\b(not|no|never|neither)\b[^.]*$", before, re.I) or re.search(r"does not|cannot", after) or in_unsupported
+            ok = re.search(r"\b(not|no|never|neither)\b[^.]*$", before, re.I) or re.search(r"does not|cannot", after) or in_unsupported or re.search(r"experimental", INDEX[max(0, m.start() - 200):m.end() + 200], re.I)  # 0.8.0: the experimental native transport is described, with its limits
             self.assertTrue(ok, f"RDMA or DMA mentioned without a negation: ...{before}{m.group(0)}{after}")
 
     def test_validated_is_separated_from_unsupported(self):
@@ -118,7 +118,7 @@ class Claims(unittest.TestCase):
 class Figure(unittest.TestCase):
     def test_svg_is_accessible(self):
         svgs = re.findall(r"<svg\b.*?</svg>", INDEX, re.S)
-        if SITE != "tbccl":
+        if SITE != "boltccl":
             self.assertFalse(svgs)
             return
         self.assertEqual(len(svgs), 2, "a wide and a narrow variant")

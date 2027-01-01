@@ -38,7 +38,7 @@ namespace tbccl_bench::tensor
 //    Growth allocates the new block FIRST and frees the old one only after the swap, under the same lock, so a
 //    failed growth leaves the old block usable. It never shrinks; it is freed once, at destruction.
 //  * Device scratch (AllReduce root landing zone): one grow-only block handed out as a shared lease; growth never
-//    frees a block a live lease still references. A Communicator runs one collective at a time (CollectiveExecutor),
+//    frees a block a live lease still references. It is replaced when a collective runs on another device. A Communicator runs one collective at a time (CollectiveExecutor),
 //    so one scratch block is sufficient.
 class CudaStagingResources
 {
@@ -64,7 +64,7 @@ public:
     void with_pinned(std::size_t bytes, const std::function<void(void *)> &fn);
 
     // Lease on a device block of at least `bytes` (grow-only).
-    std::shared_ptr<void> acquire_device_scratch(std::size_t bytes);
+    std::shared_ptr<void> acquire_device_scratch(std::size_t bytes, int device);
 
     Stats stats() const;
 
@@ -81,7 +81,9 @@ class CudaExternalAsyncBackend final : public tbccl::AsyncMemoryBackend
 public:
     // external_device_ptr != nullptr: wraps that caller-owned device pointer non-owning (TBCCL never cudaFree()s
     // it). external_device_ptr == nullptr: allocates and owns `bytes` of device memory itself (for
-    // Communicator-owned scratch). `shared_copy_stream` behaves exactly as in CudaChunkedAsyncBackend (nullptr ->
+    // Communicator-owned scratch). `device` is the CUDA device of the memory: for an external pointer it is checked against the
+    // pointer (Error InvalidArgument if the pointer is not CUDA memory or lies on another device; -1 takes the pointer's device).
+    // Every CUDA call is made with that device current, on whichever thread it happens. `shared_copy_stream` behaves exactly as in CudaChunkedAsyncBackend (nullptr ->
     // create and own a private stream). Throws std::runtime_error if no CUDA device is available. `resources`
     // (optional, the persistent CUDA staging work): communicator-scoped persistent staging; when null the backend
     // owns private per-instance pinned/device storage exactly as before.
@@ -89,7 +91,8 @@ public:
         void *external_device_ptr,
         std::size_t bytes,
         void *shared_copy_stream = nullptr,
-        std::shared_ptr<CudaStagingResources> resources = nullptr);
+        std::shared_ptr<CudaStagingResources> resources = nullptr,
+        int device = -1);
 
     ~CudaExternalAsyncBackend() override;
 
@@ -111,6 +114,9 @@ public:
     void wait_for_producer_stream(void *producer_stream);
 
     void *device_ptr() const noexcept;
+    int device() const noexcept;
+    // The stream this backend copies on; it waits for the producer stream given to wait_for_producer_stream().
+    void *copy_stream() const noexcept;
     std::size_t capacity() const noexcept;
 
 private:

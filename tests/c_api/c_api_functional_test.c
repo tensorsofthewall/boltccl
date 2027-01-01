@@ -133,17 +133,67 @@ static void exchange_body(int rank, int world, tbcclComm_t comm, void *user)
         CHECK_RESULT(tbcclCommSupportsAllReduce(comm, 0, 77, TBCCL_FLOAT32, TBCCL_SUM, &sup), TBCCL_INVALID_ARGUMENT);
     }
 
-    /* an unsupported reduction fails the call (before anything is submitted) and the communicator stays usable */
+    /* an unsupported reduction fails the call before anything is submitted. With two or more ranks that aborts the communicator, and a slower rank
+       may see the abort instead of its own error */
     {
         float f[4] = {1, 1, 1, 1};
         tbcclBuffer b = host_buffer(f, sizeof(f));
         tbcclWork_t w = (tbcclWork_t)(uintptr_t)1;
-        CHECK_RESULT(tbcclAllReduce(comm, &b, &b, 4, TBCCL_FLOAT32, TBCCL_PRODUCT, NULL, &w), TBCCL_UNSUPPORTED);
+        const tbcclResult_t r = tbcclAllReduce(comm, &b, &b, 4, TBCCL_FLOAT32, TBCCL_PRODUCT, NULL, &w);
+        CHECK(r == TBCCL_UNSUPPORTED || (world >= 2 && r == TBCCL_ABORTED));
         CHECK(w == NULL);
-        int32_t aborted = 1;
+        int32_t aborted = -1;
         CHECK_OK(tbcclCommIsAborted(comm, &aborted));
-        CHECK(aborted == 0);
+        CHECK(aborted == (world >= 2 ? 1 : 0));
     }
+}
+
+/* A call this layer itself refuses (buffers too small for the count) must reach the peer too. */
+static void rejection_body(int rank, int world, tbcclComm_t comm, void *user)
+{
+    (void)world;
+    (void)user;
+    float f[4] = {1, 1, 1, 1};
+    tbcclBuffer b = host_buffer(f, sizeof(f));
+    tbcclWork_t w = NULL;
+    if (rank == 0) {
+        const tbcclResult_t r = tbcclAllReduce(comm, &b, &b, 4, TBCCL_FLOAT32, TBCCL_SUM, NULL, &w);
+        if (r == TBCCL_SUCCESS) {
+            CHECK(wait_result(w) != TBCCL_SUCCESS);
+            CHECK_OK(tbcclWorkDestroy(w));
+        } else {
+            CHECK(r == TBCCL_ABORTED);
+        }
+    } else {
+        CHECK_RESULT(tbcclAllReduce(comm, &b, &b, 4096, TBCCL_FLOAT32, TBCCL_SUM, NULL, &w), TBCCL_INVALID_ARGUMENT);
+        CHECK(w == NULL);
+        CHECK_RESULT(tbcclAllReduce(comm, &b, &b, 4, TBCCL_FLOAT32, TBCCL_SUM, NULL, &w), TBCCL_ABORTED);
+    }
+    int32_t aborted = 0;
+    CHECK_OK(tbcclCommIsAborted(comm, &aborted));
+    CHECK(aborted == 1);
+}
+
+/* The same for a barrier, in a world of three: the refusing rank's call never reaches the runtime. */
+static void barrier_rejection_body(int rank, int world, tbcclComm_t comm, void *user)
+{
+    (void)user;
+    tbcclWork_t w = NULL;
+    if (rank == world - 1) {
+        CHECK_RESULT(tbcclBarrier(comm, NULL), TBCCL_INVALID_ARGUMENT);
+        CHECK_RESULT(tbcclBarrier(comm, &w), TBCCL_ABORTED);
+    } else {
+        const tbcclResult_t r = tbcclBarrier(comm, &w);
+        if (r == TBCCL_SUCCESS) {
+            CHECK(wait_result(w) != TBCCL_SUCCESS);
+            CHECK_OK(tbcclWorkDestroy(w));
+        } else {
+            CHECK(r == TBCCL_ABORTED);
+        }
+    }
+    int32_t aborted = 0;
+    CHECK_OK(tbcclCommIsAborted(comm, &aborted));
+    CHECK(aborted == 1);
 }
 
 static void test_worlds(void)
@@ -152,10 +202,13 @@ static void test_worlds(void)
         run_world(n, exchange_body, NULL, NULL);
         printf("[PASS] N=%d: bootstrap, barrier, P2P ring, broadcast (every root), all_gather, all_reduce, capabilities\n", n);
     }
+    run_world(2, rejection_body, NULL, NULL);
+    run_world(3, barrier_rejection_body, NULL, NULL);
+    printf("[PASS] a collective refused by the C ABI aborts every rank\n");
 }
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------ */
-/* FP16 and BF16 SUM at N=2 (bit patterns; exact) and the N>2 rejection. */
+/* FP16 and BF16 SUM at N=2 (bit patterns; exact) and the N>2 rejection, which aborts. */
 static void lowprec_body(int rank, int world, tbcclComm_t comm, void *user)
 {
     (void)user;
@@ -178,8 +231,9 @@ static void lowprec_body(int rank, int world, tbcclComm_t comm, void *user)
             CHECK(bf[i] == 0x4040u); /* 3.0 in bfloat16 */
         }
     } else {
-        CHECK_RESULT(tbcclAllReduce(comm, &hb, &hb, 64, TBCCL_FLOAT16, TBCCL_SUM, NULL, &w), TBCCL_UNSUPPORTED);
-        CHECK_RESULT(tbcclAllReduce(comm, &bb, &bb, 64, TBCCL_BFLOAT16, TBCCL_SUM, NULL, &w), TBCCL_UNSUPPORTED);
+        const tbcclResult_t r = tbcclAllReduce(comm, &hb, &hb, 64, TBCCL_FLOAT16, TBCCL_SUM, NULL, &w);
+        CHECK(r == TBCCL_UNSUPPORTED || r == TBCCL_ABORTED);
+        CHECK_RESULT(tbcclAllReduce(comm, &bb, &bb, 64, TBCCL_BFLOAT16, TBCCL_SUM, NULL, &w), TBCCL_ABORTED);
         CHECK(w == NULL);
     }
 }
@@ -397,8 +451,7 @@ static void validation_body(int rank, int world, tbcclComm_t comm, void *user)
     (void)rank;
     CHECK(world == 3);
     uint8_t buf[64];
-    float fbuf[16];
-    tbcclBuffer b = host_buffer(buf, sizeof(buf)), fb = host_buffer(fbuf, sizeof(fbuf));
+    tbcclBuffer b = host_buffer(buf, sizeof(buf));
     tbcclWork_t w = (tbcclWork_t)(uintptr_t)1;
     const uint32_t self = (uint32_t)rank;
 
@@ -444,23 +497,7 @@ static void validation_body(int rank, int world, tbcclComm_t comm, void *user)
     ec.struct_size = 4;
     CHECK_RESULT(tbcclSend(comm, &b, (self + 1) % 3, &ec, &w), TBCCL_INVALID_ARGUMENT);
 
-    CHECK_RESULT(tbcclBroadcast(comm, &b, 3, NULL, &w), TBCCL_INVALID_ARGUMENT); /* root out of range */
-    CHECK_RESULT(tbcclBroadcast(comm, NULL, 0, NULL, &w), TBCCL_INVALID_ARGUMENT);
-
-    uint8_t big[64 * 3];
-    tbcclBuffer gb = host_buffer(big, sizeof(big)), gsmall = host_buffer(big, 64 * 2);
-    CHECK_RESULT(tbcclAllGather(comm, &b, &gsmall, NULL, &w), TBCCL_INVALID_ARGUMENT); /* recv must be send_bytes * world */
-    tbcclBuffer huge = host_buffer(buf, (size_t)-1 / 2 + 2);
-    CHECK_RESULT(tbcclAllGather(comm, &huge, &gb, NULL, &w), TBCCL_INVALID_ARGUMENT);  /* send_bytes * world overflows or mismatches */
-
-    CHECK_RESULT(tbcclAllReduce(comm, &fb, &fb, 17, TBCCL_FLOAT32, TBCCL_SUM, NULL, &w), TBCCL_INVALID_ARGUMENT);          /* buffer too small */
-    CHECK_RESULT(tbcclAllReduce(comm, &fb, &fb, (uint64_t)-1, TBCCL_FLOAT64, TBCCL_SUM, NULL, &w), TBCCL_INVALID_ARGUMENT); /* count*size overflows */
-    CHECK_RESULT(tbcclAllReduce(comm, &fb, &fb, 16, 99, TBCCL_SUM, NULL, &w), TBCCL_INVALID_ARGUMENT);                      /* invalid dtype */
-    CHECK_RESULT(tbcclAllReduce(comm, &fb, &fb, 16, TBCCL_FLOAT32, 99, NULL, &w), TBCCL_INVALID_ARGUMENT);                  /* invalid op */
-    CHECK_RESULT(tbcclAllReduce(comm, &fb, &fb, 16, TBCCL_FLOAT16, TBCCL_SUM, NULL, &w), TBCCL_UNSUPPORTED);                /* N>2 FP16 */
-    CHECK_RESULT(tbcclAllReduce(comm, &fb, &fb, 16, TBCCL_BFLOAT16, TBCCL_SUM, NULL, &w), TBCCL_UNSUPPORTED);
     CHECK_RESULT(tbcclBarrier(NULL, &w), TBCCL_INVALID_ARGUMENT);
-    CHECK_RESULT(tbcclBarrier(comm, NULL), TBCCL_INVALID_ARGUMENT);
 
     /* queries and Work functions on NULL */
     int32_t done;
@@ -481,7 +518,7 @@ static void validation_body(int rank, int world, tbcclComm_t comm, void *user)
     CHECK_RESULT(tbcclCommGetCapabilities(comm, &caps), TBCCL_INVALID_ARGUMENT);
     CHECK_RESULT(tbcclCommGetCapabilities(comm, NULL), TBCCL_INVALID_ARGUMENT);
 
-    /* the communicator survived every rejected call */
+    /* the communicator survived every rejected point-to-point call and query */
     int32_t aborted = 1;
     CHECK_OK(tbcclCommIsAborted(comm, &aborted));
     CHECK(aborted == 0);
@@ -490,10 +527,44 @@ static void validation_body(int rank, int world, tbcclComm_t comm, void *user)
     CHECK_OK(tbcclWorkDestroy(w));
 }
 
+/* Every refused collective: the first one aborts the communicator, so later calls that reach the runtime say ABORTED while those refused by this
+   layer still say why. */
+static void collective_validation_body(int rank, int world, tbcclComm_t comm, void *user)
+{
+    (void)rank;
+    (void)world;
+    (void)user;
+    uint8_t buf[64] = {0};
+    float f[16] = {0};
+    tbcclBuffer b = host_buffer(buf, sizeof(buf)), fb = host_buffer(f, sizeof(f));
+    tbcclWork_t w = NULL;
+    CHECK_RESULT(tbcclBroadcast(comm, &b, 3, NULL, &w), TBCCL_INVALID_ARGUMENT); /* root out of range */
+    CHECK_RESULT(tbcclBroadcast(comm, NULL, 0, NULL, &w), TBCCL_INVALID_ARGUMENT);
+
+    uint8_t big[64 * 3];
+    tbcclBuffer gb = host_buffer(big, sizeof(big)), gsmall = host_buffer(big, 64 * 2);
+    CHECK_RESULT(tbcclAllGather(comm, &b, &gsmall, NULL, &w), TBCCL_INVALID_ARGUMENT); /* recv must be send_bytes * world */
+    tbcclBuffer huge = host_buffer(buf, (size_t)-1 / 2 + 2);
+    CHECK_RESULT(tbcclAllGather(comm, &huge, &gb, NULL, &w), TBCCL_INVALID_ARGUMENT);  /* send_bytes * world overflows or mismatches */
+
+    CHECK_RESULT(tbcclAllReduce(comm, &fb, &fb, 17, TBCCL_FLOAT32, TBCCL_SUM, NULL, &w), TBCCL_INVALID_ARGUMENT);          /* buffer too small */
+    CHECK_RESULT(tbcclAllReduce(comm, &fb, &fb, (uint64_t)-1, TBCCL_FLOAT64, TBCCL_SUM, NULL, &w), TBCCL_INVALID_ARGUMENT); /* count*size overflows */
+    CHECK_RESULT(tbcclAllReduce(comm, &fb, &fb, 16, 99, TBCCL_SUM, NULL, &w), TBCCL_INVALID_ARGUMENT);                      /* invalid dtype */
+    CHECK_RESULT(tbcclAllReduce(comm, &fb, &fb, 16, TBCCL_FLOAT32, 99, NULL, &w), TBCCL_INVALID_ARGUMENT);                  /* invalid op */
+    /* the first refused collective above aborted the communicator: calls that reach the runtime now say so, calls refused here still say why */
+    CHECK_RESULT(tbcclAllReduce(comm, &fb, &fb, 16, TBCCL_FLOAT16, TBCCL_SUM, NULL, &w), TBCCL_ABORTED);
+    CHECK_RESULT(tbcclAllReduce(comm, &fb, &fb, 16, TBCCL_BFLOAT16, TBCCL_SUM, NULL, &w), TBCCL_ABORTED);
+    CHECK_RESULT(tbcclBarrier(comm, NULL), TBCCL_INVALID_ARGUMENT);
+    int32_t aborted = 0;
+    CHECK_OK(tbcclCommIsAborted(comm, &aborted));
+    CHECK(aborted == 1);
+}
+
 static void test_validation(void)
 {
     run_world(3, validation_body, NULL, NULL);
-    printf("[PASS] argument validation: NULL pointers, bad struct_size, invalid enums, reserved fields, peer/root ranges, overflow, small buffers, N>2 FP16/BF16; no rejected call poisons the communicator\n");
+    run_world(3, collective_validation_body, NULL, NULL);
+    printf("[PASS] argument validation: NULL pointers, bad struct_size, invalid enums, reserved fields, peer/root ranges, overflow, small buffers, N>2 FP16/BF16; no rejected point-to-point call poisons the communicator, a refused collective aborts it\n");
 }
 
 /* ------------------------------------------------------------------------------------------------------------------------------------------ */

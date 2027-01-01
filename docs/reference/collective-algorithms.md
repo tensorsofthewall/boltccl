@@ -6,7 +6,7 @@ collective descriptor exchange carries the algorithm id to every rank, so all ra
 (correctness fallback, test oracle, benchmark baseline).
 
 Debug overrides (not a stable interface): `TBCCL_BARRIER_ALGORITHM`, `TBCCL_BROADCAST_ALGORITHM`, `TBCCL_ALLGATHER_ALGORITHM`, `TBCCL_ALLREDUCE_ALGORITHM` = `reference | tree | recursive | ring | dissemination | auto`.
-A typo is an error; an algorithm that cannot run the collective at this world size (e.g. `recursive` at N=3) fails the collective with `unsupported:` on every rank before any data moves and poisons nothing.
+A typo is an error; an algorithm that cannot run the collective at this world size (e.g. `recursive` at N=3) fails the collective with `unsupported:` on every rank before any data moves and poisons nothing. A barrier is the exception: each rank decides its algorithm itself, so an algorithm that cannot run it is refused at the rank and aborts the communicator.
 
 ## Control plane and data plane
 
@@ -37,7 +37,7 @@ Datatypes: reductions accept this set at N>2 (Float32, Float64, Int32, Int64, In
 
 A collective's `Work` is its executor job. Each round posts its child transfers and waits for **all** of them (`OpGroup`) before looking at errors, so the Work never becomes terminal while a transport thread can still
 touch the caller's buffer (an invariant of the runtime). The first child error is kept, a transport/protocol failure aborts the communicator (Abort frames reach every rank over the control plane, so ranks blocked on
-unrelated peers also leave), and a rank-local capability problem or an unsupported forced algorithm fails the collective on every rank without poisoning. Collective descriptor mismatches (sequence, kind, root, count,
+unrelated peers also leave). An unsupported forced algorithm found by the descriptor exchange fails the collective on every rank without poisoning; a collective that a rank refuses at the call aborts the communicator ([failure handling](../concepts/failure-handling.md)). Collective descriptor mismatches (sequence, kind, root, count,
 dtype, op, bytes, forced algorithm) abort the communicator on every rank; they are detected on the control plane, independently of the data algorithm, so a mismatch cannot hang a barrier or a ring.
 
 ## Default selection
