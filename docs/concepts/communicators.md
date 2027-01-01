@@ -4,7 +4,7 @@ A `Communicator` is one rank of an N-rank world. It owns the connections to ever
 
 ## Bootstrap
 
-TBCCL never discovers peers. Whoever starts the ranks (an adapter reading its own key-value store, an application, a launcher) gives every rank:
+BoltCCL never discovers peers. Whoever starts the ranks (an adapter reading its own key-value store, an application, a launcher) gives every rank:
 
 - the same `CommunicatorId` (16 random bytes; it keeps independent communicators between the same hosts from cross-connecting and is not a secret), and
 - a `RankDirectory` with each rank's explicit **control** and **data** endpoint.

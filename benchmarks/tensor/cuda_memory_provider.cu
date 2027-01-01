@@ -16,7 +16,7 @@ public:
         const tbccl::BufferView &buffer,
         const tbccl::ExecutionContext &context,
         std::shared_ptr<CudaStagingResources> resources)
-        : primary_(buffer.data, buffer.bytes, nullptr, resources), bytes_(buffer.bytes), resources_(std::move(resources))
+        : primary_(buffer.data, buffer.bytes, nullptr, resources, buffer.device_ordinal), bytes_(buffer.bytes), resources_(std::move(resources))
     {
         // Source readiness -- if the caller supplied a CUDA stream,
         // make our copy stream wait on it before any D2H starts reading
@@ -37,7 +37,7 @@ public:
             // nullptr external pointer -> this instance allocates and
             // owns `bytes_` of device memory itself (Communicator-owned
             // scratch, not the caller's tensor -- Part 25).
-            scratch_ = std::make_unique<CudaExternalAsyncBackend>(nullptr, bytes_, nullptr, resources_);
+            scratch_ = std::make_unique<CudaExternalAsyncBackend>(nullptr, bytes_, nullptr, resources_, primary_.device());
         }
         return *scratch_;
     }
@@ -47,8 +47,9 @@ public:
         scratch_backend();
         if (!reduce_)
         {
+            // On the copy stream, which already waits for the caller's producer stream.
             reduce_ = std::make_unique<CudaExternalReduceBackend>(
-                primary_.device_ptr(), scratch_->device_ptr(), nullptr);
+                primary_.device_ptr(), scratch_->device_ptr(), primary_.copy_stream());
         }
         return *reduce_;
     }
@@ -57,7 +58,7 @@ public:
     {
         scratch_backend();
         range_reduce_ = std::make_unique<CudaExternalReduceBackend>(
-            static_cast<char *>(primary_.device_ptr()) + byte_offset, static_cast<const char *>(scratch_->device_ptr()) + byte_offset, nullptr);
+            static_cast<char *>(primary_.device_ptr()) + byte_offset, static_cast<const char *>(scratch_->device_ptr()) + byte_offset, primary_.copy_stream());
         return *range_reduce_;
     }
 

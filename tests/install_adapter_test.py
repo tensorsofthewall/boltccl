@@ -91,6 +91,8 @@ class InstallAdapter(unittest.TestCase):
 
     def fake_dist(self, name, version):
         purelib = subprocess.run([self.py, "-c", "import sysconfig;print(sysconfig.get_paths()['purelib'])"], capture_output=True, text=True, check=True).stdout.strip()
+        for old in Path(purelib).glob(f"{name}-*.dist-info"):   # one distribution per name: with two the metadata lookup depends on the directory order of the file system (the test passed or failed by luck)
+            shutil.rmtree(old)
         d = Path(purelib) / f"{name}-{version.split('+')[0]}.dist-info"
         d.mkdir(exist_ok=True)
         (d / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n")

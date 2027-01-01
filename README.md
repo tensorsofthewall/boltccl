@@ -1,45 +1,49 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="branding/lockups/tbccl-horizontal-dark.svg">
-    <img src="branding/lockups/tbccl-horizontal-light.svg" alt="tbccl" height="72">
+    <source media="(prefers-color-scheme: dark)" srcset="branding/lockups/boltccl-horizontal-dark.svg">
+    <img src="branding/lockups/boltccl-horizontal-light.svg" alt="boltccl" height="72">
   </picture>
 </h1>
 
-[![docs](https://github.com/tensorsofthewall/tbccl/actions/workflows/docs.yml/badge.svg)](https://github.com/tensorsofthewall/tbccl/actions/workflows/docs.yml) [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![release](https://img.shields.io/github/v/release/tensorsofthewall/tbccl?label=release)](https://github.com/tensorsofthewall/tbccl/releases)
+[![docs](https://github.com/tensorsofthewall/boltccl/actions/workflows/docs.yml/badge.svg)](https://github.com/tensorsofthewall/boltccl/actions/workflows/docs.yml) [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE) [![release](https://img.shields.io/github/v/release/tensorsofthewall/boltccl?label=release)](https://github.com/tensorsofthewall/boltccl/releases)
 
-TBCCL (Thunderbolt Collective Communication Library) is a C++17 runtime with a stable C ABI that moves tensors between machines that differ in operating system and memory type, for example a Linux host with an NVIDIA GPU and a Mac with Apple silicon, over TCP, including a direct Thunderbolt 4 link.
+BoltCCL (Thunderbolt Collective Communication Library) is a C++17 runtime with a stable C ABI that moves tensors between machines that differ in operating system and memory type, for example a Linux host with an NVIDIA GPU and a Mac with Apple silicon, over TCP, including a direct Thunderbolt 4 link.
 
-> **Status:** **0.7.1** (experimental). **C ABI 1**, **wire protocol 4**. Wire protocol 4 does not interoperate with wire protocol 3.
+> **Status:** **0.8.0** (experimental). **C ABI 1**, **wire protocol 4**. Wire protocol 4 does not interoperate with wire protocol 3.
+
+> **BoltCCL was formerly TBCCL.** The project, repository and documentation are renamed; the C and C++ APIs, the `tbccl` namespace, `libtbccl`, the `TBCCL_*` environment variables, the wire protocol and the ABI are unchanged. See [formerly TBCCL](docs/project/formerly-tbccl.md).
+>
+> **Native transport (experimental).** TCP over IPv4 is the ordinary transport everywhere. On a host where the Thunderbolt-RDMA driver has been deliberately installed and activated, 0.8.0 prefers an experimental native Verbs transport for two ranks when both ranks can run it, and otherwise uses TCP; `TBCCL_TRANSPORT=tcp` forces TCP. It has **known open integrity issues** and was qualified only on one hardware pair: read the [native Verbs guide](docs/guides/native-verbs.md) and the [validation page](docs/validation/0.8.0.md). Bootstrap version 2 does not negotiate native with 0.7.x (TCP still interoperates).
 
 ## Why it exists
 
-NCCL and RCCL target homogeneous clusters of one GPU vendor, and Apple-silicon collective backends target Macs. TBCCL covers the gap between them: one communicator can span a CUDA machine and a Metal machine, with host staging handled for you. It is a transport and collectives library only. It knows nothing about models, placement or any machine-learning framework; frameworks use it through adapters.
+NCCL and RCCL target homogeneous clusters of one GPU vendor, and Apple-silicon collective backends target Macs. BoltCCL covers the gap between them: one communicator can span a CUDA machine and a Metal machine, with host staging handled for you. It is a transport and collectives library only. It knows nothing about models, placement or any machine-learning framework; frameworks use it through adapters.
 
-It is **not** an NCCL replacement, it does not do RDMA (the only transport is TCP), and there is no direct CUDA-to-Metal DMA: CUDA buffers are staged through pinned host memory, and Metal shared (unified) memory is handed to the transport directly.
+It is **not** an NCCL replacement, it is not an RDMA driver (TCP is the ordinary transport; the native RDMA transport is experimental and needs the separately installed Thunderbolt-RDMA driver), and there is no direct CUDA-to-Metal DMA: CUDA buffers are staged through pinned host memory, and Metal shared (unified) memory is handed to the transport directly.
 
 ## Which project do I need?
 
 | I want to... | Use | Documentation |
 |---|---|---|
-| call TBCCL directly from C or C++ | **tbccl** (this repository) | [tbccl docs](https://tbccl.tensorsofthewall.com/en/latest/) |
-| run PyTorch `torch.distributed` (DDP, collectives) across machines | [torch-tbccl](https://github.com/tensorsofthewall/torch-tbccl) | [torch-tbccl docs](https://torch-tbccl.tensorsofthewall.com/en/latest/) |
-| run a vLLM pipeline across a CUDA node and a Mac | [vllm-tbccl](https://github.com/tensorsofthewall/vllm-tbccl) | [vllm-tbccl docs](https://vllm-tbccl.tensorsofthewall.com/en/latest/) |
-| run an exo pipeline across a Mac and a Linux CUDA host | [exo-tbccl](https://github.com/tensorsofthewall/exo-tbccl) | [exo-tbccl docs](https://exo-tbccl.tensorsofthewall.com/en/latest/) |
+| call BoltCCL directly from C or C++ | **tbccl** (this repository) | [tbccl docs](https://boltccl.tensorsofthewall.com/en/latest/) |
+| run PyTorch `torch.distributed` (DDP, collectives) across machines | [torch-boltccl](https://github.com/tensorsofthewall/torch-boltccl) | [torch-boltccl docs](https://torch-boltccl.tensorsofthewall.com/en/latest/) |
+| run a vLLM pipeline across a CUDA node and a Mac | [vllm-boltccl](https://github.com/tensorsofthewall/vllm-boltccl) | [vllm-boltccl docs](https://vllm-boltccl.tensorsofthewall.com/en/latest/) |
+| run an exo pipeline across a Mac and a Linux CUDA host | [exo-boltccl](https://github.com/tensorsofthewall/exo-boltccl) | [exo-boltccl docs](https://exo-boltccl.tensorsofthewall.com/en/latest/) |
 
 The three adapters are independent of each other. Each one carries (or links) its own copy of libtbccl, and none of them needs another adapter.
 
 ```text
- PyTorch ---- torch-tbccl ----+
- vLLM ------- vllm-tbccl -----+---> libtbccl ---> TCP (Thunderbolt 4 or any IP network)
- exo --------- exo-tbccl -----+
+ PyTorch ---- torch-boltccl ----+
+ vLLM ------- vllm-boltccl -----+---> libtbccl ---> TCP (Thunderbolt 4 or any IP network)
+ exo --------- exo-boltccl -----+
 ```
 
 ## Start here
 
-- **Install an adapter:** [install helper](https://tbccl.tensorsofthewall.com/en/latest/getting-started/install-adapters.html), which selects, verifies and installs the right wheel for an environment you name (optional; the manual commands keep working).
-- **Try it without special hardware:** the [five-minute demo](https://tbccl.tensorsofthewall.com/en/latest/getting-started/examples.html).
-- **Connect two machines over Thunderbolt:** [first-time setup](https://tbccl.tensorsofthewall.com/en/latest/getting-started/two-machine-thunderbolt.html) (addresses, verification, [troubleshooting](https://tbccl.tensorsofthewall.com/en/latest/guides/thunderbolt-troubleshooting.html)), then the [PyTorch two-host all-reduce](https://torch-tbccl.tensorsofthewall.com/en/latest/getting-started/quickstart.html).
-- **Get help or give feedback:** [getting help](https://tbccl.tensorsofthewall.com/en/latest/project/getting-help.html) (issue forms for bugs, install problems and tested configurations). The projects collect [no telemetry](https://tbccl.tensorsofthewall.com/en/latest/project/privacy.html).
+- **Install an adapter:** [install helper](https://boltccl.tensorsofthewall.com/en/latest/getting-started/install-adapters.html), which selects, verifies and installs the right wheel for an environment you name (optional; the manual commands keep working).
+- **Try it without special hardware:** the [five-minute demo](https://boltccl.tensorsofthewall.com/en/latest/getting-started/examples.html).
+- **Connect two machines over Thunderbolt:** [first-time setup](https://boltccl.tensorsofthewall.com/en/latest/getting-started/two-machine-thunderbolt.html) (addresses, verification, [troubleshooting](https://boltccl.tensorsofthewall.com/en/latest/guides/thunderbolt-troubleshooting.html)), then the [PyTorch two-host all-reduce](https://torch-boltccl.tensorsofthewall.com/en/latest/getting-started/quickstart.html).
+- **Get help or give feedback:** [getting help](https://boltccl.tensorsofthewall.com/en/latest/project/getting-help.html) (issue forms for bugs, install problems and tested configurations). The projects collect [no telemetry](https://boltccl.tensorsofthewall.com/en/latest/project/privacy.html).
 
 ## What is supported
 
@@ -53,27 +57,27 @@ The three adapters are independent of each other. Each one carries (or links) it
 | Platforms | Linux x86-64 (host, CUDA 13) and macOS arm64 (host, Metal shared memory) |
 | World sizes | 1 to 4 (up to 8 accepted) |
 | Reductions | `Sum`; Float32, Float64, Int32, Int64, Int8, UInt8 at any size; Float16 and BFloat16 at world size 2 |
-| Transport | TCP over IPv4, including Thunderbolt 4 |
+| Transport | TCP over IPv4, including Thunderbolt 4; experimental native RDMA Verbs transport where the Thunderbolt-RDMA driver is activated |
 
 The current stable versions and framework pins of all four projects are on the [ecosystem page](docs/project/ecosystem.md) (source: [`release/ecosystem.json`](release/ecosystem.json)); the full compatibility table is the [compatibility matrix](docs/reference/compatibility-matrix.md). Maintenance and versioning policy: [MAINTENANCE.md](MAINTENANCE.md), [VERSIONING.md](VERSIONING.md).
 
 ## Installation
 
-**If you only want PyTorch, vLLM or exo integration, install the corresponding adapter instead; its wheel already contains libtbccl and you do not install anything from this page** ([torch-tbccl](https://github.com/tensorsofthewall/torch-tbccl#installation), [vllm-tbccl](https://github.com/tensorsofthewall/vllm-tbccl#installation), [exo-tbccl](https://github.com/tensorsofthewall/exo-tbccl#installation)). The rest of this section is for programs written directly against TBCCL's C or C++ API.
+**If you only want PyTorch, vLLM or exo integration, install the corresponding adapter instead; its wheel already contains libtbccl and you do not install anything from this page** ([torch-boltccl](https://github.com/tensorsofthewall/torch-boltccl#installation), [vllm-boltccl](https://github.com/tensorsofthewall/vllm-boltccl#installation), [exo-boltccl](https://github.com/tensorsofthewall/exo-boltccl#installation)). The rest of this section is for programs written directly against BoltCCL's C or C++ API.
 
 Download a prebuilt archive, verify it and check the runtime, in an empty directory:
 
 ```sh
-# Linux x86-64 (use tbccl-0.7.1-linux-x86_64-cuda13.tar.gz for CUDA buffers):
+# Linux x86-64 (use tbccl-0.8.0-linux-x86_64-cuda13.tar.gz for CUDA buffers):
 mkdir tbccl-quickstart && cd tbccl-quickstart
-BASE=https://github.com/tensorsofthewall/tbccl/releases/download/v0.7.1
-curl -fsSLO $BASE/tbccl-0.7.1-linux-x86_64.tar.gz -fsSLO $BASE/SHA256SUMS
+BASE=https://github.com/tensorsofthewall/boltccl/releases/download/v0.8.0
+curl -fsSLO $BASE/tbccl-0.8.0-linux-x86_64.tar.gz -fsSLO $BASE/SHA256SUMS
 sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf tbccl-0.7.1-linux-x86_64.tar.gz
-./tbccl-0.7.1-linux-x86_64/bin/tbccl-info
+tar -xzf tbccl-0.8.0-linux-x86_64.tar.gz
+./tbccl-0.8.0-linux-x86_64/bin/tbccl-info
 ```
 
-On macOS (Apple silicon) use the archive `tbccl-0.7.1-macos-arm64.tar.gz` and `shasum -a 256 -c SHA256SUMS --ignore-missing`. Then use it from CMake (`find_package(TBCCL CONFIG REQUIRED)`, target `TBCCL::tbccl_c` for C or `TBCCL::tbccl` for C++, with `-DCMAKE_PREFIX_PATH=<extracted directory>`) or through pkg-config. [Installing](docs/getting-started/install.md) has the macOS commands, a complete minimal CMake consumer, pkg-config use, and building from source (developers only).
+On macOS (Apple silicon) use the archive `tbccl-0.8.0-macos-arm64.tar.gz` and `shasum -a 256 -c SHA256SUMS --ignore-missing`. Then use it from CMake (`find_package(TBCCL CONFIG REQUIRED)`, target `TBCCL::tbccl_c` for C or `TBCCL::tbccl` for C++, with `-DCMAKE_PREFIX_PATH=<extracted directory>`) or through pkg-config. [Installing](docs/getting-started/install.md) has the macOS commands, a complete minimal CMake consumer, pkg-config use, and building from source (developers only).
 
 ## Minimal example
 
@@ -94,17 +98,17 @@ int main(void) {
 
 ## Documentation
 
-Hosted documentation: https://tbccl.tensorsofthewall.com/ (`stable` is the latest final release, numbered versions are earlier releases, and `latest` is development documentation built from `main`). Build it locally with `make docs`.
+Hosted documentation: https://boltccl.tensorsofthewall.com/ (`stable` is the latest final release, numbered versions are earlier releases, and `latest` is development documentation built from `main`). Build it locally with `make docs`.
 
 Start with [getting started](docs/getting-started/index.md). The [compatibility matrix](docs/reference/compatibility-matrix.md), [troubleshooting](docs/guides/troubleshooting.md), [known limitations](docs/project/limitations.md) and the [ecosystem overview](docs/project/ecosystem.md) answer most first questions.
 
 ## Benchmarks
 
-Measure TBCCL on your own hardware, generate your own reports and compare your own runs: [run benchmarks](docs/benchmarks/quickstart.md), [performance results](docs/benchmarks/native-results.md) (one machine pair, with its limits) and [methodology](docs/benchmarks/methodology.md).
+Measure BoltCCL on your own hardware, generate your own reports and compare your own runs: [run benchmarks](docs/benchmarks/quickstart.md), [performance results](docs/benchmarks/native-results.md) (one machine pair, with its limits) and [methodology](docs/benchmarks/methodology.md).
 
 ## Known limitations
 
-Only TCP over IPv4 (no RDMA); no direct CUDA-to-Metal DMA; `Sum` is the only reduction; Float16 and BFloat16 reductions only at world size 2; no recovery after a communicator failure; Windows is not supported. See [known limitations](docs/project/limitations.md).
+TCP over IPv4, plus the experimental two-rank native transport on one tested hardware pair; no direct CUDA-to-Metal DMA; `Sum` is the only reduction; Float16 and BFloat16 reductions only at world size 2; no recovery after a communicator failure; Windows is not supported. See [known limitations](docs/project/limitations.md).
 
 ## Development
 
@@ -116,4 +120,4 @@ tbccl is licensed under the Apache License, Version 2.0 (see `LICENSE`). Copyrig
 
 ## Independence
 
-TBCCL is an independent project. It is not affiliated with, sponsored by or endorsed by the PyTorch Foundation, the vLLM project, exo labs, NVIDIA, Apple or any other company or project named in its documentation. PyTorch, vLLM, exo, CUDA, Metal, Thunderbolt and other product and company names mentioned here are trademarks of their respective owners. See [Branding and independence](docs/project/branding.md).
+BoltCCL is an independent project. It is not affiliated with, sponsored by or endorsed by the PyTorch Foundation, the vLLM project, exo labs, NVIDIA, Apple or any other company or project named in its documentation. PyTorch, vLLM, exo, CUDA, Metal, Thunderbolt and other product and company names mentioned here are trademarks of their respective owners. See [Branding and independence](docs/project/branding.md).

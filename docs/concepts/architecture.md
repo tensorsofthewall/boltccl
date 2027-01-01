@@ -1,11 +1,11 @@
 # Architecture
 
-TBCCL is a C++17 collective-communication runtime with a stable C ABI. It moves tensors between heterogeneous machines (for example a Linux host with an NVIDIA GPU and a Mac) over TCP, including a direct Thunderbolt 4 link. It is a transport and collectives library only: it has no notion of models, layer placement or any machine-learning framework.
+BoltCCL is a C++17 collective-communication runtime with a stable C ABI. It moves tensors between heterogeneous machines (for example a Linux host with an NVIDIA GPU and a Mac) over TCP, including a direct Thunderbolt 4 link. It is a transport and collectives library only: it has no notion of models, layer placement or any machine-learning framework.
 
 ## Layers
 
 ```
-consumers (out of tree): torch-tbccl, vllm-tbccl, exo-tbccl, applications
+consumers (out of tree): torch-boltccl, vllm-boltccl, exo-boltccl, applications
         |
 C ABI v1    include/tbccl/tbccl.h, target TBCCL::tbccl_c (C11, no CUDA/Metal/C++ in the header)
         |
@@ -26,7 +26,7 @@ The outer layers depend on the inner ones, never the reverse.
 
 The headers and sources of the core (`include/tbccl/`, `src/core/`, `src/transport/`, `src/collectives/`, `src/c_api/`) have no dependency on CUDA, Metal, Objective-C or any ML framework. Device-specific code is optional and enabled at build time (`TBCCL_ENABLE_CUDA`, `TBCCL_ENABLE_METAL`). The C shim only calls a framework-neutral registration hook for CUDA; it never includes a CUDA header.
 
-Framework integrations are separate projects that link an installed TBCCL package and are independent of each other: [torch-tbccl](https://github.com/tensorsofthewall/torch-tbccl) (a PyTorch `torch.distributed` backend), [vllm-tbccl](https://github.com/tensorsofthewall/vllm-tbccl) (a vLLM platform plugin with its own bundled backend over the C ABI) and [exo-tbccl](https://github.com/tensorsofthewall/exo-tbccl) (an exo pipeline data plane over the C ABI). None of them depends on another; see the [ecosystem overview](../project/ecosystem.md). If a consumer seems to need a framework-specific feature, the right change is a missing generic primitive in TBCCL, never a framework concept in the core (see {doc}`../adr/0001-framework-neutral-core`).
+Framework integrations are separate projects that link an installed BoltCCL package and are independent of each other: [torch-boltccl](https://github.com/tensorsofthewall/torch-boltccl) (a PyTorch `torch.distributed` backend), [vllm-boltccl](https://github.com/tensorsofthewall/vllm-boltccl) (a vLLM platform plugin with its own bundled backend over the C ABI) and [exo-boltccl](https://github.com/tensorsofthewall/exo-boltccl) (an exo pipeline data plane over the C ABI). None of them depends on another; see the [ecosystem overview](../project/ecosystem.md). If a consumer seems to need a framework-specific feature, the right change is a missing generic primitive in BoltCCL, never a framework concept in the core (see {doc}`../adr/0001-framework-neutral-core`).
 
 ## Data path
 
@@ -52,10 +52,10 @@ The package also contains a legacy synchronous two-rank `World` API used by benc
 
 - **Non-owning buffers.** A `BufferView` describes memory the caller owns ({doc}`../adr/0002-non-owning-buffer-view`).
 - **Nonblocking submission.** Every post returns a `Work` immediately ({doc}`../adr/0008-nonblocking-submission-without-group-calls`).
-- **Explicit bootstrap.** TBCCL never discovers peers; the application supplies every rank's endpoints ({doc}`communicators`).
+- **Explicit bootstrap.** BoltCCL never discovers peers; the application supplies every rank's endpoints ({doc}`communicators`).
 - **Independent ordering domains.** Collectives and point-to-point traffic never share a byte stream ({doc}`ordering-domains`).
 - **Explicit compatibility.** The package version, the C ABI version and the wire protocol version are separate ([versioning](../reference/versioning.md)).
 
 ## Adapters
 
-The layers above are the runtime only. How PyTorch, vLLM and Exo use it is described in the architecture pages of [torch-tbccl](https://torch-tbccl.tensorsofthewall.com/en/latest/concepts/architecture.html), [vllm-tbccl](https://vllm-tbccl.tensorsofthewall.com/en/latest/concepts/architecture.html) and [exo-tbccl](https://exo-tbccl.tensorsofthewall.com/en/latest/concepts/architecture.html). Each adapter depends on this runtime through the C ABI and on no other adapter.
+The layers above are the runtime only. How PyTorch, vLLM and Exo use it is described in the architecture pages of [torch-boltccl](https://torch-boltccl.tensorsofthewall.com/en/latest/concepts/architecture.html), [vllm-boltccl](https://vllm-boltccl.tensorsofthewall.com/en/latest/concepts/architecture.html) and [exo-boltccl](https://exo-boltccl.tensorsofthewall.com/en/latest/concepts/architecture.html). Each adapter depends on this runtime through the C ABI and on no other adapter.

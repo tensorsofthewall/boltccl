@@ -1,4 +1,4 @@
-# Contributing to TBCCL
+# Contributing to BoltCCL
 
 Thank you for contributing. This document describes how to set up, test and submit changes. Technical rules for the code base are in `AGENTS.md`.
 

@@ -1,12 +1,12 @@
 # Known limitations
 
-What TBCCL does not do, what is supported but not validated, and the operational workarounds you may need. The same categories are used in the other TBCCL projects' limitation pages.
+What BoltCCL does not do, what is supported but not validated, and the operational workarounds you may need. The same categories are used in the other BoltCCL projects' limitation pages.
 
 ## Unsupported
 
 | Limitation | Detail |
 |---|---|
-| Transport | TCP over IPv4 only. No RDMA, no other transport, no IPv6 endpoints |
+| Transport | TCP over IPv4. The only other transport is the experimental two-rank [native Verbs transport](../concepts/native-verbs-transport.md), tested on one hardware pairing only and with the open issues listed under [Native transport](#native-transport). No IPv6 endpoints |
 | Direct CUDA to Metal DMA | does not exist. CUDA buffers are staged through pinned host memory; Metal shared (unified) memory is handed to the transport directly |
 | Reductions | `Sum` only. No `Prod`, `Min`, `Max`, `Avg`. FP8 and packed INT4/FP4 move as bytes and cannot be reduced |
 | Float16 and BFloat16 reductions | world size 2 only |
@@ -18,6 +18,20 @@ What TBCCL does not do, what is supported but not validated, and the operational
 | Bootstrap | no hidden rendezvous: the application exchanges every rank's endpoint |
 | Platforms | Windows, 32-bit and ARM Linux are not built or tested |
 | Security | no authentication and no encryption; run inside a trusted network or an encrypted tunnel ([security model](../concepts/security.md)) |
+
+## Native transport
+
+The native Verbs transport is the preferred transport of the 0.8.0 default profile on a host where the Thunderbolt-RDMA driver is deliberately installed and activated (two ranks, both able to run it); it is experimental and is not fully qualified for that role; `TBCCL_TRANSPORT=tcp` forces TCP. Read the [native Verbs guide](../guides/native-verbs.md) and the [0.8.0 validation page](../validation/0.8.0.md) before enabling it.
+
+| Limitation | Detail |
+|---|---|
+| Receive completion error (K01-class) | the macOS peer can report `native link failed: local_failure: receive completion error` while the Linux driver's counters are clean. Observed in four campaigns; cause unknown; not shown to be a defect of any component. The communicator aborts on both ranks |
+| Driver receive accounting (K16a) | a driver-side failure class that is not resolved and not claimed fixed; the ring guard controls one known cause only |
+| Recovery | no automatic fallback to TCP during a communicator and no retry. Whether a restarted process finds a working link is not guaranteed and was not tested after the last failure. TCP always works |
+| 16 KiB slots | the default-profile configuration, **qualification pending**: the integrity campaign of the earlier builds stopped at lifetime 21 of 29 (20 clean); the final configuration has not completed it; no waiver applies |
+| 4096-byte slots | the regular opt-in configuration with narrower evidence; no integrity campaign at the release pins; the M1 performance qualification is NOT PASS |
+| Performance | parity with TCP on a lean DDP step; no demonstrated speedup (the training-style workload was inconclusive); streaming and small messages are slower than TCP |
+| Scope | two ranks, one queue pair, one Linux host and one Mac tested, kernel 7.3.x, rdma-core 66.0; the `-native` release archives carry the transport (the Linux ones need `libibverbs.so.1`, the macOS one is built on a Mac and attached separately); the other archives are TCP-only |
 
 ## Supported but not validated
 
@@ -47,4 +61,4 @@ What TBCCL does not do, what is supported but not validated, and the operational
 
 ## Not an upstream issue
 
-TBCCL has no known limitation that comes from an upstream framework. Framework-specific limitations (PyTorch, vLLM, exo, MLX) are listed in the adapters' own pages: [torch-tbccl](https://torch-tbccl.tensorsofthewall.com/en/latest/project/limitations.html), [vllm-tbccl](https://vllm-tbccl.tensorsofthewall.com/en/latest/project/limitations.html), [exo-tbccl](https://exo-tbccl.tensorsofthewall.com/en/latest/project/limitations.html).
+BoltCCL has no known limitation that comes from an upstream framework. Framework-specific limitations (PyTorch, vLLM, exo, MLX) are listed in the adapters' own pages: [torch-boltccl](https://torch-boltccl.tensorsofthewall.com/en/latest/project/limitations.html), [vllm-boltccl](https://vllm-boltccl.tensorsofthewall.com/en/latest/project/limitations.html), [exo-boltccl](https://exo-boltccl.tensorsofthewall.com/en/latest/project/limitations.html).

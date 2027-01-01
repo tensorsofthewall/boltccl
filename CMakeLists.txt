@@ -2,9 +2,9 @@ cmake_minimum_required(VERSION 3.20)
 
 project(
     tbccl
-    VERSION 0.7.1
+    VERSION 0.8.0
     DESCRIPTION "Thunderbolt Collective Communication Library"
-    HOMEPAGE_URL "https://tbccl.tensorsofthewall.com"
+    HOMEPAGE_URL "https://boltccl.tensorsofthewall.com"
     LANGUAGES C CXX
 )
 
@@ -54,6 +54,15 @@ add_library(tbccl STATIC
     src/core/nrank_collectives.cpp
     src/core/collective_protocol.cpp
     src/core/collective_plan.cpp
+    src/transport/verbs/link.cpp
+    src/transport/verbs/link_wire.cpp
+    src/transport/verbs/stream_transport.cpp
+    src/transport/verbs/peer_session.cpp
+    src/transport/verbs/hub.cpp
+    src/transport/verbs/hub_wire.cpp
+    src/transport/verbs/bootstrap.cpp
+    src/transport/verbs/native_config.cpp
+    src/transport/verbs/native/native_verbs.cpp
     src/collectives/barrier.cpp
     src/collectives/broadcast.cpp
     src/collectives/all_gather.cpp
@@ -72,6 +81,34 @@ add_library(tbccl STATIC
     src/collectives/algorithm_selector.cpp
     src/collectives/hetero_allreduce.cpp
 )
+
+# Native Verbs transport (opt-in). The link, bootstrap and selection code above needs no RDMA stack; only the adapter does. Linux uses
+# rdma-core's libibverbs, macOS the SDK's librdma behind the same <infiniband/verbs.h>.
+option(
+    TBCCL_ENABLE_NATIVE_VERBS
+    "Build the native Verbs adapter (needs libibverbs on Linux or the RDMA interfaces of the macOS SDK)."
+    OFF
+)
+set(TBCCL_PC_VERBS_LIBS "")
+if(TBCCL_ENABLE_NATIVE_VERBS)
+    if(APPLE)
+        set(TBCCL_VERBS_LIBRARY_NAME rdma)
+    else()
+        set(TBCCL_VERBS_LIBRARY_NAME ibverbs)
+    endif()
+    find_path(TBCCL_NATIVE_VERBS_INCLUDE_DIR infiniband/verbs.h HINTS ${TBCCL_NATIVE_VERBS_ROOT}/include)
+    find_library(TBCCL_NATIVE_VERBS_LIBRARY NAMES ${TBCCL_VERBS_LIBRARY_NAME} HINTS ${TBCCL_NATIVE_VERBS_ROOT}/lib ${TBCCL_NATIVE_VERBS_ROOT}/lib64)
+    if(NOT TBCCL_NATIVE_VERBS_INCLUDE_DIR OR NOT TBCCL_NATIVE_VERBS_LIBRARY)
+        message(FATAL_ERROR "TBCCL_ENABLE_NATIVE_VERBS=ON but <infiniband/verbs.h> or lib${TBCCL_VERBS_LIBRARY_NAME} was not found (set TBCCL_NATIVE_VERBS_ROOT)")
+    endif()
+    target_sources(tbccl PRIVATE src/transport/verbs/native/verbs_adapter.cpp)
+    target_compile_definitions(tbccl PRIVATE TBCCL_HAVE_NATIVE_VERBS=1)
+    if(TBCCL_NATIVE_VERBS_ROOT)
+        target_include_directories(tbccl PRIVATE ${TBCCL_NATIVE_VERBS_INCLUDE_DIR})
+    endif()
+    target_link_libraries(tbccl PUBLIC ${TBCCL_NATIVE_VERBS_LIBRARY})
+    set(TBCCL_PC_VERBS_LIBS " -l${TBCCL_VERBS_LIBRARY_NAME}")
+endif()
 
 if(TBCCL_ENABLE_RING_TRACE)
     # PUBLIC: every consumer (tests, tools, benchmarks) must agree on
@@ -649,6 +686,12 @@ target_link_libraries(small_message_latency PRIVATE tbccl Threads::Threads)
 add_executable(communicator_probe benchmarks/communicator_probe.cpp)
 target_link_libraries(communicator_probe PRIVATE tbccl Threads::Threads)
 target_compile_definitions(communicator_probe PRIVATE PROBE_VERSION="${PROJECT_VERSION}" PROBE_BUILD_TYPE="${CMAKE_BUILD_TYPE}")
+if(TBCCL_ENABLE_METAL)
+    target_sources(communicator_probe PRIVATE benchmarks/probe_metal_buffer.mm)
+    set_source_files_properties(benchmarks/probe_metal_buffer.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_compile_definitions(communicator_probe PRIVATE PROBE_METAL=1)
+    target_link_libraries(communicator_probe PRIVATE "-framework Metal" "-framework Foundation")
+endif()
 if(TBCCL_ENABLE_CUDA)
     add_executable(communicator_probe_cuda benchmarks/communicator_probe.cpp)
     target_compile_definitions(communicator_probe_cuda PRIVATE PROBE_CUDA=1 PROBE_VERSION="${PROJECT_VERSION}" PROBE_BUILD_TYPE="${CMAKE_BUILD_TYPE}")
@@ -1290,6 +1333,17 @@ if(BUILD_TESTING)
         target_compile_options(error_codes_test PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME error_codes_test COMMAND error_codes_test)
+
+    # The probe's opt-in full verification (TBCCL_BENCH_VERIFY_ALL): the checker itself, and two probe processes over TCP loopback.
+    add_executable(probe_verify_test tests/probe_verify_test.cpp)
+    target_compile_features(probe_verify_test PRIVATE cxx_std_17)
+    target_compile_options(probe_verify_test PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME probe_verify_test COMMAND probe_verify_test)
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME probe_verify_e2e COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/probe_verify_e2e.py $<TARGET_FILE:communicator_probe>)
+        set_tests_properties(probe_verify_e2e PROPERTIES TIMEOUT 600)
+    endif()
     set_tests_properties(error_codes_test PROPERTIES TIMEOUT 180)
     list(APPEND tbccl_dynamic_port_tests error_codes_test)
 
@@ -1353,6 +1407,38 @@ if(BUILD_TESTING)
     add_test(NAME n2_pipeline_unit_test_chunk4096 COMMAND n2_pipeline_unit_test)
     set_tests_properties(n2_pipeline_unit_test_chunk4096 PROPERTIES ENVIRONMENT "TBCCL_STAGED_CHUNK_BYTES=4096")
     set_tests_properties(n2_pipeline_unit_test n2_pipeline_unit_test_chunk4096 PROPERTIES TIMEOUT 600)
+    # R1 (TBCCL_ALLREDUCE_RECV_AHEAD=1): the staged root receives the contribution as one request with per-chunk progress; every scenario above must still hold.
+    add_test(NAME n2_pipeline_unit_test_recv_ahead2 COMMAND n2_pipeline_unit_test)
+    set_tests_properties(n2_pipeline_unit_test_recv_ahead2 PROPERTIES ENVIRONMENT "TBCCL_ALLREDUCE_RECV_AHEAD=2" TIMEOUT 600)
+    add_test(NAME n2_pipeline_unit_test_recv_ahead2_chunk4096 COMMAND n2_pipeline_unit_test)
+    set_tests_properties(n2_pipeline_unit_test_recv_ahead2_chunk4096 PROPERTIES ENVIRONMENT "TBCCL_ALLREDUCE_RECV_AHEAD=2;TBCCL_STAGED_CHUNK_BYTES=4096" TIMEOUT 600)
+    # R1 and R1+P at the worker level (buffer ownership, FIFO, abort, commit failure under outstanding receives).
+    add_executable(recv_ahead_worker_test tests/recv_ahead_worker_test.cpp)
+    target_link_libraries(recv_ahead_worker_test PRIVATE tbccl Threads::Threads)
+    add_test(NAME recv_ahead_worker_test COMMAND recv_ahead_worker_test)
+    set_tests_properties(recv_ahead_worker_test PROPERTIES TIMEOUT 300)
+    add_test(NAME n2_pipeline_unit_test_recv_ahead1 COMMAND n2_pipeline_unit_test)
+    set_tests_properties(n2_pipeline_unit_test_recv_ahead1 PROPERTIES ENVIRONMENT "TBCCL_ALLREDUCE_RECV_AHEAD=1" TIMEOUT 600)
+    add_test(NAME n2_pipeline_unit_test_recv_ahead1_chunk4096 COMMAND n2_pipeline_unit_test)
+    set_tests_properties(n2_pipeline_unit_test_recv_ahead1_chunk4096 PROPERTIES ENVIRONMENT "TBCCL_ALLREDUCE_RECV_AHEAD=1;TBCCL_STAGED_CHUNK_BYTES=4096" TIMEOUT 600)
+    # Send-ahead (TBCCL_ALLREDUCE_SEND_AHEAD=1, on top of R1): the root sends the result as one gated request. The worker-level test (gate, ownership, abort, shutdown, failures) and the whole
+    # scenario matrix above under each receive level; "send_ahead1_alone" has no R1, so send-ahead must decline (the per-chunk path, and the overlap's negative control passes).
+    add_executable(send_ahead_worker_test tests/send_ahead_worker_test.cpp)
+    target_link_libraries(send_ahead_worker_test PRIVATE tbccl Threads::Threads)
+    add_test(NAME send_ahead_worker_test COMMAND send_ahead_worker_test)
+    set_tests_properties(send_ahead_worker_test PROPERTIES TIMEOUT 300)
+    add_test(NAME n2_pipeline_unit_test_send_ahead_r1 COMMAND n2_pipeline_unit_test)
+    set_tests_properties(n2_pipeline_unit_test_send_ahead_r1 PROPERTIES ENVIRONMENT "TBCCL_ALLREDUCE_RECV_AHEAD=1;TBCCL_ALLREDUCE_SEND_AHEAD=1" TIMEOUT 900)
+    add_test(NAME n2_pipeline_unit_test_send_ahead_r1_chunk4096 COMMAND n2_pipeline_unit_test)
+    set_tests_properties(n2_pipeline_unit_test_send_ahead_r1_chunk4096 PROPERTIES ENVIRONMENT "TBCCL_ALLREDUCE_RECV_AHEAD=1;TBCCL_ALLREDUCE_SEND_AHEAD=1;TBCCL_STAGED_CHUNK_BYTES=4096" TIMEOUT 900)
+    add_test(NAME n2_pipeline_unit_test_send_ahead_r2 COMMAND n2_pipeline_unit_test)
+    set_tests_properties(n2_pipeline_unit_test_send_ahead_r2 PROPERTIES ENVIRONMENT "TBCCL_ALLREDUCE_RECV_AHEAD=2;TBCCL_ALLREDUCE_SEND_AHEAD=1" TIMEOUT 900)
+    add_test(NAME n2_pipeline_unit_test_send_ahead_r2_chunk4096 COMMAND n2_pipeline_unit_test)
+    set_tests_properties(n2_pipeline_unit_test_send_ahead_r2_chunk4096 PROPERTIES ENVIRONMENT "TBCCL_ALLREDUCE_RECV_AHEAD=2;TBCCL_ALLREDUCE_SEND_AHEAD=1;TBCCL_STAGED_CHUNK_BYTES=4096" TIMEOUT 900)
+    add_test(NAME n2_pipeline_unit_test_send_ahead_alone COMMAND n2_pipeline_unit_test)
+    set_tests_properties(n2_pipeline_unit_test_send_ahead_alone PROPERTIES ENVIRONMENT "TBCCL_ALLREDUCE_RECV_AHEAD=0;TBCCL_ALLREDUCE_SEND_AHEAD=1" TIMEOUT 900)
+    add_test(NAME n2_pipeline_unit_test_send_ahead_alone_chunk4096 COMMAND n2_pipeline_unit_test)
+    set_tests_properties(n2_pipeline_unit_test_send_ahead_alone_chunk4096 PROPERTIES ENVIRONMENT "TBCCL_ALLREDUCE_RECV_AHEAD=0;TBCCL_ALLREDUCE_SEND_AHEAD=1;TBCCL_STAGED_CHUNK_BYTES=4096" TIMEOUT 900)
     add_test(NAME communicator_n2_all_gather_exchange_test COMMAND communicator_n2_all_gather_exchange_test)
     add_test(NAME communicator_n2_all_gather_exchange_test_chunk131072 COMMAND communicator_n2_all_gather_exchange_test)
     set_tests_properties(communicator_n2_all_gather_exchange_test_chunk131072 PROPERTIES ENVIRONMENT "TBCCL_STAGED_CHUNK_BYTES=131072")
@@ -1532,6 +1618,25 @@ if(BUILD_TESTING)
         NAME datatype_metadata_test
         COMMAND datatype_metadata_test
     )
+
+    add_executable(collective_rejection_test tests/collective_rejection_test.cpp)
+    target_link_libraries(collective_rejection_test PRIVATE tbccl Threads::Threads)
+    target_include_directories(collective_rejection_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+    if(NOT MSVC)
+        target_compile_options(collective_rejection_test PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME collective_rejection_test COMMAND collective_rejection_test)
+    set_tests_properties(collective_rejection_test PROPERTIES TIMEOUT 300)
+
+    add_executable(core_correctness_test tests/core_correctness_test.cpp)
+    target_link_libraries(core_correctness_test PRIVATE tbccl Threads::Threads)
+    target_include_directories(core_correctness_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/src/collectives ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+    if(NOT MSVC)
+        target_compile_options(core_correctness_test PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME core_correctness_test COMMAND core_correctness_test)
+    add_test(NAME core_correctness_pipelined_test COMMAND core_correctness_test)
+    set_tests_properties(core_correctness_pipelined_test PROPERTIES ENVIRONMENT "TBCCL_ALLREDUCE_PIPELINE_BYTES=4096")
 
     add_executable(reduction_low_precision_test
         tests/reduction_low_precision_test.cpp
@@ -2043,6 +2148,32 @@ if(BUILD_TESTING)
     set_tests_properties(communicator_staged_chunk_config_valid_unset PROPERTIES TIMEOUT 60 ENVIRONMENT_MODIFICATION "TBCCL_STAGED_CHUNK_BYTES=unset:")
     add_test(NAME communicator_staged_chunk_config_valid_empty COMMAND communicator_staged_chunk_config_test valid)
     set_tests_properties(communicator_staged_chunk_config_valid_empty PROPERTIES TIMEOUT 60 ENVIRONMENT "TBCCL_STAGED_CHUNK_BYTES=")
+
+    # The overlap mechanism against a paced fake transport, a stage delay and a lock shared with a paced receive commit (timing checks skipped under a sanitizer).
+    add_executable(send_ahead_paced_test tests/send_ahead_paced_test.cpp)
+    target_include_directories(send_ahead_paced_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/core)
+    target_link_libraries(send_ahead_paced_test PRIVATE tbccl Threads::Threads)
+    add_test(NAME send_ahead_paced_test COMMAND send_ahead_paced_test)
+    set_tests_properties(send_ahead_paced_test PROPERTIES TIMEOUT 300 RUN_SERIAL TRUE)
+    add_executable(communicator_send_ahead_config_test tests/communicator_send_ahead_config_test.cpp)
+    target_link_libraries(communicator_send_ahead_config_test PRIVATE tbccl Threads::Threads)
+    # TBCCL_ALLREDUCE_SEND_AHEAD is read once per process: one ctest entry per value (0, 1 and empty are valid; anything else is invalid_argument at creation).
+    foreach(case IN ITEMS "valid:zero:0" "valid:one:1" "valid:empty:" "invalid:two:2" "invalid:text:yes" "invalid:negative:-1" "invalid:space: 1" "invalid:true:true")
+        string(REPLACE ":" ";" parts "${case}")
+        list(GET parts 0 expect)
+        list(GET parts 1 label)
+        list(LENGTH parts nparts)
+        set(value "")
+        if(nparts GREATER 2)
+            list(GET parts 2 value)
+        endif()
+        add_test(NAME communicator_send_ahead_config_${expect}_${label} COMMAND communicator_send_ahead_config_test ${expect})
+        set_tests_properties(communicator_send_ahead_config_${expect}_${label} PROPERTIES TIMEOUT 60 ENVIRONMENT "TBCCL_ALLREDUCE_SEND_AHEAD=${value}")
+    endforeach()
+    add_test(NAME communicator_send_ahead_config_late_recovers COMMAND communicator_send_ahead_config_test late-recovers)
+    set_tests_properties(communicator_send_ahead_config_late_recovers PROPERTIES TIMEOUT 60 ENVIRONMENT_MODIFICATION "TBCCL_ALLREDUCE_SEND_AHEAD=unset:")
+    add_test(NAME communicator_send_ahead_config_valid_unset COMMAND communicator_send_ahead_config_test valid)
+    set_tests_properties(communicator_send_ahead_config_valid_unset PROPERTIES TIMEOUT 60 ENVIRONMENT_MODIFICATION "TBCCL_ALLREDUCE_SEND_AHEAD=unset:")
 
     add_executable(communicator_collectives_test
         tests/communicator_collectives_test.cpp
@@ -2600,6 +2731,46 @@ install(FILES
     ${CMAKE_CURRENT_BINARY_DIR}/TBCCLConfigVersion.cmake
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/TBCCL
 )
+
+# ---------------------------------------------------------------------------
+# Experimental, opt-in, isolated: the BCCL-1 Verbs protocol prototype over a MOCK Verbs interface. It does not link libtbccl, is not
+# installed, is not part of any transport selection and needs no RDMA stack or hardware. Off by default.
+# ---------------------------------------------------------------------------
+option(
+    TBCCL_BUILD_EXPERIMENTAL_VERBS_PROTO
+    "Build the experimental Verbs protocol prototype and its mock-fabric tests (not part of the library; off by default)."
+    OFF
+)
+option(
+    TBCCL_BUILD_VERBS_LINK
+    "Build the VerbsLink and native transport tests over a mock fabric (no Verbs stack or hardware needed; off by default)."
+    OFF
+)
+# BCCL-6E: the completion-event calls of the local Verbs provider, one at a time (needs the native Verbs library; opens a device only when run).
+if(TBCCL_ENABLE_NATIVE_VERBS)
+    add_executable(verbs_event_probe benchmarks/verbs_event_probe.cpp)
+    target_link_libraries(verbs_event_probe PRIVATE tbccl)
+    if(TBCCL_NATIVE_VERBS_ROOT)
+        target_include_directories(verbs_event_probe PRIVATE ${TBCCL_NATIVE_VERBS_INCLUDE_DIR})
+    endif()
+    target_compile_options(verbs_event_probe PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+if(TBCCL_BUILD_VERBS_LINK)
+    add_subdirectory(src/transport/verbs)
+    # The probe reports the selected transport and, with the adapter, its per-point link counters.
+    target_compile_definitions(communicator_probe PRIVATE PROBE_LINK_STATS=1)
+    if(TBCCL_ENABLE_CUDA)
+        target_compile_definitions(communicator_probe_cuda PRIVATE PROBE_LINK_STATS=1)
+    endif()
+    if(TBCCL_ENABLE_CUDA OR TBCCL_ENABLE_METAL)
+        add_subdirectory(tests/device)
+    endif()
+endif()
+
+if(TBCCL_BUILD_EXPERIMENTAL_VERBS_PROTO)
+    add_subdirectory(experimental/verbs_proto)
+endif()
 
 install(TARGETS tbccl_info RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/tbccl/version.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/tbccl)

@@ -89,20 +89,21 @@ namespace
             expect(thrown_code([&] { comm.recv(view(buf), buf.size(), DataType::UInt8, 99); }, "recv from rank 99") == ErrorCode::InvalidArgument, "peer out of range -> InvalidArgument");
             expect(thrown_code([&] { comm.send(BufferView{MemoryKind::Host, nullptr, 64, 0}, 64, DataType::UInt8, (rank + 1) % 3); }, "null buffer") == ErrorCode::InvalidArgument, "null data -> InvalidArgument");
             expect(thrown_code([&] { comm.send(BufferView{MemoryKind::Cuda, buf.data(), buf.size(), 0}, buf.size(), DataType::UInt8, (rank + 1) % 3); }, "unregistered kind") == ErrorCode::Unsupported, "unregistered memory kind -> Unsupported");
-            std::vector<float> f(16, 1.0f);
-            // FP16 reductions are rejected at N>2 (the N-rank runtime work) before anything is submitted: the call throws, the
-            // communicator stays usable.
-            expect(thrown_code([&] { comm.all_reduce(fview(f), fview(f), 32, DataType::Float16, ReduceOp::Sum); }, "FP16 all_reduce at N>2") == ErrorCode::Unsupported, "FP16 all_reduce at N>2 -> Unsupported");
-            expect(!comm.failed(), "an Unsupported call does not poison the communicator");
-
             // Allocation failure at admission: reported at once, nothing accepted, communicator still usable.
             tbccl::detail::debug_fail_next_admissions(comm, 2);
             expect(thrown_code([&] { comm.send(view(buf), buf.size(), DataType::UInt8, (rank + 1) % 3); }, "injected allocation failure") == ErrorCode::ResourceExhausted, "bad_alloc at admission -> ResourceExhausted");
             expect(thrown_code([&] { comm.recv(view(buf), buf.size(), DataType::UInt8, (rank + 2) % 3); }, "injected allocation failure (recv)") == ErrorCode::ResourceExhausted, "bad_alloc at recv admission -> ResourceExhausted");
             expect(!comm.failed(), "ResourceExhausted at admission does not poison the communicator");
             comm.barrier().wait();
+
+            // Last: a refused collective aborts the communicator. FP16 reductions are refused at N>2 before anything is submitted; a slower
+            // rank may find the communicator already aborted by a faster one.
+            std::vector<float> f(16, 1.0f);
+            const ErrorCode code = thrown_code([&] { comm.all_reduce(fview(f), fview(f), 32, DataType::Float16, ReduceOp::Sum); }, "FP16 all_reduce at N>2");
+            expect(code == ErrorCode::Unsupported || code == ErrorCode::Aborted, "FP16 all_reduce at N>2 -> Unsupported, or Aborted by a peer");
+            expect(comm.failed(), "a rejected collective aborts the communicator");
         });
-        std::cout << "[PASS] thrown calls: InvalidArgument, Unsupported, ResourceExhausted; an Unsupported Work leaves the communicator usable\n";
+        std::cout << "[PASS] thrown calls: InvalidArgument, Unsupported, ResourceExhausted; only a rejected collective aborts\n";
     }
 
     void test_mismatch_and_abort()

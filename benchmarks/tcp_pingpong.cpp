@@ -715,30 +715,30 @@ namespace
 
             << "  "
             << program
-            << " server --bind 192.168.3.2\n"
+            << " server --bind 192.168.77.2\n"
 
             << "  "
             << program
-            << " server --bind 192.168.3.2 "
+            << " server --bind 192.168.77.2 "
             << "--busy-poll 100\n"
 
             << "  "
             << program
-            << " client --host 192.168.3.2\n"
+            << " client --host 192.168.77.2\n"
 
             << "  "
             << program
-            << " client --host 192.168.3.2 "
+            << " client --host 192.168.77.2 "
             << "--busy-poll 100\n"
 
             << "  "
             << program
-            << " client --host 192.168.3.2 "
+            << " client --host 192.168.77.2 "
             << "--sizes 64,4K,1M,16M\n"
 
             << "  "
             << program
-            << " client --host 192.168.3.2 "
+            << " client --host 192.168.77.2 "
             << "--output results/run.csv\n";
     }
 

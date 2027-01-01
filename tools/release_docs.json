@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "repo": "tensorsofthewall/tbccl",
+  "repo": "tensorsofthewall/boltccl",
   "scan": [
     "README.md",
     "MAINTENANCE.md",

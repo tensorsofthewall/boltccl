@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Build, stage, archive and verify a TBCCL native release archive.
-#   scripts/package_native.sh [--cuda] [--cuda-arch "75-real;80-real;...;120"] [--public-version 0.7.1] [--out DIR] [--jobs N]
+#   scripts/package_native.sh [--native] [--cuda] [--cuda-arch "75-real;80-real;...;120"] [--public-version 0.8.0] [--out DIR] [--jobs N]
 # Writes DIR/tbccl-<public-version>-<os>-<arch>[-cuda<major>].tar.gz (+ .sha256). The tarball is deterministic for a given tree and toolchain
 # (sorted names, fixed owner, mtime from SOURCE_DATE_EPOCH or the commit time). The archive is then extracted into a fresh directory and
 # checked: tbccl-info runs, the out-of-tree C++ and C consumers configure/build/run against it, and no build path leaks into any file.
 set -euo pipefail
 
 SRC=$(cd "$(dirname "$0")/.." && pwd)
-CUDA=0; CUDA_ARCH="75-real;80-real;86-real;89-real;90-real;100-real;120"; PUBLIC=""; OUT="$SRC/dist"; JOBS=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
+NATIVE=0; CUDA=0; CUDA_ARCH="75-real;80-real;86-real;89-real;90-real;100-real;120"; PUBLIC=""; OUT="$SRC/dist"; JOBS=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
 while [ $# -gt 0 ]; do
     case "$1" in
+        --native) NATIVE=1 ;;
         --cuda) CUDA=1 ;;
         --cuda-arch) CUDA_ARCH="$2"; shift ;;
         --public-version) PUBLIC="$2"; shift ;;
@@ -44,6 +45,12 @@ if [ "$CUDA" = 1 ]; then
     CFG+=(-DTBCCL_ENABLE_CUDA=ON -DTBCCL_CUDA_STATIC_RUNTIME=ON "-DCMAKE_CUDA_ARCHITECTURES=$CUDA_ARCH" "-DCMAKE_CUDA_FLAGS=-Xcompiler=-ffile-prefix-map=$SRC=.")
     SUFFIX="-cuda${CUDA_MAJOR}"
 fi
+if [ "$NATIVE" = 1 ]; then
+    # The native Verbs transport (opt-in at run time; TCP stays the transport wherever no Thunderbolt-RDMA device is activated). The library then links the system
+    # Verbs library (libibverbs on Linux, librdma on macOS), so a consumer must link it too: the pkg-config file and the CMake package say so. TCP-only archives have no such dependency.
+    CFG+=(-DTBCCL_ENABLE_NATIVE_VERBS=ON)
+    SUFFIX="${SUFFIX}-native"
+fi
 if [ "$OS" = macos ]; then CFG+=(-DTBCCL_ENABLE_METAL=ON "-DCMAKE_OSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-14.0}"); fi
 NAME="tbccl-${PUBLIC}-${OS}-${ARCH}${SUFFIX}"
 
@@ -60,8 +67,8 @@ cp "$SRC/packaging/README-native.md" "$STAGE/README.md"
 COMMIT=$(git -C "$SRC" rev-parse HEAD 2>/dev/null || echo unknown)
 mkdir -p "$STAGE/share/tbccl"
 CUDA_TOOLKIT=""; [ "$CUDA" = 1 ] && CUDA_TOOLKIT=$(nvcc --version | sed -n 's/.*release [0-9.]*, V\([0-9.]*\).*/\1/p')
-printf '{"public_version": "%s", "package_version": "%s", "commit": "%s", "os": "%s", "arch": "%s", "cuda": %s, "cuda_architectures": "%s", "cuda_toolkit": "%s"}\n' \
-    "$PUBLIC" "$VERSION" "$COMMIT" "$OS" "$ARCH" "$([ "$CUDA" = 1 ] && echo true || echo false)" "$([ "$CUDA" = 1 ] && echo "$CUDA_ARCH" || echo "")" "$CUDA_TOOLKIT" > "$STAGE/share/tbccl/BUILDINFO.json"
+printf '{"public_version": "%s", "package_version": "%s", "commit": "%s", "os": "%s", "arch": "%s", "cuda": %s, "cuda_architectures": "%s", "cuda_toolkit": "%s", "native_verbs": %s}\n' \
+    "$PUBLIC" "$VERSION" "$COMMIT" "$OS" "$ARCH" "$([ "$CUDA" = 1 ] && echo true || echo false)" "$([ "$CUDA" = 1 ] && echo "$CUDA_ARCH" || echo "")" "$CUDA_TOOLKIT" "$([ "$NATIVE" = 1 ] && echo true || echo false)" > "$STAGE/share/tbccl/BUILDINFO.json"
 
 ( cd "$WORK" && tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$EPOCH" --format=posix --pax-option=delete=atime,delete=ctime \
       -cf - "$NAME" | gzip -n -9 > "$OUT/$NAME.tar.gz" ) 2>/dev/null || {
@@ -79,6 +86,18 @@ for f in include/tbccl/tbccl.h lib/libtbccl.a lib/libtbccl_c.a lib/cmake/TBCCL/T
     [ -e "$P/$f" ] || { echo "archive is missing $f" >&2; exit 1; }
 done
 [ "$CUDA" = 0 ] || [ -e "$P/lib/libtbccl_cuda.a" ] || { echo "CUDA archive has no libtbccl_cuda.a" >&2; exit 1; }
+if [ "$NATIVE" = 1 ]; then
+    # the native transport really is in the archive, and the consumer-facing metadata names its system dependency
+    if [ "$OS" = linux ]; then VL=ibverbs; else VL=rdma; fi
+    grep -q -- "-l$VL" "$P/lib/pkgconfig/tbccl.pc" || { echo "native archive: tbccl.pc does not name -l$VL" >&2; exit 1; }
+    SYMS=$(nm -C "$P/lib/libtbccl.a" 2>/dev/null || true)   # (not piped into grep -q: SIGPIPE would fail under pipefail)
+    case "$SYMS" in *thunderbolt_rdma_device_published*) ;; *) echo "native archive: the native transport is not in libtbccl.a" >&2; exit 1 ;; esac
+    echo "native verbs: present (consumers link -l$VL)"
+else
+    SYMS=$(nm -C "$P/lib/libtbccl.a" 2>/dev/null || true)
+    case "$SYMS" in *ibv_open_device*) echo "TCP-only archive references the Verbs library" >&2; exit 1 ;; esac
+    grep -q -E -- "-l(ibverbs|rdma)" "$P/lib/pkgconfig/tbccl.pc" && { echo "TCP-only archive names a Verbs library in tbccl.pc" >&2; exit 1; }
+fi
 echo "-- tbccl-info:"; "$P/bin/tbccl-info"; "$P/bin/tbccl-info" --json
 if ! "$P/bin/tbccl-info" --json | grep -q "\"public_version\": \"$PUBLIC\", \"package_version\": \"$VERSION\""; then echo "tbccl-info reports a different version than $PUBLIC ($VERSION)" >&2; exit 1; fi
 echo "-- layout:"

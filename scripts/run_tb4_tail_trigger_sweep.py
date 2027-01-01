@@ -67,7 +67,7 @@ def run_burst(session_index, idle_ms, warmup, measured, payload_bytes,
     run_id = f'{run_id_prefix}_s{session_index}'
     linux_stderr_path = ROOT / 'results' / 'tail-trigger-local' / f'{run_id}_linux.trace'
     mac_stderr_path = ROOT / 'results' / 'tail-trigger-local' / f'{run_id}_mac.trace'
-    peers = f'192.168.3.1:{base_port},192.168.3.2:{base_port + 1}'
+    peers = f'192.168.77.1:{base_port},192.168.77.2:{base_port + 1}'
 
     linux_argv = [
         str(BENCH), '--rank', '1', '--mode', 'end-to-end', '--peers', peers,

@@ -246,16 +246,10 @@ void test_zero_ops_and_after_completion_and_submit_after_abort()
     throws([&] { p.c0->recv(host(a), a.size(), DataType::Float32, 1); }, "recv");
 }
 
-void test_validation_does_not_poison_and_timeout_semantics()
+void test_wait_is_not_abort()
 {
     Pair p; healthy_allreduce(p);
-    std::vector<float> a(1024, 1), b(1024, 2);
-    bool threw = false;
-    try { p.c0->broadcast(host(a), 7); } catch (const std::exception &) { threw = true; }
-    expect(threw && !p.c0->aborted(), "invalid root does not poison");
-    threw = false;
-    try { p.c0->all_reduce(host(a), host(a), 4096, DataType::Float32, ReduceOp::Sum); } catch (const std::exception &) { threw = true; }
-    expect(threw && !p.c0->aborted(), "bad count does not poison");
+    std::vector<float> a(1024, 1), b(1024, 2); // a rejected two-rank collective does abort: collective_rejection_test
     std::thread t([&] { std::this_thread::sleep_for(milliseconds(400)); ar(*p.c1, b).wait(); });
     Work w = ar(*p.c0, a);
     std::this_thread::sleep_for(milliseconds(150));
@@ -317,7 +311,7 @@ int main(int argc, char **argv)
         {"queued mixed + dropped Work", test_queued_mixed_and_dropped},
         {"multiple concurrent aborts", test_multi_abort_and_idempotent},
         {"zero ops / after completion / submit after abort", test_zero_ops_and_after_completion_and_submit_after_abort},
-        {"validation does not poison; wait is not abort", test_validation_does_not_poison_and_timeout_semantics},
+        {"wait is not abort", test_wait_is_not_abort},
         {"peer death poisons; remote abort observed", test_peer_death_and_remote_abort_observed},
         {"repeated create/abort/destroy", test_repeated_create_abort_destroy},
     };

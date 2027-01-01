@@ -11,7 +11,7 @@ For `Float32` and `Float64` SUM:
 
 1. **Valid reduction.** Every rank receives the result of a valid reduction over all participating rank values, combined according to the selected algorithm's fixed combination order.
 2. **Rank agreement.** Every rank receives the **identical bits** (the algorithms either broadcast one rank's result or perform symmetric commutative operations whose two operand orders give the same bits).
-3. **Determinism.** For a fixed TBCCL version, algorithm, world size, rank order and input bits the result is deterministic: running it again gives the same bits.
+3. **Determinism.** For a fixed BoltCCL version, algorithm, world size, rank order and input bits the result is deterministic: running it again gives the same bits.
 
 Not guaranteed: bitwise identity **between algorithms** (reference / tree / recursive doubling / ring), **between world sizes**, or between **rank orderings**. Applications that need run-to-run reproducibility get it
 for a fixed configuration; an application that changes world size or the forced algorithm may see last-bit differences. The default algorithm for a given `(world_size, bytes)` is chosen by rank 0 and carried in the

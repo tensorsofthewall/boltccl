@@ -1,6 +1,6 @@
 # Maintenance policy
 
-This is the maintenance policy of the TBCCL ecosystem: [tbccl](https://github.com/tensorsofthewall/tbccl), [torch-tbccl](https://github.com/tensorsofthewall/torch-tbccl), [vllm-tbccl](https://github.com/tensorsofthewall/vllm-tbccl) and [exo-tbccl](https://github.com/tensorsofthewall/exo-tbccl), and the two framework forks they pin. It lives here, in the runtime repository, and the three adapters keep a short `MAINTENANCE.md` that links to it and records what is specific to them. The versioning rules are in [VERSIONING.md](https://tbccl.tensorsofthewall.com/en/latest/project/release-versioning.html); the release procedure is in [RELEASE.md](https://tbccl.tensorsofthewall.com/en/latest/development/release-process.html). The current stable versions and pins are in [`release/ecosystem.json`](https://github.com/tensorsofthewall/tbccl/blob/main/release/ecosystem.json), rendered as the [ecosystem page](https://tbccl.tensorsofthewall.com/en/latest/project/ecosystem.html).
+This is the maintenance policy of the BoltCCL ecosystem: [tbccl](https://github.com/tensorsofthewall/boltccl), [torch-boltccl](https://github.com/tensorsofthewall/torch-boltccl), [vllm-boltccl](https://github.com/tensorsofthewall/vllm-boltccl) and [exo-boltccl](https://github.com/tensorsofthewall/exo-boltccl), and the two framework forks they pin. It lives here, in the runtime repository, and the three adapters keep a short `MAINTENANCE.md` that links to it and records what is specific to them. The versioning rules are in [VERSIONING.md](https://boltccl.tensorsofthewall.com/en/latest/project/release-versioning.html); the release procedure is in [RELEASE.md](https://boltccl.tensorsofthewall.com/en/latest/development/release-process.html). The current stable versions and pins are in [`release/ecosystem.json`](https://github.com/tensorsofthewall/boltccl/blob/main/release/ecosystem.json), rendered as the [ecosystem page](https://boltccl.tensorsofthewall.com/en/latest/project/ecosystem.html).
 
 ## Supported release
 
@@ -17,7 +17,7 @@ A release tag (`vX.Y.Z`, `vX.Y.ZrcN`) and a framework integration tag are never 
 ## Compatibility pinning
 
 - A project's `compatibility.json` records what that release supports and how it was validated. The sources stay the single definition; `tools/check_compatibility_manifest.py` fails when the two drift.
-- An adapter requires a TBCCL C ABI and wire protocol, and a minimum TBCCL version. It never reaches into another adapter.
+- An adapter requires a BoltCCL C ABI and wire protocol, and a minimum BoltCCL version. It never reaches into another adapter.
 - `release/ecosystem.json` in this repository is the one canonical statement of the current ecosystem (versions, tags, commits, framework pins). Adapters link to it for current status and keep only release-specific compatibility of their own. `tools/check_ecosystem_manifest.py` validates it, and `--online` confirms every tag resolves to the recorded commit.
 
 Two kinds of authority are kept apart, in the code and in every diagnostic:
@@ -27,7 +27,7 @@ Two kinds of authority are kept apart, in the code and in every diagnostic:
 
 ## Framework fork pins
 
-vllm-tbccl pins `tensorsofthewall/vllm-metal` at the immutable tag `v0.31.0-tbccl1`; exo-tbccl pins `tensorsofthewall/exo-fork` at `tbccl-integration-v2`. A stable release never pins a moving `main`. Each adapter has `tools/check_framework_pin.py`: a tag that resolves to a different commit than the recorded one is an integrity failure and is never "fixed" by updating the recorded SHA. Moving a pin means a new immutable tag, a compatibility validation and a new adapter release (see the matrix below). The `vllm-metal` reference patch kept in vllm-tbccl is provenance only: automation checks that the diff from the upstream base to the fork tag still equals it; users never apply it.
+vllm-boltccl pins `tensorsofthewall/vllm-metal` at the immutable tag `v0.31.0-tbccl1`; exo-boltccl pins `tensorsofthewall/exo-fork` at `tbccl-integration-v2`. A stable release never pins a moving `main`. Each adapter has `tools/check_framework_pin.py`: a tag that resolves to a different commit than the recorded one is an integrity failure and is never "fixed" by updating the recorded SHA. Moving a pin means a new immutable tag, a compatibility validation and a new adapter release (see the matrix below). The `vllm-metal` reference patch kept in vllm-boltccl is provenance only: automation checks that the diff from the upstream base to the fork tag still equals it; users never apply it.
 
 ## Release cadence
 
@@ -63,7 +63,7 @@ GitHub-hosted CI has no GPU, no Mac pair and no Thunderbolt link, so it cannot q
 | Maintenance automation | yes | yes | no |
 | Framework pin change | yes | yes | yes |
 | Adapter runtime change | yes | yes | yes |
-| TBCCL transport or collective change | yes | yes | yes |
+| BoltCCL transport or collective change | yes | yes | yes |
 | Metal bridge, row mapping or scheduling change | yes | yes | yes |
 | Fork integration runtime change | yes | yes | yes |
 | Wire protocol or C ABI change | yes | yes | full qualification |
@@ -77,7 +77,7 @@ GitHub-hosted CI has no GPU, no Mac pair and no Thunderbolt link, so it cannot q
 | Release state, release documentation (the README, homepage and installation commands against the package version), tooling tests, internal links, framework pin (offline) | `docs` workflow | every pull request | the repository | nothing |
 | Weekly health check (`maintenance`): release state, pins, stable release surface, links, documentation hosts, documentation build | `maintenance` workflow | weekly, and by hand | the repository, GitHub, the documentation hosts | job summary only |
 | Release readiness (`release-preflight`), including the release documentation against the intended tag before it is tagged | `release-preflight` workflow | by hand, with the intended tag | the repository, the release-artifacts run | job summary only |
-| Wrong-version guard | `guard` job of `release-artifacts` | every artifact build | the repository, the TBCCL core | nothing |
+| Wrong-version guard | `guard` job of `release-artifacts` | every artifact build | the repository, the BoltCCL core | nothing |
 | Upstream drift | `upstream-drift` workflow in each fork | weekly, and by hand | the fork and its upstream | job summary only |
 
 None of them publishes a package, creates a tag or a release, merges anything or changes a manifest, and they run with `contents: read` (preflight adds `actions: read`). The scheduled and manual jobs make network checks; pull-request checks are offline, so a GitHub or documentation outage never blocks a pull request.
@@ -102,7 +102,7 @@ Runtime dependencies and framework pins are deliberately outside automatic depen
 
 ## Historical documentation
 
-Documentation built from a release tag (the `vX.Y.Z` and `stable` versions on Read the Docs) describes what that release supports and was validated against. It is frozen with the tag, so a statement in it about another project is true as of that release. For the current state of the ecosystem use the [ecosystem page](https://tbccl.tensorsofthewall.com/en/latest/project/ecosystem.html) on `latest`. We do not cut a release only to refresh cross-project statements in a frozen page.
+Documentation built from a release tag (the `vX.Y.Z` and `stable` versions on Read the Docs) describes what that release supports and was validated against. It is frozen with the tag, so a statement in it about another project is true as of that release. For the current state of the ecosystem use the [ecosystem page](https://boltccl.tensorsofthewall.com/en/latest/project/ecosystem.html) on `latest`. We do not cut a release only to refresh cross-project statements in a frozen page.
 
 ## Reporting a problem
 

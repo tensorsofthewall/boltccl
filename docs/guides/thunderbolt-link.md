@@ -4,20 +4,20 @@
 **This page describes a link that is already configured.** It records the validated setup and the checks used on it. To establish a link from two computers that have never been connected, start with [Two machines over Thunderbolt](../getting-started/two-machine-thunderbolt.md). Interface names (`thunderbolt0`, `bridge0`), the example addresses and the MTU below belong to the validated pair; read the real values from your own machines.
 ```
 
-TBCCL carries ordinary TCP over whatever network path connects the ranks. A direct Thunderbolt 4 cable between a Mac and a Linux host gives a private, low-latency IP link. This guide describes the validated setup and the checks that were used when validating TBCCL on such a link. The addresses below are examples.
+BoltCCL carries ordinary TCP over whatever network path connects the ranks. A direct Thunderbolt 4 cable between a Mac and a Linux host gives a private, low-latency IP link. This guide describes the validated setup and the checks that were used when validating BoltCCL on such a link. The addresses below are examples.
 
 ## The link
 
 | | Linux | Mac |
 |---|---|---|
 | Interface | `thunderbolt0` (the `thunderbolt-net` driver) | `bridge0` |
-| Example address | `192.168.3.2` | `192.168.3.1` |
+| Example address | `192.168.77.2` | `192.168.77.1` |
 | MTU | 9000 (optional; both ends must match) | 9000 |
 
 A healthy round trip is about 0.3 to 0.5 ms. Check from Linux:
 
 ```sh
-ping -c3 192.168.3.1
+ping -c3 192.168.77.1
 ip -br link show thunderbolt0
 ip -br addr show thunderbolt0
 ip -s link show thunderbolt0     # error and drop counters

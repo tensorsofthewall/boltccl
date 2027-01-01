@@ -1,6 +1,6 @@
 # Concepts
 
-Explanations of how TBCCL works and why it is built this way.
+Explanations of how BoltCCL works and why it is built this way.
 
 ```{toctree}
 :maxdepth: 1
@@ -10,6 +10,7 @@ communicators
 collectives
 ordering-domains
 transports
+native-verbs-transport
 memory-providers
 execution-and-progress
 failure-handling

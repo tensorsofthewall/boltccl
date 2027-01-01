@@ -194,24 +194,26 @@ namespace
     {
         for (std::size_t world : {std::size_t{3}, std::size_t{4}})
         {
-            run_world(world, [&](std::size_t, tbccl::Communicator &comm) {
-                std::vector<std::uint16_t> half(64, 0x3c00);
-                for (auto dt : {DataType::Float16, DataType::BFloat16})
-                {
-                    bool threw = false;
+            for (auto dt : {DataType::Float16, DataType::BFloat16})
+            {
+                run_world(world, [&](std::size_t, tbccl::Communicator &comm) {
+                    std::vector<std::uint16_t> half(64, 0x3c00);
+                    // Every rank makes the same refused call. A slower one may find the communicator already aborted by a faster one.
+                    std::string error;
                     try
                     {
                         comm.all_reduce(view(half.data(), 128), view(half.data(), 128), 64, dt, ReduceOp::Sum);
                     }
                     catch (const std::exception &e)
                     {
-                        threw = has(e.what(), "unsupported") && has(e.what(), "N>2 reduction semantics are not defined") && has(e.what(), tbccl::datatype_label(dt));
+                        error = e.what();
                     }
-                    expect(threw, std::string("all_reduce ") + tbccl::datatype_label(dt) + " across " + std::to_string(world) + " ranks is rejected explicitly");
-                }
-                expect(!comm.failed(), "the rejection happens before any communication and poisons nothing");
-                wait_ok(comm.barrier(), "barrier after the rejection");
-            });
+                    expect(!error.empty(), std::string("all_reduce ") + tbccl::datatype_label(dt) + " across " + std::to_string(world) + " ranks is rejected explicitly");
+                    expect(comm.failed(), "a rejected collective aborts the communicator");
+                    // A rank that refused the call itself names the reason; one that a peer aborted first may only see the connection end.
+                    if (has(error, tbccl::datatype_label(dt))) expect(has(error, "N>2 reduction semantics are not defined") && has(comm.abort_reason(), "all_reduce rejected"), "the refusal names the reason: " + error);
+                });
+            }
         }
         // The two-operand semantics of the low-precision
         // datatype work are untouched.
@@ -220,7 +222,7 @@ namespace
             wait_ok(comm.all_reduce(view(half.data(), 16), view(half.data(), 16), 8, DataType::Float16, ReduceOp::Sum), "N=2 Float16");
             expect(half[0] == 0x4200, "1.0 + 2.0 == 3.0 in half precision at N=2");
         });
-        std::cout << "[PASS] Float16/BFloat16 SUM rejected for N>2 (clear message, nothing poisoned); N=2 unchanged\n";
+        std::cout << "[PASS] Float16/BFloat16 SUM rejected for N>2 (clear reason, communicator aborted); N=2 unchanged\n";
     }
 
     // Many collectives of different kinds posted back to back without waiting: the executor runs them in posting order on every rank.
@@ -254,42 +256,18 @@ namespace
         std::cout << "[PASS] 18 queued collectives run in posting order world_size=" << world << "\n";
     }
 
-    // ---- capability failures: before any data, communicator stays usable -----------------------------------------------------------------------------
+    // ---- a rank that cannot run a collective is covered by collective_rejection_test ----------------------------------------------------------------
 
-    void test_unsupported_memory_kind_fails_everywhere()
+    void test_int8_on_metal_shared_rank()
     {
-        // Rank 1 passes a Cuda-kind buffer; this test binary has no CUDA provider registered, so ONLY rank 1 cannot run the collective.
-        // No rank may hang waiting for it, and no payload may move.
-        run_world(3, [&](std::size_t rank, tbccl::Communicator &comm) {
-            std::vector<std::int32_t> data(256, static_cast<std::int32_t>(rank + 1));
-            const auto before = data;
-            std::int32_t fake_device = 0;
-            const BufferView v = rank == 1 ? view(&fake_device, 1024, MemoryKind::Cuda) : view(data.data(), 1024);
-            auto w = comm.all_reduce(v, v, 256, DataType::Int32, ReduceOp::Sum);
-            w.wait();
-            expect(w.has_error() && has(w.error(), "unsupported") && has(w.error(), "rank 1") && has(w.error(), "cuda"), "every rank gets the unsupported error naming rank 1: " + w.error());
-            if (rank != 1) expect(data == before, "no payload moved: the buffer is unchanged");
-            expect(!comm.failed(), "an unsupported collective does not poison the communicator");
-            // and it is usable again
-            std::vector<std::int32_t> again(8, static_cast<std::int32_t>(rank + 1));
-            wait_ok(comm.all_reduce(view(again.data(), 32), view(again.data(), 32), 8, DataType::Int32, ReduceOp::Sum), "all_reduce after the rejection");
-            expect(again[0] == 6, "1+2+3 after the rejection");
-        });
-        std::cout << "[PASS] a rank that cannot run a collective fails it on every rank before any data moves; the communicator stays usable\n";
-    }
-
-    void test_int8_on_metal_shared_rank_rejected()
-    {
-        // MetalShared uses the host provider on every platform, but its reducer only covers the original four element types.
+        // MetalShared shares the host reductions, so a mixed Host / MetalShared group sums every type the host does.
         run_world(3, [&](std::size_t rank, tbccl::Communicator &comm) {
             std::vector<std::int8_t> data(64, static_cast<std::int8_t>(rank + 1));
             const BufferView v = view(data.data(), 64, rank == 2 ? MemoryKind::MetalShared : MemoryKind::Host);
-            auto w = comm.all_reduce(v, v, 64, DataType::Int8, ReduceOp::Sum);
-            w.wait();
-            expect(w.has_error() && has(w.error(), "unsupported") && has(w.error(), "rank 2") && has(w.error(), "metal-shared") && has(w.error(), "int8"), "Int8 on a MetalShared rank is rejected by every rank: " + w.error());
-            expect(data[0] == static_cast<std::int8_t>(rank + 1), "no payload moved");
+            wait_ok(comm.all_reduce(v, v, 64, DataType::Int8, ReduceOp::Sum), "Int8 all_reduce with a MetalShared rank");
+            expect(data[0] == 6 && data[63] == 6, "1+2+3 as Int8");
         });
-        std::cout << "[PASS] heterogeneous capability: Int8 all_reduce with a MetalShared rank is rejected before the data phase\n";
+        std::cout << "[PASS] heterogeneous: Int8 all_reduce with a MetalShared rank\n";
     }
 
     // ---- mismatches --------------------------------------------------------------------------------------------------------------------------------
@@ -450,8 +428,7 @@ int main()
             test_queued_sequence(world);
         }
         test_low_precision_rejected_beyond_two();
-        test_unsupported_memory_kind_fails_everywhere();
-        test_int8_on_metal_shared_rank_rejected();
+        test_int8_on_metal_shared_rank();
         test_mismatches(3);
         test_mismatches(4);
         test_against_world_oracle(3);

@@ -2,6 +2,56 @@
 
 All notable user-facing changes are recorded here. The format follows Keep a Changelog, and the project follows Semantic Versioning once it has releases. 0.6.0 is the first release; it is experimental.
 
+## 0.8.0
+
+**Renamed: TBCCL is now BoltCCL.** The repository, the documentation and the adapters' distribution names changed; the APIs, namespaces, environment variables, library and archive file names, wire protocol and ABI did not. See `docs/project/formerly-tbccl.md`.
+
+**Native interoperability is experimental in this release. TCP is what every host without an activated Thunderbolt-RDMA device uses, silently.** See `docs/validation/0.8.0.md` for exactly what was and was not validated (one failed stage is recorded as failed).
+
+First release with the native Thunderbolt Verbs transport as the **preferred transport of the default profile** for two ranks. With `TBCCL_TRANSPORT` unset (or `auto` without a slot size) both ranks select native 16 KiB slots when both can run it (RDMA device, a receive ring of 160 descriptors, matching versions) and otherwise stay on TCP, decided once at initial selection. `TBCCL_TRANSPORT=tcp` always selects TCP. Explicit native and an explicit multi-frame slot size are fail-closed and never substitute TCP; no transport is switched after a communicator has begun communicating. C ABI 1, wire protocol 4 and endpoint blob format 1 are unchanged.
+
+**Compatibility break (native bootstrap version 1 to 2).** The native bootstrap version is now 2. A 0.8.0 rank cannot negotiate native with a build that has bootstrap version 1 (0.7.x and every earlier development or experimental build): in the default profile or legacy Auto at 4096 both ranks end on TCP without an error; with explicit native or an explicit multi-frame slot size both ranks raise `unsupported:`. No pairing leaves one rank native and the other TCP. Native at 4096-byte slots between a version-1 and a version-2 build is no longer possible; run both ranks on 0.8.0. TCP interoperates across 0.7.x and 0.8.0. See [default profile](https://github.com/tensorsofthewall/boltccl/blob/main/docs/guides/default-profile.md).
+
+**Read the limitations before relying on native.** Open integrity issues on the one tested hardware pairing: a receive completion error detected by the macOS peer (K01 class; a Linux-side mitigation that joins small framed sends is included and is evidence-limited, not proven), an unresolved driver-side receive-accounting failure class (K16a), and a native performance qualification of the 4096-byte configuration that did not pass (M1). See [native Verbs guide](https://github.com/tensorsofthewall/boltccl/blob/main/docs/guides/native-verbs.md) and the [validation page](https://github.com/tensorsofthewall/boltccl/blob/main/docs/validation/0.8.0.md).
+
+### Release preparation
+
+- **Native-preferred selection is gated on a Thunderbolt-RDMA device.** With `TBCCL_TRANSPORT` unset, the default profile is offered only when a `tbrdma*` device is published in `/sys/class/infiniband`; an unrelated InfiniBand or RoCE adapter no longer triggers it. With several Verbs devices and no `TBCCL_VERBS_DEVICE`, the single `tbrdma*` device is used.
+- **Actionable error when the TCP route is missing.** While the DMA transport is armed, `thunderbolt0` carries no TCP; if the rank addresses cannot be reached and a Thunderbolt-RDMA device is published on the host, the error now says that the addresses must be reachable over another network (for example the management LAN).
+- **Two archive variants on Linux** (macOS native archives are not built by the CI workflow and need a build on a Mac with the Apple RDMA SDK): the TCP-only archive (no Verbs dependency, unchanged) and a `-native` archive built with `TBCCL_ENABLE_NATIVE_VERBS=ON`, which needs the system Verbs library (`libibverbs.so.1` on Linux) on the machine that runs or links it. The packaging script gained `--native` and verifies the native symbols, the pkg-config dependency, consumers and the absence of build paths.
+- The external C and C++ consumer checks were brought in line with a rejected collective aborting the communicator at every group size (a stale expectation; no library change).
+
+### Lifecycle candidate
+
+- A native queue pair that is connected is moved to ERROR before it is destroyed on every path, including a link constructor failure after the queue pair was connected; the transition is not repeated after it succeeded, its result is checked, a refusal prints one warning, and the link's `close` record carries `qp_err_attempted` and `qp_err_rc`.
+- A fallback to TCP at initial selection is printed, with the reason and the action, by a rank on which native was available or attempted (no `TBCCL_PROFILE_REPORT` needed), whether the bootstrap declined or the peer does not offer native; ordinary TCP-only configurations stay silent, including, under the implicit default profile, a host that finds no Verbs device of its own and a peer that offers nothing (an explicit `TBCCL_TRANSPORT=auto` always reports). A Linux driver quarantine is named only when the driver's `isolation` attribute reports it. Explicit native stays fail-closed; no transport switch after communication began.
+- Documentation: the quarantine, detach/attach versus full recovery, a possible cold power cycle after a link loss, the route the TCP fallback needs while the DMA transport is armed, and the shutdown requirements. Known issue, not changed here: if native bootstrap fails after the link was built and before the session's own teardown (an exception during the final record exchange), the link's destructor makes a single drain pass; if the device's flush completions are not yet visible, the registered pools, the protection domain, the completion queue and the device context are kept until the process exits. Memory ownership stays safe; the cost is a small leak in an already failing start-up.
+
+### Added
+
+- The default profile (native-preferred Auto at 16 KiB slots, bootstrap version 2) and the Linux-side framed-send coalescing (limit 256 at 16 KiB, off with `TBCCL_VERBS_COALESCE_FRAMED_MAX=0`). 16 KiB native slots (`TBCCL_VERBS_SLOT_BYTES=16384`) with the Linux receive ring of 160 descriptors (driver parameter `rx_ring=160`). A multi-frame slot size is **never** answered by a quiet change of transport: the connection is admitted only when the ring is known to hold the window and both ranks agree on the slot size; otherwise both ranks fail with an explicit `unsupported:` error that names the remedy, in `auto` mode as well. 65536 and 131072 are always refused.
+- Opt-in all_reduce schedules for staged (device) receive memory: `TBCCL_ALLREDUCE_RECV_AHEAD=1` (R1, the single-request receive with per-chunk commit) and `TBCCL_ALLREDUCE_SEND_AHEAD=1`. Off by default; no effect on host buffers.
+- The native link's `open` report (`TBCCL_VERBS_LINK_REPORT`) records the granted queue-pair capacities and the ring the slots need.
+- Experimental, opt-in native Verbs transport for two ranks (`TBCCL_TRANSPORT=native|auto`, build option `TBCCL_ENABLE_NATIVE_VERBS`). TCP remains the default; the wire protocol (version 4) and the C ABI (version 1) are unchanged. Qualified with limits on one Linux and macOS pairing over Thunderbolt. Streaming throughput is well below TCP there.
+- Native transport: a framed point-to-point receive into host or shared Metal memory announces header and payload together, on by default (`TBCCL_VERBS_COMBINED_FRAMED_RECV=0` turns it off). The header check runs on the link's internal thread and a rejected header fails the whole link.
+- Experimental, opt-in native hub: with `TBCCL_NATIVE_MULTI=1` on both processes, several communicators between the same two processes share one native link (one queue pair), each holding a lease of two channels; an aborted or destroyed communicator ends only its lease. Off by default; the wire protocol stays at 4 (see `docs/concepts/native-verbs-transport.md`).
+
+### Changed
+
+- **A collective that one rank rejects now aborts the communicator on every rank**, for any group of two or more (`all_reduce`, `broadcast`, `all_gather`, `barrier`; C++ and C ABI). Before, only the call failed, or with three or more ranks some problems failed every rank with `unsupported:`, and the communicator stayed usable; see the fix below. Applications and adapters that caught such an error and went on using the communicator must create a new one, and an adapter that refuses a collective without calling TBCCL must call `abort()`. Point-to-point calls are unaffected. Terminal failure is guaranteed on every rank; delivery of the reason is best effort.
+- Two ranks where one has `TBCCL_TRANSPORT=native` and the other does not offer native now both fail at communicator creation with `unsupported:`. Before, the other rank was created and failed later. The capability record carries one new transport value (128) that older releases ignore.
+- Capability answers for device memory are now accurate: a rank advertises `Cuda` when a CUDA provider is registered before creation and `MetalShared` on macOS, so `tbcclCommGetCapabilities` and `tbcclCommSupportsAllReduce` report them. Both returned "no" before. Older releases advertise host memory only.
+- A staged (CUDA) transfer larger than 32 MiB is now chunked at that size, over TCP as well, so staging memory no longer grows with the payload. The bytes on the wire are unchanged.
+
+### Fixed
+
+- A collective rejected on one rank left the others waiting, and the rejecting rank's next collective was matched with it: they received another call's data with no error.
+- `failed()` could still be false for a moment after a call returned from aborting the communicator, when another thread (such as the peer's incoming abort) was aborting it at the same time.
+- `all_reduce` on shared Metal memory accepts `Float16`, `BFloat16`, `Int8` and `UInt8`, using the host reductions.
+- A `Cuda` buffer that is page-locked host memory (or a CUDA array) is rejected instead of being treated as device memory. Managed memory is still accepted.
+- The CUDA provider uses the device of the buffer on every TBCCL thread, and rejects a buffer that is not CUDA memory or whose `device_ordinal` disagrees.
+- The CUDA `all_reduce` reduction now depends explicitly on the caller's producer stream.
+
 ## 0.7.1
 
 Security-maintenance patch release. There is no change to the library (`src/`, `include/`), the C ABI (version 1), the wire protocol (version 4) or the endpoint blob format (version 1), and no change to any transport or collective algorithm. Ranks of 0.7.0 and 0.7.1 interoperate. It is experimental.

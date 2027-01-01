@@ -29,7 +29,8 @@ struct BufferView
     std::size_t bytes = 0;
 
     // Meaningful only when memory_kind == Cuda; the CUDA device this
-    // pointer was allocated on. Ignored for Host/MetalShared.
+    // pointer was allocated on, checked against the pointer (-1: take the
+    // pointer's device). Ignored for Host/MetalShared.
     int device_ordinal = 0;
 };
 

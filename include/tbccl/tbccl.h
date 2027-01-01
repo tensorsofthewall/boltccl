@@ -96,7 +96,7 @@ typedef struct tbcclUniqueId_st {
 typedef struct tbcclBuffer_st {
     uint32_t          struct_size;
     tbcclMemoryKind_t memory_kind;
-    int32_t           device_ordinal; /* CUDA device; -1 for host memory */
+    int32_t           device_ordinal; /* CUDA: the pointer's device, or -1 to take it from the pointer; -1 for host memory */
     uint32_t          reserved0;      /* must be 0 */
     void             *data;
     uint64_t          bytes;

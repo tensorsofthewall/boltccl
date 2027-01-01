@@ -106,7 +106,7 @@ class ReadmeIntegrity(unittest.TestCase):
 
     def test_unknown_site_and_markdown_sources_are_caught(self):
         self.expect(lambda t: t + "\nhttps://other-tbccl.tensorsofthewall.com/en/latest/x.html\n", "unknown documentation site")
-        self.expect(lambda t: t + "\nhttps://tbccl.tensorsofthewall.com/en/latest/x.md\n", "Markdown source")
+        self.expect(lambda t: t + "\nhttps://boltccl.tensorsofthewall.com/en/latest/x.md\n", "Markdown source")
 
     def test_protocol_values_must_match_the_manifest(self):
         compat = json.loads(json.dumps(COMPAT))

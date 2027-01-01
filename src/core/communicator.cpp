@@ -11,6 +11,7 @@
 #include "bootstrap_config.hpp"
 #include "connection_manager.hpp"
 #include "collective_protocol.hpp"
+#include "collective_rejection.hpp"
 #include "communicator_debug.hpp"
 #include "host_pointer_backend.hpp"
 #include "nrank_collectives.hpp"
@@ -389,22 +390,11 @@ bool Capabilities::supports_memory_kind(MemoryKind kind) const noexcept
 
 bool Capabilities::supports_collective_all_reduce(MemoryKind kind, DataType datatype, ReduceOp op) const noexcept
 {
-    // The N=2 engine only implements Sum. Host reduces every type reduction_supported() allows. A MetalShared reduce runs the
-    // benchmark-side host loop (original four element types only); a Cuda reduce runs the device kernels, which cover every type.
+    // The N=2 engine only implements Sum. Host and MetalShared share the host provider, which reduces every type reduction_supported()
+    // allows; a Cuda reduce runs the device kernels, which cover every type.
     if (op != ReduceOp::Sum || !negotiation_.ok || !reduction_supported(datatype, op)) return false;
     switch (kind)
     {
-    case MemoryKind::MetalShared:
-        switch (datatype)
-        {
-        case DataType::Int32:
-        case DataType::Int64:
-        case DataType::Float32:
-        case DataType::Float64:
-            return true;
-        default:
-            return false; // the Metal-shared host loop only has the original four element types
-        }
     case MemoryKind::Cuda:
         switch (datatype)
         {
@@ -438,6 +428,16 @@ bool Capabilities::supports_collective_all_gather(MemoryKind kind) const noexcep
 // Communicator::Impl
 // ---------------------------------------------------------------------
 
+namespace
+{
+struct AllreduceTuning
+{
+    std::size_t pipeline_bytes = 0;
+    int recv_ahead = 0;
+    bool send_ahead = false;
+};
+} // namespace
+
 struct Communicator::Impl
 {
     // Declared first so it is destroyed last: provider resources (e.g. pinned staging) must outlive the worker
@@ -456,6 +456,7 @@ struct Communicator::Impl
     detail::PlannerOverrides overrides;     // this rank's debug overrides (carried in descriptors)
     detail::PlannerThresholds thresholds;   // used by rank 0's planner
     std::function<void(const std::string &)> fatal_cb; // aborts this communicator (handed to the collectives' validators)
+    AllreduceTuning tuning;                            // the all_reduce schedule of this communicator (environment, or the shipped native profile's defaults)
 
     // The N=2 specialised paths (all_reduce / broadcast / all_gather) talk to the one remote rank.
     detail::PeerChannel &sole_channel()
@@ -478,13 +479,15 @@ struct Communicator::Impl
     // anything local, so a rank blocked on an unrelated peer learns about the failure too (communicator-wide abort).
     void request_abort(const std::string &why, std::size_t origin, const std::string &raw)
     {
-        int expected = static_cast<int>(State::Running);
-        if (!state.compare_exchange_strong(expected, static_cast<int>(State::AbortRequested))) return;
         {
+            // The transition and `failed` are published under one lock: a second aborter (a rejected call racing the peer's abort) takes it after the
+            // first released it, so it never returns while failed() still says false. abort_reason() takes it too, so it sees the reason.
             std::lock_guard<std::mutex> lock(reason_mutex);
+            int expected = static_cast<int>(State::Running);
+            if (!state.compare_exchange_strong(expected, static_cast<int>(State::AbortRequested))) return;
+            failed.store(true, std::memory_order_release);
             reason = why;
         }
-        failed.store(true, std::memory_order_release);
         trace.line("abort: " + why);
         // Close the collective queue before any I/O. Once the active job fails the worker takes the next queued job; broadcast_abort() below lets a peer react and close
         // its sockets, which on a busy or single CPU can fail the active job before this thread drains the queue, so a job that never started would run on a dead transport
@@ -504,6 +507,22 @@ struct Communicator::Impl
     }
 
     void mark_failed(const std::string &why) { request_abort(why); }
+
+    // See detail::reject_collective (collective_rejection.hpp). Runs on the thread whose call is being rejected, before that call returns, so nothing
+    // this rank submits afterwards can pair with an operation the peer still has pending.
+    void reject_collective(const char *operation, const char *why) noexcept
+    {
+        if (world_size < 2) return;
+        try
+        {
+            request_abort(std::string(operation) + " rejected: " + why);
+        }
+        catch (const std::exception &)
+        {
+            // Out of memory while building or delivering the reason. The state is already failed if the first transition happened.
+            try { request_abort(std::string()); } catch (const std::exception &) {}
+        }
+    }
 
     // P2P send()/recv() enqueue onto TensorCommWorker, which is
     // asynchronous: enqueue() returns immediately, and the actual
@@ -640,6 +659,71 @@ std::size_t allreduce_pipeline_setting()
     static const std::size_t configured = parse_allreduce_pipeline_bytes();
     return configured;
 }
+
+// TBCCL_ALLREDUCE_RECV_AHEAD=<level> (experimental, opt-in; unset, empty or 0 = off): how the pipelined all_reduce root (staged receive memory) receives the contribution.
+// 1 = one receive request for the whole contribution with per-chunk commit progress (R1), so the staged pipeline posts chunk i+1's receive as soon as chunk i's returns instead of
+// after chunk i's commit and request completion. 2 = R1 plus (R1+P) one receive kept posted ahead (a third staging slot, bounded below) when the transport can post receives;
+// a transport that cannot, or a chunk size that would exceed the bound, runs as 1. A purely local scheduling choice: the bytes on the wire and the calls into the transport are
+// the same, ranks may differ.
+int parse_allreduce_recv_ahead()
+{
+    const char *text = std::getenv("TBCCL_ALLREDUCE_RECV_AHEAD");
+    if (!text || !*text) return 0;
+    const std::string v(text);
+    if (v == "0") return 0;
+    if (v == "1") return 1;
+    if (v == "2") return 2;
+    throw Error(ErrorCode::InvalidArgument, std::string("invalid_argument: TBCCL_ALLREDUCE_RECV_AHEAD='") + v + "' is not 0, 1 or 2");
+}
+
+int allreduce_recv_ahead_level()
+{
+    static const int configured = parse_allreduce_recv_ahead();
+    return configured;
+}
+
+// TBCCL_ALLREDUCE_SEND_AHEAD=1 (experimental, opt-in; unset, empty or 0 = off): the pipelined all_reduce root sends the whole result as ONE staged request whose chunks are the pipeline
+// chunks, each released to the staging stage once its reduction returned, so staging chunk k+1 overlaps sending chunk k. Honoured only where R1 is effective at the root
+// (TBCCL_ALLREDUCE_RECV_AHEAD >= 1, a single receive request), the send memory is staged, there are at least two chunks and the staging bound holds; anything else runs the per-chunk
+// requests. A purely local scheduling choice: the calls into the transport are the same, ranks may differ.
+bool parse_allreduce_send_ahead()
+{
+    const char *text = std::getenv("TBCCL_ALLREDUCE_SEND_AHEAD");
+    if (!text || !*text) return false;
+    const std::string v(text);
+    if (v == "0") return false;
+    if (v == "1") return true;
+    throw Error(ErrorCode::InvalidArgument, std::string("invalid_argument: TBCCL_ALLREDUCE_SEND_AHEAD='") + v + "' is not 0 or 1");
+}
+
+bool allreduce_send_ahead_enabled()
+{
+    static const bool configured = parse_allreduce_send_ahead();
+    return configured;
+}
+
+bool env_is_set(const char *name)
+{
+    const char *text = std::getenv(name);
+    return text != nullptr && *text != '\0';
+}
+
+// The all_reduce schedule of one communicator. The three settings stay experimental opt-ins everywhere EXCEPT on a communicator whose selected session is the shipped native default profile
+// (native 16 KiB, chosen by TBCCL_TRANSPORT being unset): there the qualified schedule (pipelined at 2 MiB, one receive request, send-ahead) is the default. An explicit environment value
+// always wins, including an explicit 0, and TCP communicators, explicit native and explicit slot-size sessions keep the environment-only behavior.
+constexpr std::size_t kProfilePipelineBytes = 2097152;
+
+AllreduceTuning environment_tuning() { return {allreduce_pipeline_setting(), allreduce_recv_ahead_level(), allreduce_send_ahead_enabled()}; }
+
+AllreduceTuning resolve_allreduce_tuning(bool shipped_native_profile)
+{
+    AllreduceTuning t = environment_tuning();
+    if (!shipped_native_profile) return t;
+    if (!env_is_set("TBCCL_ALLREDUCE_PIPELINE_BYTES")) t.pipeline_bytes = kProfilePipelineBytes;
+    if (!env_is_set("TBCCL_ALLREDUCE_RECV_AHEAD")) t.recv_ahead = 1;
+    if (!env_is_set("TBCCL_ALLREDUCE_SEND_AHEAD")) t.send_ahead = true;
+    return t;
+}
 } // namespace
 
 std::unique_ptr<Communicator> Communicator::create(const CommunicatorOptions &options)
@@ -652,6 +736,12 @@ std::unique_ptr<Communicator> Communicator::create(const CommunicatorOptions &op
     impl.world_size = boot.world_size;
 
     impl.caps.local_ = local_capabilities();
+    // Device memory this process can move: CUDA once a provider is registered, shared Metal memory where Metal exists. Sent to the peers
+    // in the capability record, which older versions already carry.
+    if (memory_kind_registered(MemoryKind::Cuda)) impl.caps.local_.memory_backends.push_back(MemoryBackendKind::CudaPinned);
+#ifdef __APPLE__
+    impl.caps.local_.memory_backends.push_back(MemoryBackendKind::MetalShared);
+#endif
     impl.mesh = detail::ConnectionManager::establish(
         boot, options.bootstrap_timeout, options.listeners.get(), impl.caps.local_, impl.caps.negotiation_);
     impl.caps.rank_capabilities_.resize(boot.world_size);
@@ -666,6 +756,12 @@ std::unique_ptr<Communicator> Communicator::create(const CommunicatorOptions &op
     impl.overrides = detail::planner_overrides_from_environment();
     staged_chunk_setting(); // reject an invalid TBCCL_STAGED_CHUNK_BYTES at creation
     allreduce_pipeline_setting();
+    allreduce_recv_ahead_level();
+    allreduce_send_ahead_enabled();
+    impl.tuning = resolve_allreduce_tuning(impl.mesh->shipped_native_profile());
+    if (const char *report = std::getenv("TBCCL_PROFILE_REPORT"); report != nullptr && std::string(report) == "1")
+        std::fprintf(stderr, "tbccl: effective rank %zu allreduce pipeline_bytes %zu recv_ahead %d send_ahead %d\n", impl.mesh->rank(), static_cast<std::size_t>(impl.tuning.pipeline_bytes),
+            static_cast<int>(impl.tuning.recv_ahead), impl.tuning.send_ahead ? 1 : 0);
     impl.fatal_cb = [&impl](const std::string &why) { impl.request_abort(why); };
     impl.collective_executor = std::make_unique<CollectiveExecutor>();
     impl.mesh->set_fatal_handler([&impl](const std::string &m) { impl.request_abort(m); });
@@ -710,20 +806,29 @@ namespace
 {
 
 // Staged transfers (a backend that cannot be read or written by the transport directly, such as CUDA device memory) move their payload through host staging buffers.
-// With the default (one chunk for the whole payload) the device-to-host copy, the network transfer and the host-to-device copy run one after the other.
-// TBCCL_STAGED_CHUNK_BYTES=<n> (opt-in, unset or 0 = unchanged) splits a staged point-to-point transfer or an N=2 all_reduce leg into chunks of n bytes that pipeline across
+// Payloads of up to kDefaultStagedChunkBytes are one chunk: the device-to-host copy, the network transfer and the host-to-device copy run one after the other. Larger ones are
+// cut at that size, so staging memory is bounded however large the payload.
+// TBCCL_STAGED_CHUNK_BYTES=<n> (opt-in; unset or 0 = the default) splits a staged point-to-point transfer or an N=2 all_reduce leg into chunks of n bytes that pipeline across
 // those three stages. Payloads of at most n bytes are still one chunk. Direct-access backends (Host, MetalShared) ignore it. The bytes on the wire are identical either way
 // (the frame header travels once, then the raw payload stream), so the two ranks need not use the same value. Read once per process.
+constexpr std::size_t kDefaultStagedChunkBytes = std::size_t{32} << 20;
+
+std::size_t effective_staged_chunk()
+{
+    const std::size_t setting = staged_chunk_setting();
+    return setting != 0 ? setting : kDefaultStagedChunkBytes;
+}
+
 std::size_t staged_chunk_hint(const AsyncMemoryBackend &backend)
 {
-    return backend.supports_direct_transport_access() ? 0 : staged_chunk_setting();
+    return backend.supports_direct_transport_access() ? 0 : effective_staged_chunk();
 }
 
 // One hint serves both legs of the two-rank all_reduce (receive into `a`, send from `b`). A leg whose memory is directly accessible must stay on the direct path,
 // so the setting applies only when neither backend is.
 std::size_t staged_chunk_hint(const AsyncMemoryBackend &a, const AsyncMemoryBackend &b)
 {
-    return a.supports_direct_transport_access() || b.supports_direct_transport_access() ? 0 : staged_chunk_setting();
+    return a.supports_direct_transport_access() || b.supports_direct_transport_access() ? 0 : effective_staged_chunk();
 }
 
 // P2P admission. Nothing here waits for transport progress, a peer, a lane slot or staging: the request is a lightweight descriptor that the peer's
@@ -793,34 +898,9 @@ Work Communicator::recv(
 namespace
 {
 
-// A provider for one buffer, or the reason it could not be made. For world_size > 2 a rank-local failure (an unregistered memory
-// kind, say) must not become a local throw that strands the other ranks waiting for this one: it is reported in the collective
-// descriptor and every rank fails the collective together. For world_size <= 2 it throws at the call, as before.
-struct LocalProvider
-{
-    std::shared_ptr<ExternalMemoryProvider> provider;
-    std::string error;
-};
-
-LocalProvider make_local_provider(
-    const BufferView &buffer, const ExecutionContext &context, std::map<MemoryKind, ProviderResourceSlot> &slots, bool defer_errors)
-{
-    LocalProvider out;
-    try
-    {
-        out.provider = make_provider(buffer, context, slots);
-    }
-    catch (const std::exception &e)
-    {
-        if (!defer_errors) throw;
-        out.error = e.what();
-    }
-    return out;
-}
-
 detail::CollectiveDescriptor describe(
     detail::CollectiveKind kind, std::size_t rank, std::size_t root, MemoryKind memory, std::size_t count, DataType datatype, ReduceOp op,
-    std::size_t bytes, const std::string &local_error, detail::CommAlgorithm forced = detail::CommAlgorithm::Unspecified)
+    std::size_t bytes, detail::CommAlgorithm forced = detail::CommAlgorithm::Unspecified)
 {
     detail::CollectiveDescriptor d;
     d.forced_algorithm = static_cast<std::uint32_t>(forced);
@@ -832,12 +912,7 @@ detail::CollectiveDescriptor describe(
     d.datatype = datatype;
     d.reduce_op = op;
     d.bytes = bytes;
-    if (!local_error.empty())
-    {
-        d.local_status = 1;
-        d.note = local_error;
-    }
-    return d;
+    return d; // local_status stays 0: a rank that cannot run a collective rejects the call. The field is still read, from older peers.
 }
 
 std::atomic<std::uint64_t> g_transfer_id{std::uint64_t{1} << 40};
@@ -1079,9 +1154,11 @@ void run_all_reduce_pipeline(
     std::size_t element_size,
     const std::function<void(std::size_t byte_offset, std::size_t elements)> &reduce_chunk,
     const char *what,
-    const std::function<void(const std::string &)> &request_abort)
+    const std::function<void(const std::string &)> &request_abort,
+    const AllreduceTuning *tuning_in = nullptr)
 {
     using Clock = std::chrono::steady_clock;
+    const AllreduceTuning tuning = tuning_in != nullptr ? *tuning_in : environment_tuning();
     const bool timing = allreduce_timing_enabled();
     const auto started = Clock::now();
     const auto us_since = [](Clock::time_point t) { return std::chrono::duration<double, std::micro>(Clock::now() - t).count(); };
@@ -1098,6 +1175,42 @@ void run_all_reduce_pipeline(
 
     const auto offset_of = [&](std::size_t k) { return k * chunk_bytes; };
     const auto length_of = [&](std::size_t k) { return std::min(chunk_bytes, total_bytes - offset_of(k)); };
+    // R1 (TBCCL_ALLREDUCE_RECV_AHEAD): the root's contribution is ONE staged receive request whose staged chunks are the pipeline chunks, with per-chunk commit progress, instead of one
+    // request per chunk. Only for receive memory that is staged (a direct host receive has no staging pipeline to run) and for at least two chunks.
+    constexpr std::size_t kRecvAheadMaxStagingBytes = 16u << 20; // the most staging memory one all_reduce receive may hold with R1 or R1+P (default path: one chunk)
+    int recv_mode = 0; // the effective mode, reported in the timing line: 0 per-chunk requests, 1 one request (R1), 2 one request with the next receive posted ahead (R1+P)
+    const bool single_recv = root && tuning.recv_ahead >= 1 && chunks >= 2 && !recv_base.supports_direct_transport_access() &&
+                              staged_chunk_hint(recv_base) >= chunk_bytes && chunk_bytes * 2 <= kRecvAheadMaxStagingBytes; // a pipeline chunk is one staged chunk today: only then are the receive calls the same
+    // S1a (TBCCL_ALLREDUCE_SEND_AHEAD): the root's result is ONE staged send request whose staged chunks are the pipeline chunks, each released after its reduction. Only on top of R1 (the
+    // single receive), for staged send memory whose staged chunk is at least a pipeline chunk (then the transport's send calls are the same as the per-chunk requests').
+    int send_mode = 0; // the effective mode, reported in the timing line: 0 per-chunk requests, 1 one gated request (send-ahead)
+    const bool single_send = single_recv && tuning.send_ahead && !send_base.supports_direct_transport_access() && staged_chunk_hint(send_base) >= chunk_bytes;
+    std::shared_ptr<detail::SendGate> send_gate;
+    std::shared_ptr<detail::RecvProgress> recv_progress;
+    const auto admit_single_recv = [&]() {
+        if (detail::g_n2_pipeline_fail_admission.load(std::memory_order_relaxed) > 0 && detail::g_n2_pipeline_fail_admission.fetch_sub(1) == 1) throw std::bad_alloc(); // test hook
+        recv_ranges.push_back(std::make_unique<detail::SubRangeBackend>(recv_base, 0, total_bytes));
+        recv_progress = std::make_shared<detail::RecvProgress>();
+        TransferRequest request;
+        request.transfer_id = g_transfer_id.fetch_add(1, std::memory_order_relaxed);
+        request.direction = TransferDirection::Recv;
+        request.backend = recv_ranges.back().get();
+        request.transport = &transport;
+        request.total_bytes = total_bytes;
+        request.chunk_hint = chunk_bytes; // the staged chunks are the pipeline chunks (plan_chunks gives exactly offset_of/length_of: the chunk is a multiple of the request's alignment of 1)
+        request.shared_lane = false;
+        request.progress = recv_progress;
+        // The staging this request holds is explicit and bounded: 2 slots for R1 (the chunk being received and the one being committed), 3 for R1+P (plus the receive posted ahead),
+        // where the per-chunk requests of the default path hold 1 chunk. A chunk size whose slots would exceed the bound (the caller checked it for R1) runs as R1.
+        request.pool_depth = 2;
+        if (tuning.recv_ahead >= 2 && chunks >= 3 && transport.can_post_recv() && chunk_bytes * 3 <= kRecvAheadMaxStagingBytes)
+        {
+            request.recv_ahead = true;
+            request.pool_depth = 3;
+        }
+        recv_mode = request.recv_ahead ? 2 : 1;
+        recvs.push_back(worker.enqueue(request));
+    };
     const auto admit_recv = [&](std::size_t k) {
         if (detail::g_n2_pipeline_fail_admission.load(std::memory_order_relaxed) > 0 && detail::g_n2_pipeline_fail_admission.fetch_sub(1) == 1) throw std::bad_alloc(); // test hook
         recv_ranges.push_back(std::make_unique<detail::SubRangeBackend>(recv_base, offset_of(k), length_of(k)));
@@ -1124,6 +1237,26 @@ void run_all_reduce_pipeline(
         request.shared_lane = false;
         sends.push_back(worker.enqueue(request));
     };
+    const auto admit_single_send = [&]() {
+        if (detail::g_n2_pipeline_fail_admission.load(std::memory_order_relaxed) > 0 && detail::g_n2_pipeline_fail_admission.fetch_sub(1) == 1) throw std::bad_alloc(); // test hook
+        send_ranges.push_back(std::make_unique<detail::SubRangeBackend>(send_base, 0, total_bytes));
+        auto gate = std::make_shared<detail::SendGate>(total_bytes);
+        TransferRequest request;
+        request.transfer_id = g_transfer_id.fetch_add(1, std::memory_order_relaxed);
+        request.direction = TransferDirection::Send;
+        request.backend = send_ranges.back().get();
+        request.transport = &transport;
+        request.total_bytes = total_bytes;
+        request.chunk_hint = chunk_bytes; // the staged chunks are the pipeline chunks: the transport's send calls are exactly the per-chunk requests'
+        request.shared_lane = false;
+        request.gate = gate;
+        request.pool_depth = 2; // the chunk being sent and the one being staged (the bound was checked with the single receive)
+        send_gate = gate; // the request is admitted: from here the gate is closed on every path before the legs are waited for
+        send_mode = 1;
+        sends.push_back(worker.enqueue(request));
+    };
+    // The chunk a failed leg of the released direction belongs to (the request index for per-chunk requests; for the gated send the chunk its failing stage had not completed).
+    const auto second_chunk_of = [&](std::size_t index) { return send_gate && root ? send_gate->failed_at() / chunk_bytes : index; };
     // The direction admitted up front, and the one released chunk by chunk (root: receive then send; non-root: send then receive).
     auto &firsts = root ? recvs : sends;
     auto &seconds = root ? sends : recvs;
@@ -1131,6 +1264,9 @@ void run_all_reduce_pipeline(
 
     ExchangeAbort abort_exchange(worker, transport, what, request_abort);
     const auto wait_for_legs = [&]() noexcept {
+        // A gated send's staging stage may be waiting for a chunk that will now never be released: close the gate (an error for it, Aborted: a consequence, never the cause) so that it
+        // wakes. Every path reaches this point after the exchange was aborted for a failure; on success every chunk was released and the close does nothing.
+        if (send_gate) send_gate->close();
         for (auto &w : sends) w.wait();
         for (auto &w : recvs) w.wait();
     };
@@ -1138,11 +1274,14 @@ void run_all_reduce_pipeline(
     try
     {
         // A chunk that cannot be admitted leaves the peer waiting for the missing chunks: the guard below aborts the exchange and waits for the admitted ones.
-        for (std::size_t k = 0; k < chunks; ++k)
-        {
-            if (root) admit_recv(k);
-            else admit_send(k);
-        }
+        if (single_recv) admit_single_recv();
+        else
+            for (std::size_t k = 0; k < chunks; ++k)
+            {
+                if (root) admit_recv(k);
+                else admit_send(k);
+            }
+        if (single_send) admit_single_send(); // up front (a lane of its own: the pool is built while the first chunks arrive); nothing is staged before the first release
         if (detail::g_n2_exchange_fail_after_admission.load(std::memory_order_relaxed) > 0 && detail::g_n2_exchange_fail_after_admission.fetch_sub(1) > 0) throw std::bad_alloc(); // test hook
 
         std::size_t seconds_seen = 0; // the released direction finishes in FIFO order: only the oldest unfinished one needs checking
@@ -1152,26 +1291,56 @@ void run_all_reduce_pipeline(
             {
                 if (seconds[seconds_seen].has_error())
                 {
-                    abort_exchange(second_name, &seconds[seconds_seen], seconds_seen);
+                    abort_exchange(second_name, &seconds[seconds_seen], second_chunk_of(seconds_seen));
                     failed = true;
                 }
                 ++seconds_seen;
+            }
+            // The staging stage of the gated send failed while its network stage may still be inside the transport (nothing else would end the request): interrupt the exchange.
+            if (send_gate && !failed && send_gate->stage_failed())
+            {
+                abort_exchange(second_name, nullptr, second_chunk_of(0));
+                failed = true;
             }
         };
         for (std::size_t k = 0; k < chunks && !failed; ++k)
         {
             const auto wait_start = timing ? Clock::now() : Clock::time_point{};
-            while (!firsts[k].wait_for(std::chrono::milliseconds(20))) poll_seconds();
-            if (timing)
+            if (single_recv)
             {
-                wait_first_us += us_since(wait_start);
-                last_first_done = Clock::now();
+                // Chunk k is usable once the staging stage committed it. A stage failure or the request's end before that interrupts the exchange at once (a request that is still
+                // blocked in the transport would otherwise wait for a peer that may never send the rest).
+                const std::size_t end_of_k = offset_of(k) + length_of(k);
+                while (!recv_progress->wait_for(end_of_k, std::chrono::milliseconds(20))) poll_seconds();
+                if (timing)
+                {
+                    wait_first_us += us_since(wait_start);
+                    last_first_done = Clock::now();
+                }
+                if (recv_progress->committed() < end_of_k)
+                {
+                    // Either the request ended (its error is the cause: the same report as a failed per-chunk request) or the staging stage failed while the request is still blocked
+                    // in the transport (interrupt it, the staging error stays the cause).
+                    const bool ended = recvs[0].is_completed();
+                    abort_exchange(first_name, ended && recvs[0].has_error() ? &recvs[0] : nullptr, k);
+                    failed = true;
+                    break;
+                }
             }
-            if (firsts[k].has_error())
+            else
             {
-                abort_exchange(first_name, &firsts[k], k);
-                failed = true;
-                break;
+                while (!firsts[k].wait_for(std::chrono::milliseconds(20))) poll_seconds();
+                if (timing)
+                {
+                    wait_first_us += us_since(wait_start);
+                    last_first_done = Clock::now();
+                }
+                if (firsts[k].has_error())
+                {
+                    abort_exchange(first_name, &firsts[k], k);
+                    failed = true;
+                    break;
+                }
             }
             poll_seconds();
             if (failed) break;
@@ -1182,8 +1351,14 @@ void run_all_reduce_pipeline(
                 if (timing) reduce_us += us_since(reduce_start);
             }
             if (timing && !first_second_posted) first_second_posted = Clock::now();
-            if (root) admit_send(k); // a throw here: the guard below
+            if (single_send) send_gate->release_to(offset_of(k) + length_of(k)); // chunk k is reduced: its staging may start
+            else if (root) admit_send(k); // a throw here: the guard below
             else admit_recv(k);
+        }
+        if (send_gate && !failed)
+        {
+            // Every chunk was released: wait for the send request, but notice a staging failure while its network stage is still inside the transport.
+            while (!sends[0].wait_for(std::chrono::milliseconds(20))) poll_seconds();
         }
         wait_for_legs();
 
@@ -1205,6 +1380,8 @@ void run_all_reduce_pipeline(
         };
         consider(recvs, "recv");
         consider(sends, "send");
+        if (single_recv && chosen && std::string(chosen_leg) == "recv") chosen_chunk = recv_progress->failed_at() / chunk_bytes; // the chunk the failing stage had not completed
+        if (send_gate && chosen && std::string(chosen_leg) == "send") chosen_chunk = send_gate->failed_at() / chunk_bytes;
         if (!chosen)
         {
             if (timing)
@@ -1212,8 +1389,8 @@ void run_all_reduce_pipeline(
                 const double tail = last_first_done ? std::chrono::duration<double, std::micro>(Clock::now() - *last_first_done).count() : 0.0;
                 const double overlap = first_second_posted && last_first_done && *last_first_done > *first_second_posted ? std::chrono::duration<double, std::micro>(*last_first_done - *first_second_posted).count() : 0.0;
                 std::fprintf(stderr,
-                             "[tbccl_allreduce_timing] role=%s-pipelined bytes=%zu chunks=%zu chunk_bytes=%zu wait_%s_us=%.1f reduce_us=%.1f %s_overlaps_%s_us=%.1f tail_after_last_%s_us=%.1f total_us=%.1f\n",
-                             root ? "root" : "non-root", total_bytes, chunks, chunk_bytes, first_name, wait_first_us, reduce_us, second_name, first_name, overlap, first_name, tail, us_since(started));
+                             "[tbccl_allreduce_timing] role=%s-pipelined bytes=%zu chunks=%zu chunk_bytes=%zu wait_%s_us=%.1f reduce_us=%.1f %s_overlaps_%s_us=%.1f tail_after_last_%s_us=%.1f total_us=%.1f recv_mode=%d send_mode=%d\n",
+                             root ? "root" : "non-root", total_bytes, chunks, chunk_bytes, first_name, wait_first_us, reduce_us, second_name, first_name, overlap, first_name, tail, us_since(started), recv_mode, send_mode);
             }
             return;
         }
@@ -1258,6 +1435,7 @@ Work Communicator::all_reduce(
     DataType datatype,
     ReduceOp op,
     const ExecutionContext &context)
+try
 {
     require_not_failed(*this);
 
@@ -1273,8 +1451,7 @@ Work Communicator::all_reduce(
             std::string("unsupported: ") + datatype_label(datatype) + " SUM across " + std::to_string(world) +
             " ranks: Float16/BFloat16 N>2 reduction semantics are not defined (only the two-operand case is specified)");
     }
-    const bool defer = world > 2; // see LocalProvider
-    if (!defer && !impl_->caps.supports_collective_all_reduce(recv_buf.memory_kind, datatype, op))
+    if (!impl_->caps.supports_collective_all_reduce(recv_buf.memory_kind, datatype, op))
     {
         throw Error(ErrorCode::Unsupported, 
             std::string("unsupported: all_reduce of dtype=") + datatype_label(datatype) + " is not available for this memory kind");
@@ -1286,14 +1463,9 @@ Work Communicator::all_reduce(
     const std::size_t total_bytes = recv_buf.bytes;
 
     // Keep the provider alive for the duration of the collective by capturing it (shared_ptr) into the executor job's lambda.
-    LocalProvider local = make_local_provider(recv_buf, context, impl_->provider_slots, defer);
-    std::string local_error = local.error;
-    if (local_error.empty() && defer && !impl_->caps.supports_collective_all_reduce(recv_buf.memory_kind, datatype, op))
-    {
-        local_error = std::string("dtype=") + datatype_label(datatype) + " is not available for this memory kind";
-    }
+    std::shared_ptr<ExternalMemoryProvider> provider = make_provider(recv_buf, context, impl_->provider_slots);
 
-    if (send_buf.data != recv_buf.data && count > 0 && local_error.empty())
+    if (send_buf.data != recv_buf.data && count > 0)
     {
         // Out-of-place: stage send_buf's content into recv_buf's location before the collective, so both root and non-root logic can
         // uniformly treat recv_buf as "holds the local input, ends up holding the result". Host-only memcpy is correct here because
@@ -1312,9 +1484,8 @@ Work Communicator::all_reduce(
     Impl *impl = impl_.get();
     const std::uint64_t work_id = impl->next_work_id.fetch_add(1);
     const MemoryKind memory = recv_buf.memory_kind;
-    auto provider = local.provider;
 
-    auto run = [impl, provider, local_error, rank, world, total_bytes, count, datatype, op, work_id, memory]() {
+    auto run = [impl, provider, rank, world, total_bytes, count, datatype, op, work_id, memory]() {
         const std::uint64_t sequence = impl->next_sequence++;
         const detail::CollectiveRun r{rank, world, impl->mesh.get(), sequence, work_id, &impl->trace, &impl->thresholds, &impl->fatal_cb};
         if (world == 2)
@@ -1325,7 +1496,7 @@ Work Communicator::all_reduce(
             AsyncMemoryBackend &primary = provider->primary_backend();
             if (impl->trace.on()) impl->trace.line("work=" + std::to_string(work_id) + " #" + std::to_string(sequence) + " all_reduce n2 fast path bytes=" + std::to_string(total_bytes) +
                              " dtype=" + datatype_label(datatype));
-            const std::size_t pipeline_chunk = pipeline_chunk_bytes(allreduce_pipeline_setting(), total_bytes, count, datatype);
+            const std::size_t pipeline_chunk = pipeline_chunk_bytes(impl->tuning.pipeline_bytes, total_bytes, count, datatype);
             if (pipeline_chunk != 0)
             {
                 bool ranges = true; // a root whose provider cannot reduce a sub-range keeps the sequential schedule (nothing has moved yet)
@@ -1346,9 +1517,9 @@ Work Communicator::all_reduce(
                     if (rank == kRoot)
                         run_all_reduce_pipeline(
                             *sole.coll_worker, *sole.coll_data, true, provider->scratch_backend(), primary, total_bytes, pipeline_chunk, element,
-                            [&](std::size_t byte_offset, std::size_t elements) { provider->reduce_backend_range(byte_offset).reduce_sum(elements, datatype); }, "all_reduce", impl->fatal_cb);
+                            [&](std::size_t byte_offset, std::size_t elements) { provider->reduce_backend_range(byte_offset).reduce_sum(elements, datatype); }, "all_reduce", impl->fatal_cb, &impl->tuning);
                     else
-                        run_all_reduce_pipeline(*sole.coll_worker, *sole.coll_data, false, primary, primary, total_bytes, pipeline_chunk, element, nullptr, "all_reduce", impl->fatal_cb);
+                        run_all_reduce_pipeline(*sole.coll_worker, *sole.coll_data, false, primary, primary, total_bytes, pipeline_chunk, element, nullptr, "all_reduce", impl->fatal_cb, &impl->tuning);
                     return;
                 }
             }
@@ -1367,7 +1538,7 @@ Work Communicator::all_reduce(
         if (world > 1)
         {
             const auto algorithm = detail::run_descriptor_exchange(
-                r, describe(detail::CollectiveKind::AllReduce, rank, 0, memory, count, datatype, op, total_bytes, local_error, impl->overrides.all_reduce));
+                r, describe(detail::CollectiveKind::AllReduce, rank, 0, memory, count, datatype, op, total_bytes, impl->overrides.all_reduce));
             detail::run_all_reduce(r, algorithm, *provider, total_bytes, count, datatype);
         }
         // world_size 1: the (already staged) local input is the result.
@@ -1383,8 +1554,14 @@ Work Communicator::all_reduce(
         throw;
     }
 }
+catch (const std::exception &e)
+{
+    impl_->reject_collective("all_reduce", e.what());
+    throw;
+}
 
 Work Communicator::broadcast(const BufferView &buffer, std::size_t root, const ExecutionContext &context)
+try
 {
     require_not_failed(*this);
     const std::size_t world = impl_->world_size;
@@ -1394,15 +1571,13 @@ Work Communicator::broadcast(const BufferView &buffer, std::size_t root, const E
 
     const std::size_t rank = impl_->rank;
     const std::size_t bytes = buffer.bytes;
-    LocalProvider local;
-    if (bytes > 0) local = make_local_provider(buffer, context, impl_->provider_slots, /*defer_errors=*/world > 2);
+    std::shared_ptr<ExternalMemoryProvider> provider;
+    if (bytes > 0) provider = make_provider(buffer, context, impl_->provider_slots);
 
     Impl *impl = impl_.get();
     const std::uint64_t work_id = impl->next_work_id.fetch_add(1);
     const MemoryKind memory = buffer.memory_kind;
-    auto provider = local.provider;
-    const std::string local_error = local.error;
-    auto run = [impl, provider, local_error, rank, world, root, bytes, work_id, memory]() {
+    auto run = [impl, provider, rank, world, root, bytes, work_id, memory]() {
         const std::uint64_t sequence = impl->next_sequence++;
         const detail::CollectiveRun r{rank, world, impl->mesh.get(), sequence, work_id, &impl->trace, &impl->thresholds, &impl->fatal_cb};
         if (world == 2)
@@ -1417,7 +1592,7 @@ Work Communicator::broadcast(const BufferView &buffer, std::size_t root, const E
         if (world > 1)
         {
             const auto algorithm = detail::run_descriptor_exchange(
-                r, describe(detail::CollectiveKind::Broadcast, rank, root, memory, 0, DataType::UInt8, ReduceOp::Sum, bytes, local_error, impl->overrides.broadcast));
+                r, describe(detail::CollectiveKind::Broadcast, rank, root, memory, 0, DataType::UInt8, ReduceOp::Sum, bytes, impl->overrides.broadcast));
             detail::run_broadcast(r, algorithm, provider.get(), bytes, root);
         }
     };
@@ -1431,9 +1606,15 @@ Work Communicator::broadcast(const BufferView &buffer, std::size_t root, const E
         throw;
     }
 }
+catch (const std::exception &e)
+{
+    impl_->reject_collective("broadcast", e.what());
+    throw;
+}
 
 Work Communicator::all_gather(
     const BufferView &input, const std::vector<BufferView> &outputs, const ExecutionContext &context)
+try
 {
     require_not_failed(*this);
     const std::size_t world = impl_->world_size;
@@ -1451,17 +1632,11 @@ Work Communicator::all_gather(
     }
 
     const std::size_t rank = impl_->rank;
-    const bool defer = world > 2;
     std::shared_ptr<ExternalMemoryProvider> in_provider;
     std::vector<std::shared_ptr<ExternalMemoryProvider>> out_providers(world);
-    std::string local_error;
     if (bytes > 0)
     {
-        auto take = [&](const BufferView &b, std::shared_ptr<ExternalMemoryProvider> &slot) {
-            LocalProvider p = make_local_provider(b, context, impl_->provider_slots, defer);
-            if (local_error.empty()) local_error = p.error;
-            slot = p.provider;
-        };
+        auto take = [&](const BufferView &b, std::shared_ptr<ExternalMemoryProvider> &slot) { slot = make_provider(b, context, impl_->provider_slots); };
         take(input, in_provider);
         for (std::size_t r = 0; r < world; ++r)
         {
@@ -1474,7 +1649,7 @@ Work Communicator::all_gather(
     Impl *impl = impl_.get();
     const std::uint64_t work_id = impl->next_work_id.fetch_add(1);
     const MemoryKind memory = input.memory_kind;
-    auto run = [impl, in_provider, out_providers, local_error, rank, world, bytes, work_id, memory]() mutable {
+    auto run = [impl, in_provider, out_providers, rank, world, bytes, work_id, memory]() mutable {
         const std::uint64_t sequence = impl->next_sequence++;
         const detail::CollectiveRun r{rank, world, impl->mesh.get(), sequence, work_id, &impl->trace, &impl->thresholds, &impl->fatal_cb};
         if (world == 2)
@@ -1491,7 +1666,7 @@ Work Communicator::all_gather(
         if (world > 1)
         {
             const auto algorithm = detail::run_descriptor_exchange(
-                r, describe(detail::CollectiveKind::AllGather, rank, 0, memory, 0, DataType::UInt8, ReduceOp::Sum, bytes, local_error, impl->overrides.all_gather));
+                r, describe(detail::CollectiveKind::AllGather, rank, 0, memory, 0, DataType::UInt8, ReduceOp::Sum, bytes, impl->overrides.all_gather));
             detail::run_all_gather(r, algorithm, in_provider.get(), out_providers, bytes);
         }
         else
@@ -1508,6 +1683,11 @@ Work Communicator::all_gather(
         impl_->mark_failed("all_gather submit failed");
         throw;
     }
+}
+catch (const std::exception &e)
+{
+    impl_->reject_collective("all_gather", e.what());
+    throw;
 }
 
 Work Communicator::barrier()
@@ -1531,9 +1711,11 @@ Work Communicator::barrier()
             }
             catch (const std::runtime_error &e)
             {
-                throw detail::CollectiveRejected(e.what()); // a bad override: this Work fails, nothing was communicated
+                // A bad override on this rank, found before anything was sent: a rejection like any other. The Work keeps the reason.
+                impl->reject_collective("barrier", e.what());
+                throw detail::CollectiveRejected(e.what());
             }
-            const auto mine = describe(detail::CollectiveKind::Barrier, rank, 0, MemoryKind::Host, 0, DataType::UInt8, ReduceOp::Sum, 0, std::string(), forced);
+            const auto mine = describe(detail::CollectiveKind::Barrier, rank, 0, MemoryKind::Host, 0, DataType::UInt8, ReduceOp::Sum, 0, forced);
             if (algorithm == detail::CommAlgorithm::Dissemination)
             {
                 detail::run_dissemination_barrier(r, mine);
@@ -1560,14 +1742,27 @@ namespace detail
 {
 struct CommunicatorAccess
 {
+    static void reject(Communicator &comm, const char *operation, const char *reason) noexcept { comm.impl_->reject_collective(operation, reason); }
     static std::vector<std::size_t> connected_data_peers(const Communicator &comm) { return comm.impl_->mesh->connected_data_peers(); }
     static void fail_next_admissions(const Communicator &comm, int n) { comm.impl_->debug_fail_admission.store(n); }
+    static std::shared_ptr<verbs::VerbsLink> native_link(const Communicator &comm, std::size_t peer)
+    {
+        return comm.impl_->mesh ? comm.impl_->mesh->native_link(peer) : nullptr;
+    }
+    static DebugAllreduceTuning tuning(const Communicator &comm)
+    {
+        const AllreduceTuning &t = comm.impl_->tuning;
+        return {t.pipeline_bytes, t.recv_ahead, t.send_ahead, comm.impl_->mesh && comm.impl_->mesh->shipped_native_profile()};
+    }
     static void pause_progress(const Communicator &comm, bool paused) { comm.impl_->mesh->set_progress_paused(paused); }
 };
 
+void reject_collective(Communicator &comm, const char *operation, const char *reason) noexcept { CommunicatorAccess::reject(comm, operation, reason); }
 std::vector<std::size_t> debug_connected_data_peers(const Communicator &comm) { return CommunicatorAccess::connected_data_peers(comm); }
 void debug_fail_next_admissions(const Communicator &comm, int count) { CommunicatorAccess::fail_next_admissions(comm, count); }
 void debug_set_progress_paused(const Communicator &comm, bool paused) { CommunicatorAccess::pause_progress(comm, paused); }
+std::shared_ptr<verbs::VerbsLink> debug_native_link(const Communicator &comm, std::size_t peer) { return CommunicatorAccess::native_link(comm, peer); }
+DebugAllreduceTuning debug_allreduce_tuning(const Communicator &comm) { return CommunicatorAccess::tuning(comm); }
 } // namespace detail
 
 } // namespace tbccl

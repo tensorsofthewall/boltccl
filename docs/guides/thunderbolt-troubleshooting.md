@@ -4,10 +4,10 @@ Use this page when the link from [Two machines over Thunderbolt](../getting-star
 
 **Rules for every entry.** Never reset the controller, rescan or remove PCI devices, unload and reload drivers in a loop, disable PCIe error reporting (AER), bypass the IOMMU, change power management, or unplug and replug repeatedly to see if it helps. Repeated reconnecting can hide a bad cable and, on a marginal link, make it worse. If a step below asks you to reconnect, do it **once**.
 
-Start with the checker on both machines. It is one standard-library Python file that only reads state; fetch it once on each machine (it needs no TBCCL installation), then run it:
+Start with the checker on both machines. It is one standard-library Python file that only reads state; fetch it once on each machine (it needs no BoltCCL installation), then run it:
 
 ```sh
-curl -fsSLO https://raw.githubusercontent.com/tensorsofthewall/tbccl/main/tools/thunderbolt_link_doctor.py
+curl -fsSLO https://raw.githubusercontent.com/tensorsofthewall/boltccl/main/tools/thunderbolt_link_doctor.py
 python3 thunderbolt_link_doctor.py --peer <peer-link-address>
 ```
 
@@ -98,7 +98,7 @@ ifconfig bridge0 | grep -E 'status|member'
 
 **Check.** Compare `ip -br addr` (Linux) and `ifconfig bridge0 | grep inet` (macOS).
 
-**Likely causes.** Typo; different masks; one side kept an old address (for example `192.168.3.x`).
+**Likely causes.** Typo; different masks; one side kept an old address (for example `192.168.1.x`).
 
 **Safe next step.** Put both addresses in one subnet with the same mask (`192.168.77.1/24` and `192.168.77.2/24`). Do not guess; read each machine's actual address.
 

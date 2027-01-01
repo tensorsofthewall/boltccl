@@ -20,6 +20,7 @@ path (already granted), and SSH access to the
 Mac (tbccl-mac, already configured).
 """
 import argparse
+import getpass
 import json
 import statistics
 import subprocess
@@ -59,7 +60,7 @@ def irq_cpu_mapping(irq_numbers=(177, 178)):
 def run_session(run_id, warmup, measured, payload_bytes, base_port,
                  out_dir, include_nhi_functions=False, timeout_s=120):
     out_dir.mkdir(parents=True, exist_ok=True)
-    peers = f"192.168.3.1:{base_port},192.168.3.2:{base_port + 1}"
+    peers = f"192.168.77.1:{base_port},192.168.77.2:{base_port + 1}"
 
     linux_trace_path = out_dir / f"{run_id}_linux.trace"
     linux_csv_path = out_dir / f"{run_id}_linux.csv"
@@ -78,7 +79,7 @@ def run_session(run_id, warmup, measured, payload_bytes, base_port,
         "--output", str(sched_json_path),
         "--include-receive-events", "--include-thunderbolt-events",
         "--timeout-seconds", str(timeout_s + 10),
-        "--run-as-user", "svb",
+        "--run-as-user", getpass.getuser(),
     ]
     if include_nhi_functions:
         capture_argv.append("--include-nhi-functions")

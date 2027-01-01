@@ -26,7 +26,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-DEFAULT_INVENTORY = "https://raw.githubusercontent.com/tensorsofthewall/tbccl/main/release/wheels.json"
+DEFAULT_INVENTORY = "https://raw.githubusercontent.com/tensorsofthewall/boltccl/main/release/wheels.json"
 VERIFY_MODULE = {"torch": "torch_tbccl.info", "vllm": "vllm_tbccl.info"}
 DIST_NAME = {"torch": "torch-tbccl", "vllm": "vllm-tbccl", "exo": "exo-tbccl"}
 EXIT = {"unsupported": 2, "network": 3, "integrity": 4, "install": 5}

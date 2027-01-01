@@ -1,13 +1,13 @@
 # Installing an adapter with the helper
 
-The adapter wheels (`torch-tbccl`, `vllm-tbccl`, `exo-tbccl`) are attached to GitHub Releases. `scripts/install_adapter.py` finds the right one for an environment you name, verifies it and installs it. It is optional: the manual commands in each adapter's installation guide keep working, and `--dry-run` prints them for your environment.
+The adapter wheels (`torch-boltccl`, `vllm-boltccl`, `exo-boltccl`) are attached to GitHub Releases. `scripts/install_adapter.py` finds the right one for an environment you name, verifies it and installs it. It is optional: the manual commands in each adapter's installation guide keep working, and `--dry-run` prints them for your environment.
 
-The helper uses only the Python standard library. It reads [`release/wheels.json`](https://github.com/tensorsofthewall/tbccl/blob/main/release/wheels.json), a generated inventory of the wheels on the current stable releases (CI compares it with each release's `SHA256SUMS` and with the downloaded files). Framework pins come from `release/ecosystem.json`.
+The helper uses only the Python standard library. It reads [`release/wheels.json`](https://github.com/tensorsofthewall/boltccl/blob/main/release/wheels.json), a generated inventory of the wheels on the current stable releases (CI compares it with each release's `SHA256SUMS` and with the downloaded files). Framework pins come from `release/ecosystem.json`.
 
 ## Use
 
 ```sh
-curl -LO https://raw.githubusercontent.com/tensorsofthewall/tbccl/main/scripts/install_adapter.py
+curl -LO https://raw.githubusercontent.com/tensorsofthewall/boltccl/main/scripts/install_adapter.py
 python3 install_adapter.py create-env .venv --python-version 3.13          # an empty environment (needs uv)
 uv pip install --python .venv/bin/python "torch==2.13.0" --torch-backend cu130   # you install the framework; macOS: no --torch-backend
 python3 install_adapter.py install --adapter torch --python .venv/bin/python --device cuda
@@ -20,7 +20,7 @@ The helper uses the `uv` or `pip` you have. Use uv 0.13.4 or later and pip 26.2.
 | Adapter | Supported environments |
 |---|---|
 | `torch` | CPython 3.13, Linux x86-64 and macOS arm64, PyTorch 2.13.x |
-| `vllm` | CPython 3.12 or 3.13, Linux x86-64 and macOS arm64, vLLM 0.31.0 (install vLLM first, as in the vllm-tbccl guide) |
+| `vllm` | CPython 3.12 or 3.13, Linux x86-64 and macOS arm64, vLLM 0.31.0 (install vLLM first, as in the vllm-boltccl guide) |
 | `exo` | not installed by this script: use `uv sync --no-dev --locked --extra mlx-cuda13 --extra tbccl` (macOS: `--extra mlx --extra tbccl`) in a checkout of `tbccl-integration-v3` |
 
 ## What it checks before changing anything

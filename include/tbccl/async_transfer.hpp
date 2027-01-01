@@ -290,6 +290,186 @@ public:
 } // namespace detail
 
 // ---------------------------------------------------------------------
+// RecvProgress
+// ---------------------------------------------------------------------
+
+namespace detail
+{
+// Optional per-chunk progress of one staged Recv request (the N=2 pipelined all_reduce root uses one request for the whole contribution and reduces each chunk as soon as it
+// is committed). `advance` is called by the staging stage after a chunk's commit_destination_chunk returned and its slot was released; `fail` when a stage of the request
+// failed (before the request is terminal, so a waiter can interrupt a request that is still blocked in the transport); `finish` when the request is terminal. Waiting is on a
+// condition variable: failure and completion are part of the predicate, nothing polls.
+class RecvProgress
+{
+public:
+    void advance(std::size_t committed_end) noexcept
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (committed_end > committed_) committed_ = committed_end;
+        }
+        cv_.notify_all();
+    }
+    void fail() noexcept
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            failed_ = true;
+        }
+        cv_.notify_all();
+    }
+    void finish() noexcept
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            finished_ = true;
+        }
+        cv_.notify_all();
+    }
+    // True when at least `bytes` are committed, or a stage failed, or the request is terminal; false on timeout.
+    bool wait_for(std::size_t bytes, std::chrono::milliseconds timeout)
+    {
+        std::unique_lock<std::mutex> lock(mutex_);
+        return cv_.wait_for(lock, timeout, [&] { return committed_ >= bytes || failed_ || finished_; });
+    }
+    // Bytes received into staging slots (published to the staging stage) and the byte offset of the first chunk that did not make it (a failure's point), for error text.
+    void received_to(std::size_t end) noexcept
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (end > received_) received_ = end;
+    }
+    std::size_t received() const
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return received_;
+    }
+    void failure_point(std::size_t at) noexcept
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!has_point_)
+        {
+            has_point_ = true;
+            point_ = at;
+        }
+    }
+    // The recorded failure point, else the first uncommitted byte.
+    std::size_t failed_at() const
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return has_point_ ? point_ : committed_;
+    }
+    std::size_t committed() const
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return committed_;
+    }
+    bool failed() const
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return failed_;
+    }
+    bool finished() const
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return finished_;
+    }
+
+private:
+    mutable std::mutex mutex_;
+    std::condition_variable cv_;
+    std::size_t committed_ = 0, received_ = 0, point_ = 0;
+    bool failed_ = false, finished_ = false, has_point_ = false;
+};
+
+// ---------------------------------------------------------------------
+// SendGate
+// ---------------------------------------------------------------------
+
+// Optional per-chunk readiness of one staged Send request (the N=2 pipelined all_reduce root sends the whole result as one request whose chunks become readable one by one as
+// the reduction returns for them; TBCCL_ALLREDUCE_SEND_AHEAD). The staging stage waits for the chunk's end offset BEFORE it acquires a staging slot (a slot is never held while
+// waiting for a reduction). `release_to` is called by the owner after the reduction of a range returned; `close` makes every waiter fail instead of waiting, and is a no-op once the
+// whole payload was released (a request that is complete must not lose chunks that were released but not yet staged); before that point a closed gate wins over released bytes.
+// `fail` is raised by the staging stage when it failed (the network stage may still be blocked in the transport, so the owner interrupts the exchange); `failure_point` records the
+// offset of the chunk the failing stage had not completed (first wins), for error text.
+class SendGate
+{
+public:
+    explicit SendGate(std::size_t total_bytes) : total_(total_bytes) {}
+    void release_to(std::size_t end) noexcept
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (end > released_) released_ = end;
+        }
+        cv_.notify_all();
+    }
+    void close() noexcept
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (released_ >= total_) return;
+            closed_ = true;
+        }
+        cv_.notify_all();
+    }
+    void fail() noexcept
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            stage_failed_ = true;
+        }
+        cv_.notify_all();
+    }
+    void failure_point(std::size_t at) noexcept
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!has_point_)
+        {
+            has_point_ = true;
+            point_ = at;
+        }
+    }
+    // Blocks until `bytes` were released (true) or the gate was closed first (false). Waiting is on a condition variable; there is no timeout because every path that can leave a
+    // waiter behind closes the gate (the owner's cleanup, the failure of the request's network stage, the worker's abort and shutdown).
+    bool wait(std::size_t bytes)
+    {
+        std::unique_lock<std::mutex> lock(mutex_);
+        cv_.wait(lock, [&] { return closed_ || released_ >= bytes; });
+        return !closed_;
+    }
+    std::size_t released() const
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return released_;
+    }
+    bool closed() const
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return closed_;
+    }
+    bool stage_failed() const
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return stage_failed_;
+    }
+    // The recorded failure point, else the first unreleased byte.
+    std::size_t failed_at() const
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return has_point_ ? point_ : released_;
+    }
+
+private:
+    mutable std::mutex mutex_;
+    std::condition_variable cv_;
+    const std::size_t total_;
+    std::size_t released_ = 0, point_ = 0;
+    bool closed_ = false, stage_failed_ = false, has_point_ = false;
+};
+
+} // namespace detail
+
+// ---------------------------------------------------------------------
 // TransferRequest
 // ---------------------------------------------------------------------
 
@@ -335,6 +515,17 @@ struct TransferRequest
     // specialised engines (all_reduce / broadcast / all_gather) issue strictly sequential transfers and keep exactly the single-lane
     // behaviour (and cost) they had before duplex lanes existed. Ignored by a single-lane worker.
     bool shared_lane = false;
+
+    // Optional (Recv, staged path): per-chunk commit progress, see detail::RecvProgress. Chunk boundaries are plan_chunks(total_bytes, chunk_hint, alignment).
+    std::shared_ptr<detail::RecvProgress> progress;
+    // Optional: the depth of the staging pool for this request (0 = the worker's pipeline_depth).
+    std::size_t pool_depth = 0;
+    // Optional (Recv, staged path; R1+P): keep the receive of the next chunk posted ahead (Transport::post_recv) while the current one completes. Needs a pool of at least three slots
+    // (the chunk being committed, the one being received, the one posted ahead) and a transport that has the capability; otherwise the request runs with the blocking receive.
+    bool recv_ahead = false;
+    // Optional (Send, staged path; send-ahead): per-chunk readiness, see detail::SendGate. A chunk is staged only after the gate released it; chunk boundaries are plan_chunks(total_bytes,
+    // chunk_hint, alignment). Needs a pool of two slots (the chunk being sent and the one being staged).
+    std::shared_ptr<detail::SendGate> gate;
 };
 
 // ---------------------------------------------------------------------

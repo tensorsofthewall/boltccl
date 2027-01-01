@@ -26,9 +26,9 @@ def render_table(eco):
         "| Project | Current stable | Tag | Commit | Pins |",
         "|---|---|---|---|---|",
         f"| tbccl | {t['version']} | `{t['tag']}` | `{t['commit'][:12]}` | C ABI {eco['c_abi']}, wire protocol {eco['wire_protocol']} |",
-        f"| torch-tbccl | {tt['version']} | `{tt['tag']}` | `{tt['commit'][:12]}` | PyTorch {tt['torch']}.x |",
-        f"| vllm-tbccl | {v['version']} | `{v['tag']}` | `{v['commit'][:12]}` | vLLM {v['vllm']}; `{v['metal_repo']}@{v['metal_tag']}` (`{v['metal_sha'][:12]}`) |",
-        f"| exo-tbccl | {e['version']} | `{e['tag']}` | `{e['commit'][:12]}` | `{e['exo_repo']}@{e['exo_tag']}` (`{e['exo_sha'][:12]}`) |",
+        f"| torch-boltccl | {tt['version']} | `{tt['tag']}` | `{tt['commit'][:12]}` | PyTorch {tt['torch']}.x |",
+        f"| vllm-boltccl | {v['version']} | `{v['tag']}` | `{v['commit'][:12]}` | vLLM {v['vllm']}; `{v['metal_repo']}@{v['metal_tag']}` (`{v['metal_sha'][:12]}`) |",
+        f"| exo-boltccl | {e['version']} | `{e['tag']}` | `{e['commit'][:12]}` | `{e['exo_repo']}@{e['exo_tag']}` (`{e['exo_sha'][:12]}`) |",
     ]
     return "\n".join(rows)
 

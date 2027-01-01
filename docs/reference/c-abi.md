@@ -1,4 +1,4 @@
-# TBCCL C ABI v1 (authoritative)
+# BoltCCL C ABI v1 (authoritative)
 
 `include/tbccl/tbccl.h` and the symbols of `TBCCL::tbccl_c` are the stable ABI. They wrap the final asynchronous C++ runtime (`TBCCL::tbccl`); they do not reimplement it. The C++ API and its mangled symbols are **not** an ABI promise merely because a C API exists.
 
@@ -11,7 +11,7 @@ C / Rust / Swift / future bindings -> libtbccl_c (stable C ABI shim) -> libtbccl
 | what | value | meaning |
 |---|---|---|
 | `TBCCL_C_ABI_VERSION` | **1** | this document; changes only if the ABI is broken (never planned) |
-| package version | 0.7.1 | `tbcclGetPackageVersion`; informational |
+| package version | 0.8.0 | `tbcclGetPackageVersion`; informational |
 | wire protocol | 4 | rank-to-rank, internal; never visible through the C API |
 | endpoint blob format | **1** | `tbcclEndpointBlob.format_version`; independent of the three above |
 
@@ -162,7 +162,9 @@ tbcclResult_t tbcclRegisterCudaSupport(void);                           /* idemp
 
 **Buffers.** `tbcclBuffer` does not own memory. The application must keep the host, CUDA or MetalShared allocation valid and unmodified (sends) / untouched (receives) **until the operation is terminal**: until `Work` reports done, or the communicator is terminal (aborted) and the Work is done. Destroying the `Work` handle does **not** cancel the operation and does **not** release this obligation. Collective in-place buffers (broadcast, all_reduce with `send == recv`) follow the same rule.
 
-**Submission never waits.** A successful call means TBCCL accepted responsibility and returned a `Work`. It does not mean a lane became available, a socket progressed, a peer posted a matching operation, or staging was acquired. A call either accepts immediately or fails immediately (`INVALID_ARGUMENT`, `UNSUPPORTED`, `RESOURCE_EXHAUSTED`, `ABORTED`). FIFO per (peer, direction) is the runtime's local linearization order. There are no tags: the application matches the logical P2P order between sender and receiver.
+**Submission never waits.** A successful call means BoltCCL accepted responsibility and returned a `Work`. It does not mean a lane became available, a socket progressed, a peer posted a matching operation, or staging was acquired. A call either accepts immediately or fails immediately (`INVALID_ARGUMENT`, `UNSUPPORTED`, `RESOURCE_EXHAUSTED`, `ABORTED`). FIFO per (peer, direction) is the runtime's local linearization order. There are no tags: the application matches the logical P2P order between sender and receiver.
+
+**A refused collective aborts.** If `tbcclAllReduce`, `tbcclBroadcast`, `tbcclAllGather` or `tbcclBarrier` returns anything but `SUCCESS` on a communicator of two or more ranks, including for an argument error, the communicator is aborted on every rank ([failure handling](../concepts/failure-handling.md)). No handle or structure changes.
 
 **P2P is byte-based.** `buffer->bytes` is the payload size; a send and its receive must use the same byte count (a different size fails with `PROTOCOL_MISMATCH`). `peer` must be in range and not the caller. **Zero bytes** is a legal asynchronous no-op: it completes successfully without communicating and does not synchronize (`data` may be NULL).
 

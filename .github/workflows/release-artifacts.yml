@@ -48,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-14]
+        os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,14 +68,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [host, cuda]
+        variant: [host, cuda, host-native, cuda-native]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build, verify and rebuild in manylinux_2_28 (CUDA 13.0 for the cuda variant)
         run: |
           mkdir -p out
-          docker run --rm -v "$PWD:/src" -w /src "$MANYLINUX_IMAGE" bash scripts/ci/linux_archive.sh ${{ matrix.variant }} "$PUBLIC_VERSION" /src/out
+          docker run --rm -v "$PWD:/tbccl-ci-tree" -w /tbccl-ci-tree "$MANYLINUX_IMAGE" bash scripts/ci/linux_archive.sh ${{ matrix.variant }} "$PUBLIC_VERSION" /tbccl-ci-tree/out
           sudo chown -R "$USER" out
           ls -l out
       - name: Record the size
@@ -90,7 +90,7 @@ jobs:
   macos-archive:
     name: macOS arm64 archive
     needs: guard
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build, verify and rebuild (deployment target 14.0)
@@ -154,7 +154,7 @@ jobs:
           cp parts/cuda-toolkit-packages.txt staging/ || true
           EPOCH=$(date -u -d "@$(git log -1 --format=%ct)" +%Y-%m-%dT%H:%M:%SZ)
           for a in staging/tbccl-*.tar.gz; do
-            python tools/release_metadata.py sbom "$a" --out "$a.spdx.json" --repo tbccl --commit "$GITHUB_SHA" --epoch "$EPOCH" --homepage https://tbccl.tensorsofthewall.com/
+            python tools/release_metadata.py sbom "$a" --out "$a.spdx.json" --repo tbccl --commit "$GITHUB_SHA" --epoch "$EPOCH" --homepage https://boltccl.tensorsofthewall.com/
             python tools/release_metadata.py check-sbom "$a.spdx.json" "$a"
           done
           python tools/release_metadata.py sums staging

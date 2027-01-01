@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""A reproducible all_reduce benchmark harness for torch-tbccl: methodology first, numbers second.
+"""A reproducible all_reduce benchmark harness for torch-boltccl: methodology first, numbers second.
 
     python tools/benchmark_allreduce.py                     # two ranks on 127.0.0.1, prints a table and writes tbccl-benchmark.json
     python tools/benchmark_allreduce.py --backend gloo      # the same measurement through gloo, for a like-for-like loopback comparison
-    python tools/benchmark_allreduce.py --rank 0 --world-size 2 --master-addr 192.168.3.1 --endpoint 192.168.3.1:0 --out host0.json   # one rank per host
+    python tools/benchmark_allreduce.py --rank 0 --world-size 2 --master-addr 192.168.77.1 --endpoint 192.168.77.1:0 --out host0.json   # one rank per host
 
 It follows docs/development/benchmark-methodology.md: untimed warmup, a timed loop with no correctness checking inside, then one untimed verified
 all_reduce per size. Every result file records the versions, platform, transport and settings it was produced with and says whether the ranks shared a

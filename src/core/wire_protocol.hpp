@@ -29,6 +29,9 @@ enum class ConnectionRole : std::uint32_t
     Control = 1,
     Data = 2,            // point-to-point payloads (framed)
     CollectiveData = 3,  // Collective payloads, on their own connection so the two domains never share a byte stream
+    // The native bootstrap protocol (src/transport/verbs/bootstrap.hpp). Only dialed to a peer whose capability record offered
+    // native transport, so a peer without it never sees this role.
+    NativeBootstrap = 4,
 };
 
 const char *connection_role_name(ConnectionRole role) noexcept;
@@ -91,6 +94,7 @@ enum class ControlFrameType : std::uint32_t
     // plane can stay sparse. FIFO per peer, like everything on a control connection.
     CollectiveDescriptor = 3,
     CollectiveVerdict = 4,
+    Heartbeat = 5, // liveness over IP; only between two ranks that committed to native transport
 };
 
 constexpr std::size_t kControlReasonBytes = 256;

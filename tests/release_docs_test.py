@@ -187,8 +187,8 @@ class ReleaseDocs(unittest.TestCase):
         self.edit(statement["file"], m.group(0), m.group(0).replace(bundled, "0.0.1"))
         self.assertFails(f"says 0.0.1; expected {bundled}")
 
-    # exo-tbccl: the current wheel and the wheel that the immutable fork tag installs are different on purpose.
-    @unittest.skipUnless(IS_EXO, "only exo-tbccl has a pinned older wheel")
+    # exo-boltccl: the current wheel and the wheel that the immutable fork tag installs are different on purpose.
+    @unittest.skipUnless(IS_EXO, "only exo-boltccl has a pinned older wheel")
     def test_the_fork_installing_the_older_wheel_is_accepted(self):
         pinned = CONFIG["versions"]["fork_extra_wheel"]
         self.assertNotEqual(pinned, CURRENT)
@@ -196,20 +196,20 @@ class ReleaseDocs(unittest.TestCase):
         code, out = self.run_checker("--tag", f"v{CURRENT}")
         self.assertEqual(code, 0, out)
 
-    @unittest.skipUnless(IS_EXO, "only exo-tbccl has a pinned older wheel")
+    @unittest.skipUnless(IS_EXO, "only exo-boltccl has a pinned older wheel")
     def test_confusing_the_current_wheel_with_the_fork_installed_wheel_fails(self):
         pinned, current = CONFIG["versions"]["fork_extra_wheel"], CURRENT
         # The tbccl extra is said to install the current wheel, which the immutable tag cannot do.
         self.edit("README.md", f"The `tbccl` extra installs the {pinned} release wheel", f"The `tbccl` extra installs the {current} release wheel")
         self.assertFails(f"says {current}; expected {pinned}")
 
-    @unittest.skipUnless(IS_EXO, "only exo-tbccl has a pinned older wheel")
+    @unittest.skipUnless(IS_EXO, "only exo-boltccl has a pinned older wheel")
     def test_the_standalone_wheel_shown_with_the_older_version_fails(self):
         pinned, current = CONFIG["versions"]["fork_extra_wheel"], CURRENT
         self.edit("docs/getting-started/install.md", f"# {current} (True, '') for the {current} wheel", f"# {pinned} (True, '') for the {current} wheel")
         self.assertFails(f"says {pinned}; expected {current}")
 
-    @unittest.skipUnless(IS_EXO, "only exo-tbccl has a pinned older wheel")
+    @unittest.skipUnless(IS_EXO, "only exo-boltccl has a pinned older wheel")
     def test_a_manual_wheel_command_with_the_older_wheel_fails(self):
         pinned, current = CONFIG["versions"]["fork_extra_wheel"], CURRENT
         self.edit("README.md", f"exo_tbccl-{current}-cp313-cp313-manylinux", f"exo_tbccl-{pinned}-cp313-cp313-manylinux", 1)

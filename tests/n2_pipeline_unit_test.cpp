@@ -42,6 +42,17 @@ using namespace std::chrono_literals;
 
 std::string g_scenario = "startup";
 
+int recv_ahead_level()
+{
+    const char *v = std::getenv("TBCCL_ALLREDUCE_RECV_AHEAD");
+    return v && *v ? std::atoi(v) : 0;
+}
+bool recv_ahead_on() { return recv_ahead_level() >= 1; }
+// TBCCL_ALLREDUCE_SEND_AHEAD (S1a): effective for a staged root with the single receive (R1) on.
+bool send_ahead_env() { const char *v = std::getenv("TBCCL_ALLREDUCE_SEND_AHEAD"); return v && std::string(v) == "1"; }
+bool send_ahead_on() { return send_ahead_env() && recv_ahead_on(); }
+
+
 [[noreturn]] void die(const std::string &what)
 {
     std::fprintf(stderr, "FAIL [%s]: %s\n", g_scenario.c_str(), what.c_str());
@@ -51,6 +62,12 @@ std::string g_scenario = "startup";
 void expect(bool ok, const std::string &what)
 {
     if (!ok) die(what);
+}
+
+void expect_cause_text(const std::pair<tbccl::ErrorCode, std::string> &result, tbccl::ErrorCode code, const std::string &where)
+{
+    expect(result.first == code, "wrong error code, text: " + result.second);
+    if (!where.empty()) expect(result.second.find(where) != std::string::npos, "the error must name '" + where + "': " + result.second);
 }
 
 // Ends the process if a scenario is still running after `limit` (a hang is a failure, never a stuck test).
@@ -86,10 +103,10 @@ private:
 };
 
 constexpr std::size_t kChunk = 4096;                       // pipeline chunk (a multiple of lcm(4, 64))
-constexpr std::size_t kBytes = 5 * kChunk + 1024;          // six chunks, the last one partial (and element aligned)
-constexpr std::size_t kChunks = 6;
+std::size_t kBytes = 5 * kChunk + 1024;                    // six chunks, the last one partial (and element aligned); the geometry scenarios change these between scenarios
+std::size_t kChunks = 6;
 constexpr std::size_t kElem = sizeof(std::int32_t);
-constexpr std::size_t kCount = kBytes / kElem;
+std::size_t kCount = kBytes / kElem;
 constexpr std::size_t kNone = static_cast<std::size_t>(-1);
 
 std::uint8_t pat(std::size_t seed, std::size_t j) { return static_cast<std::uint8_t>(seed * 37 + j * 7 + (j >> 9) * 5 + 3); }
@@ -115,7 +132,18 @@ struct Script
     std::size_t fail_send_at = kNone;        // likewise for a result send
     std::size_t hold_recv_at = kNone;        // the receive covering this offset blocks until the transport is aborted
     std::size_t hold_send_at = kNone;
+    std::size_t fail_post_at = kNone;         // the nth (1-based) post_recv call throws
+    bool can_post = false;                    // the transport has the posted-receive capability (R1+P)
+    std::function<void(std::size_t at)> before_send; // called by a send before it completes (outside the transport's lock), with the stream offset it starts at
+    std::chrono::milliseconds recv_delay{0};  // a receive covering chunk c takes (c % 3) * recv_delay before it completes (deterministically uneven arrival)
 };
+
+// The posted-receive capability of the scripted transport follows the level, so a level 2 run of every scenario exercises the posted-ahead path.
+Script with_capability(Script s)
+{
+    s.can_post = recv_ahead_level() >= 2;
+    return s;
+}
 
 class PipeTransport final : public tbccl::Transport
 {
@@ -127,6 +155,13 @@ public:
         Active active(*this);
         std::unique_lock<std::mutex> lock(m_);
         const std::size_t at = sent_.size();
+        if (script_.before_send)
+        {
+            const auto hook = script_.before_send;
+            lock.unlock();
+            hook(at);
+            lock.lock();
+        }
         if (covers(script_.fail_send_at, at, bytes)) throw tbccl::Error(tbccl::ErrorCode::TransportError, "injected send failure");
         if (covers(script_.hold_send_at, at, bytes)) hold(lock);
         if (root_ && script_.peer_is_sequential && !cv_.wait_for(lock, script_.limit, [&] { return received_ >= kBytes || aborted_; }))
@@ -143,18 +178,71 @@ public:
         throw_if_aborted();
         const auto *p = static_cast<const std::uint8_t *>(data);
         sent_.insert(sent_.end(), p, p + bytes);
+        send_sizes_.push_back(bytes);
         completed_send_ = sent_.size();
         cv_.notify_all();
     }
 
     void recv(void *data, std::size_t bytes) override
     {
+        std::size_t at;
+        {
+            std::lock_guard<std::mutex> lock(m_);
+            at = received_; // a transport without the capability: the position is where the stream is (as before posted receives existed)
+        }
+        if (script_.can_post) at = claim(bytes);
+        do_recv(data, bytes, at);
+    }
+
+    // Posted receives: each takes its place in the stream (a ticket) when it is posted and completes in that order on its own thread, so they are outstanding at once.
+    std::unique_ptr<tbccl::PostedRecv> post_recv(void *data, std::size_t bytes) override
+    {
+        if (!script_.can_post) return nullptr;
+        {
+            std::lock_guard<std::mutex> lock(m_);
+            ++posted_total_;
+            if (script_.fail_post_at != kNone && posted_total_ == script_.fail_post_at) throw tbccl::Error(tbccl::ErrorCode::TransportError, "injected post failure");
+            outstanding_posts_.fetch_add(1);
+            max_outstanding_posts_ = std::max(max_outstanding_posts_, outstanding_posts_.load());
+        }
+        return std::make_unique<Posted>(*this, data, bytes, claim(bytes));
+    }
+    bool can_post_recv() const noexcept override { return script_.can_post; }
+    int max_outstanding_posts() const { return max_outstanding_posts_; }
+    int posted_total() const { return static_cast<int>(posted_total_); }
+
+    void do_recv(void *data, std::size_t bytes, std::size_t at)
+    {
         Active active(*this);
         std::unique_lock<std::mutex> lock(m_);
-        const std::size_t at = received_;
+        // Completion is FIFO: a receive finishes only after every receive that was posted before it.
+        if (script_.can_post)
+        {
+            if (!cv_.wait_for(lock, script_.limit, [&] { return received_ >= at || aborted_ || stream_failed_; }))
+            {
+                fifo_timeouts_.fetch_add(1); // must never happen: a receive that cannot complete ends by the failure of the one before it or by the abort, not by this timer
+                throw tbccl::Error(tbccl::ErrorCode::Timeout, "a receive waited for the one before it in vain");
+            }
+            throw_if_aborted();
+            if (received_ < at) throw tbccl::Error(tbccl::ErrorCode::TransportError, "an earlier receive on the stream failed");
+        }
+        throw_if_aborted();
+        recv_sizes_.push_back(bytes);
+        if (script_.recv_delay.count() != 0)
+        {
+            const auto d = script_.recv_delay * static_cast<long>((at / kChunk) % 3);
+            lock.unlock();
+            std::this_thread::sleep_for(d);
+            lock.lock();
+        }
         // D2: a rank that receives in place must not start receiving into a range before the send that reads it has finished.
         if (!root_ && at + bytes > completed_send_) die("a receive started on a range whose send had not finished (in-place ownership), range " + std::to_string(at) + "+" + std::to_string(bytes) + ", sent " + std::to_string(completed_send_));
-        if (covers(script_.fail_recv_at, at, bytes)) throw tbccl::Error(tbccl::ErrorCode::TransportError, "injected recv failure");
+        if (covers(script_.fail_recv_at, at, bytes))
+        {
+            stream_failed_ = true; // the receives behind this one cannot complete: they fail now
+            cv_.notify_all();
+            throw tbccl::Error(tbccl::ErrorCode::TransportError, "injected recv failure");
+        }
         if (covers(script_.hold_recv_at, at, bytes)) hold(lock);
         if (root_)
         {
@@ -211,6 +299,10 @@ public:
         script_ = script;
         sent_.clear();
         received_ = completed_send_ = 0;
+        recv_sizes_.clear();
+        send_sizes_.clear();
+        ticket_ = posted_total_ = 0;
+        stream_failed_ = false;
         aborted_ = false;
     }
     // Blocks until this rank has received (root: the contribution; non-root: the result) at least `bytes`.
@@ -224,8 +316,19 @@ public:
         std::lock_guard<std::mutex> lock(m_);
         return sent_;
     }
+    std::vector<std::size_t> send_sizes()
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        return send_sizes_;
+    }
+    std::vector<std::size_t> recv_sizes()
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        return recv_sizes_;
+    }
     int active() const { return active_.load(); }
     int timeouts() const { return timeouts_.load(); }
+    int fifo_timeouts() const { return fifo_timeouts_.load(); }
 
 private:
     struct Active
@@ -233,6 +336,47 @@ private:
         explicit Active(PipeTransport &t) : t_(t) { t_.active_.fetch_add(1); }
         ~Active() { t_.active_.fetch_sub(1); }
         PipeTransport &t_;
+    };
+    std::size_t claim(std::size_t bytes)
+    {
+        std::lock_guard<std::mutex> lock(m_);
+        const std::size_t at = ticket_;
+        ticket_ += bytes;
+        return at;
+    }
+    class Posted final : public tbccl::PostedRecv
+    {
+    public:
+        Posted(PipeTransport &t, void *data, std::size_t bytes, std::size_t at) : t_(t)
+        {
+            thread_ = std::thread([this, &t, data, bytes, at] {
+                try
+                {
+                    t.do_recv(data, bytes, at);
+                }
+                catch (...)
+                {
+                    error_ = std::current_exception();
+                }
+                t.outstanding_posts_.fetch_sub(1);
+            });
+        }
+        ~Posted() override { finish(); }
+        void wait() override
+        {
+            finish();
+            if (error_) std::rethrow_exception(error_);
+        }
+        void wait_terminal() noexcept override { finish(); }
+
+    private:
+        void finish() noexcept
+        {
+            if (thread_.joinable()) thread_.join();
+        }
+        PipeTransport &t_;
+        std::thread thread_;
+        std::exception_ptr error_;
     };
     static bool covers(std::size_t point, std::size_t at, std::size_t bytes) { return point != kNone && point >= at && point < at + bytes; }
     // A blocked leg takes a moment to unwind once the transport is aborted, so a call that returned without waiting for it is caught every time. The delay widens a window;
@@ -256,10 +400,14 @@ private:
     std::condition_variable cv_;
     std::vector<std::uint8_t> sent_;
     std::size_t received_ = 0, completed_send_ = 0;
-    bool aborted_ = false;
+    std::vector<std::size_t> recv_sizes_, send_sizes_;
+    std::size_t ticket_ = 0, posted_total_ = 0;
+    std::atomic<int> outstanding_posts_{0};
+    int max_outstanding_posts_ = 0;
+    bool aborted_ = false, stream_failed_ = false;
     std::string reason_;
     std::atomic<int> active_{0};
-    std::atomic<int> timeouts_{0};
+    std::atomic<int> timeouts_{0}, fifo_timeouts_{0};
 };
 
 class DirectBackend final : public tbccl::AsyncMemoryBackend
@@ -283,15 +431,19 @@ public:
     explicit StagedBackend(std::vector<std::uint8_t> &buffer) : buffer_(buffer) {}
     void stage_source_chunk(const tbccl::Chunk &chunk, void *staging) override
     {
+        if (on_stage) on_stage(chunk);
         if (fail_stage_at != kNone && fail_stage_at >= chunk.offset && fail_stage_at < chunk.offset + chunk.size) throw tbccl::Error(tbccl::ErrorCode::DeviceError, "injected staging failure");
         std::memcpy(staging, buffer_.data() + chunk.offset, chunk.size);
     }
     void commit_destination_chunk(const tbccl::Chunk &chunk, const void *staging) override
     {
+        if (commit_delay.count() != 0) std::this_thread::sleep_for(commit_delay * static_cast<long>((chunk.offset / kChunk) % 3));
         if (fail_commit_at != kNone && fail_commit_at >= chunk.offset && fail_commit_at < chunk.offset + chunk.size) throw tbccl::Error(tbccl::ErrorCode::DeviceError, "injected commit failure");
         std::memcpy(buffer_.data() + chunk.offset, staging, chunk.size);
     }
     std::size_t fail_stage_at = kNone, fail_commit_at = kNone;
+    std::function<void(const tbccl::Chunk &)> on_stage; // called when a chunk is staged out of the source, before it is copied
+    std::chrono::milliseconds commit_delay{0}; // a commit of chunk c takes (c % 3) * commit_delay: the commits lag the network unevenly
 
 private:
     std::vector<std::uint8_t> &buffer_;
@@ -319,13 +471,18 @@ struct Rig
 {
     // `a_staged` / `b_staged`: the provider kind of the receive landing zone and of the result source (root: scratch, primary); the non-root has one in-place buffer (a_staged).
     Rig(Script script, bool root_, bool a_staged, bool b_staged)
-        : root(root_), transport(script, root_), worker(2, tbccl::TensorCommWorker::kUnboundedAdmission, /*duplex=*/true), scratch(kBytes, 0), primary(kBytes), original(kBytes)
+        : root(root_), transport(with_capability(script), root_), worker(2, tbccl::TensorCommWorker::kUnboundedAdmission, /*duplex=*/true), scratch(kBytes, 0), primary(kBytes), original(kBytes)
     {
         for (std::size_t j = 0; j < kBytes; ++j) original[j] = primary[j] = pat(root ? 1 : 7, j);
         if (a_staged) scratch_staged_backend = std::make_unique<StagedBackend>(scratch);
         else scratch_direct = std::make_unique<DirectBackend>(scratch);
         if (b_staged) primary_staged_backend = std::make_unique<StagedBackend>(primary);
         else primary_direct = std::make_unique<DirectBackend>(primary);
+        // The root's result source: a chunk may be staged out of it only after its reduction returned (send-ahead releases a chunk exactly then).
+        if (root && b_staged)
+            primary_staged_backend->on_stage = [this](const tbccl::Chunk &chunk) {
+                if (chunk.offset + chunk.size > reduced_end.load()) die("a chunk was staged before its reduction returned (chunk at " + std::to_string(chunk.offset) + ", reduced up to " + std::to_string(reduced_end.load()) + ")");
+            };
     }
     Rig(Script script, bool root_, bool staged) : Rig(script, root_, staged, staged) {}
 
@@ -365,6 +522,8 @@ struct Rig
             const std::int32_t sum = wrapping_sum(word(primary.data() + byte_offset, i), word(scratch.data() + byte_offset, i));
             std::memcpy(primary.data() + byte_offset + i * kElem, &sum, kElem);
         }
+        std::size_t end = byte_offset + elements * kElem, seen = reduced_end.load();
+        while (end > seen && !reduced_end.compare_exchange_weak(seen, end)) {}
     }
 
     // Runs this rank; returns the exception's code (Success when it returned normally; InternalError for a non-tbccl exception) and text.
@@ -429,6 +588,7 @@ struct Rig
     void expect_quiescent()
     {
         expect(transport.active() == 0, "a transfer is still inside the transport after the call returned");
+        expect(transport.fifo_timeouts() == 0, "a posted receive was ended by the test's own timer instead of by a failure or the abort");
         worker.wait_idle();
         expect(!worker.busy(), "the worker still reports in-flight transfers");
         std::fill(scratch.begin(), scratch.end(), std::uint8_t{0xA5});
@@ -445,6 +605,7 @@ struct Rig
     std::unique_ptr<DirectBackend> scratch_direct, primary_direct;
     std::unique_ptr<StagedBackend> scratch_staged_backend, primary_staged_backend;
     std::atomic<int> fatal_calls{0};
+    std::atomic<std::size_t> reduced_end{0}; // the end of the highest range whose reduction returned
     std::mutex order_mutex;
     std::vector<std::size_t> reduced_chunks;
     Fault fault = Fault::None;
@@ -457,6 +618,22 @@ void scenario(const char *name, const std::function<void()> &body)
     Deadline deadline(90s);
     body();
     std::printf("PASS %s\n", name);
+}
+
+// Appends the transport's call sequence (send and receive sizes, in order) to $TBCCL_TEST_TRACE_FILE, one line per label, so the same test built against another revision of the
+// library can be compared line by line (the wire behaviour must not depend on the scheduling options).
+void dump_trace(const std::string &label, Rig &rig)
+{
+    const char *path = std::getenv("TBCCL_TEST_TRACE_FILE");
+    if (!path || !*path) return;
+    std::FILE *f = std::fopen(path, "a");
+    if (!f) return;
+    std::fprintf(f, "%s | send:", label.c_str());
+    for (std::size_t n : rig.transport.send_sizes()) std::fprintf(f, " %zu", n);
+    std::fprintf(f, " | recv:");
+    for (std::size_t n : rig.transport.recv_sizes()) std::fprintf(f, " %zu", n);
+    std::fprintf(f, "\n");
+    std::fclose(f);
 }
 
 // --- geometry -------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -499,6 +676,217 @@ void success(bool root, bool a_staged, bool b_staged)
     expect(result.first == tbccl::ErrorCode::Success, "the pipelined all_reduce must complete: " + result.second);
     expect(rig.fatal_calls.load() == 0, "a successful call must not abort");
     rig.expect_success_contents();
+    rig.expect_quiescent();
+}
+
+// Wire compatibility and the request shape: the transport sees exactly the pipeline's chunks as receive calls, in order, whatever the receive-ahead setting; with the setting on a staged
+// root admits one receive request instead of one per chunk.
+void recv_calls_are_the_pipeline_chunks(bool staged)
+{
+    Rig rig(Script{}, true, staged);
+    const auto result = rig.run();
+    expect(result.first == tbccl::ErrorCode::Success, "the pipelined all_reduce must complete: " + result.second);
+    const auto sizes = rig.transport.recv_sizes();
+    expect(sizes.size() == kChunks, "one receive call per pipeline chunk, got " + std::to_string(sizes.size()));
+    for (std::size_t k = 0; k < kChunks; ++k) expect(sizes[k] == std::min(kChunk, kBytes - k * kChunk), "receive call " + std::to_string(k) + " has the pipeline chunk's size");
+    const std::size_t recv_requests = (staged && recv_ahead_on()) ? 1 : kChunks;
+    const std::size_t send_requests = (staged && send_ahead_on()) ? 1 : kChunks; // send-ahead: one gated request for the whole result
+    const auto send_sizes = rig.transport.send_sizes();
+    expect(send_sizes.size() == kChunks, "one send call per pipeline chunk, got " + std::to_string(send_sizes.size()));
+    for (std::size_t k = 0; k < send_sizes.size() && k < kChunks; ++k) expect(send_sizes[k] == std::min(kChunk, kBytes - k * kChunk), "send call " + std::to_string(k) + " has the pipeline chunk's size");
+    // Whether two receives overlap in time depends on the timing (the worker test gates the completions to prove it); here: every receive of a level 2 staged root went through a post.
+    if (staged && recv_ahead_level() >= 2) expect(rig.transport.posted_total() == static_cast<int>(kChunks) && rig.transport.max_outstanding_posts() <= 2, "every receive was posted, at most two at once, got " + std::to_string(rig.transport.posted_total()) + " posts, " + std::to_string(rig.transport.max_outstanding_posts()) + " at once");
+    else expect(rig.transport.posted_total() == 0, "no receive was posted ahead");
+    expect(rig.worker.stats().submitted == recv_requests + send_requests, "request count: receives " + std::to_string(recv_requests) + " plus " + std::to_string(send_requests) + " sends, got " + std::to_string(rig.worker.stats().submitted));
+    dump_trace(std::string("recv_calls staged=") + (staged ? "1" : "0"), rig);
+    rig.expect_success_contents();
+    rig.expect_quiescent();
+}
+
+// The number of chunks and the size of the last one change the geometry of the transfer, never the transport's calls: for every payload shape the transport sees one send and one receive
+// per pipeline chunk, in order, with the chunk's size (a short last chunk included), the result is exact, and the request counts are the mode's (a payload of one chunk keeps the
+// per-chunk path whatever the options say).
+void geometry_case(std::size_t chunks, bool short_last, bool root, bool staged)
+{
+    const std::size_t saved_bytes = kBytes, saved_chunks = kChunks, saved_count = kCount;
+    kChunks = chunks;
+    kBytes = (chunks - 1) * kChunk + (short_last ? 1024 : kChunk);
+    kCount = kBytes / kElem;
+    {
+        Rig rig(Script{}, root, staged);
+        const auto result = rig.run();
+        expect(result.first == tbccl::ErrorCode::Success, "the pipelined all_reduce must complete: " + result.second);
+        rig.expect_success_contents();
+        const auto sends = rig.transport.send_sizes();
+        const auto recvs = rig.transport.recv_sizes();
+        expect(sends.size() == chunks && recvs.size() == chunks, "one send and one receive per chunk");
+        for (std::size_t k = 0; k < chunks && k < sends.size() && k < recvs.size(); ++k)
+        {
+            const std::size_t want = std::min(kChunk, kBytes - k * kChunk);
+            expect(sends[k] == want && recvs[k] == want, "call " + std::to_string(k) + " has the chunk's size");
+        }
+        const bool single_recv = root && staged && recv_ahead_on() && chunks >= 2;
+        const bool single_send = root && staged && send_ahead_on() && chunks >= 2;
+        if (root) expect(rig.worker.stats().submitted == (single_recv ? 1 : chunks) + (single_send ? 1 : chunks), "request count, got " + std::to_string(rig.worker.stats().submitted));
+        dump_trace("geometry chunks=" + std::to_string(chunks) + " short=" + (short_last ? "1" : "0") + " root=" + (root ? "1" : "0") + " staged=" + (staged ? "1" : "0"), rig);
+        rig.expect_quiescent();
+    }
+    kBytes = saved_bytes;
+    kChunks = saved_chunks;
+    kCount = saved_count;
+}
+
+// A pipeline chunk larger than the staged chunk (TBCCL_STAGED_CHUNK_BYTES=4096 with 8192-byte pipeline chunks): a request per pipeline chunk makes two transport calls per chunk, which a
+// single request with the pipeline chunks as staged chunks could not reproduce, so R1 and send-ahead must both decline and the calls stay the per-chunk path's (every call at most 4096).
+void staged_chunk_below_pipeline_chunk()
+{
+    Rig rig(Script{}, true, true);
+    const std::size_t big = 2 * kChunk;
+    tbccl::ErrorCode code = tbccl::ErrorCode::Success;
+    std::string text;
+    try
+    {
+        tbccl::detail::run_n2_all_reduce_pipeline(
+            rig.worker, rig.transport, true, rig.scratch_backend(), rig.primary_backend(), kBytes, big, kElem, [&rig](std::size_t off, std::size_t n) { rig.reduce(off, n); }, "all_reduce", rig.fatal_callback());
+    }
+    catch (const tbccl::Error &e)
+    {
+        code = e.code();
+        text = e.what();
+    }
+    expect(code == tbccl::ErrorCode::Success, "the all_reduce must complete: " + text);
+    const std::size_t pipeline_chunks = (kBytes + big - 1) / big;
+    expect(rig.worker.stats().submitted == 2 * pipeline_chunks, "one request per pipeline chunk in both directions (the single requests declined), got " + std::to_string(rig.worker.stats().submitted));
+    std::size_t expected_calls = (kBytes + kChunk - 1) / kChunk;
+    const auto sends = rig.transport.send_sizes();
+    expect(sends.size() == expected_calls, "the sends are split at the staged chunk, got " + std::to_string(sends.size()) + " calls");
+    for (std::size_t k = 0; k < sends.size() && k < expected_calls; ++k) expect(sends[k] == std::min(kChunk, kBytes - k * kChunk), "send call " + std::to_string(k));
+    expect(rig.transport.sent() == rig.expected_result(), "the bytes sent back are the reduced result");
+    dump_trace("staged chunk below pipeline chunk", rig);
+    rig.expect_quiescent();
+}
+
+// Send-ahead's reason to exist, proved causally (no timing threshold): the first result send is held in the transport until the staging of the SECOND result chunk has started. With one
+// gated request the staging stage works on chunk 1 while chunk 0 is on the wire; with one request per chunk the next request cannot start before the previous one completes, so the
+// hold runs into its limit (the negative control: the same scenario in any other mode records exactly one timeout). Either way the result is exact.
+void send_overlaps_staging()
+{
+    struct Overlap
+    {
+        std::mutex m;
+        std::condition_variable cv;
+        int stages = 0;
+        int timeouts = 0;
+    } ov;
+    Script s;
+    s.before_send = [&ov](std::size_t at) {
+        if (at != 0) return;
+        std::unique_lock<std::mutex> lock(ov.m);
+        if (!ov.cv.wait_for(lock, 1500ms, [&] { return ov.stages >= 2; })) ++ov.timeouts;
+    };
+    Rig rig(s, true, true);
+    auto previous = rig.primary_staged_backend->on_stage;
+    rig.primary_staged_backend->on_stage = [&ov, previous](const tbccl::Chunk &chunk) {
+        previous(chunk);
+        std::lock_guard<std::mutex> lock(ov.m);
+        ++ov.stages;
+        ov.cv.notify_all();
+    };
+    const auto result = rig.run();
+    expect(result.first == tbccl::ErrorCode::Success, "the overlap scenario must complete: " + result.second);
+    if (send_ahead_on()) expect(ov.timeouts == 0, "with send-ahead the staging of chunk 1 must start while chunk 0 is being sent");
+    else expect(ov.timeouts == 1, "without send-ahead the next request cannot be staged before the previous send ended (negative control), timeouts " + std::to_string(ov.timeouts));
+    rig.expect_success_contents();
+    rig.expect_quiescent();
+}
+
+// Send-ahead only: chunk 0 is blocked in the transport while the staging stage fails on chunk 1: nothing else would end the request (the network stage never returns), so the owner must
+// see the staging failure, interrupt the exchange, and report the device error as the cause.
+void staging_fails_while_the_first_send_is_blocked()
+{
+    struct Entered
+    {
+        std::mutex m;
+        std::condition_variable cv;
+        bool send0 = false;
+    } entered;
+    Script s;
+    s.hold_send_at = 0;
+    s.before_send = [&entered](std::size_t at) {
+        if (at != 0) return;
+        std::lock_guard<std::mutex> lock(entered.m);
+        entered.send0 = true;
+        entered.cv.notify_all();
+    };
+    Rig rig(s, true, true);
+    rig.send_staged().fail_stage_at = kChunk;
+    auto previous = rig.primary_staged_backend->on_stage;
+    rig.primary_staged_backend->on_stage = [&entered, previous](const tbccl::Chunk &chunk) {
+        previous(chunk);
+        if (chunk.offset != kChunk) return;
+        // chunk 1 fails only once send 0 is inside the transport (held there): nothing but the owner's reaction to the staging failure can end the exchange
+        std::unique_lock<std::mutex> lock(entered.m);
+        if (!entered.cv.wait_for(lock, 5s, [&] { return entered.send0; })) die("send 0 never reached the transport");
+    };
+    const auto result = rig.run();
+    expect_cause_text(result, tbccl::ErrorCode::DeviceError, "send chunk 1");
+    expect(rig.fatal_calls.load() == 1, "the exchange is aborted exactly once");
+    rig.expect_quiescent();
+}
+
+// A reduction throws while chunk 0 is blocked in the transport and (send-ahead) the staging stage waits for the next chunk: the gate must be closed so that it wakes, the reduction's
+// own error is the cause.
+void reduce_fails_while_the_first_send_is_blocked()
+{
+    Script s;
+    s.hold_send_at = 0;
+    Rig rig(s, true, true);
+    rig.fault = Fault::ReduceThrowsError;
+    rig.fault_chunk = 2;
+    const auto result = rig.run();
+    expect(result.first == tbccl::ErrorCode::DeviceError && result.second.find("injected reduce failure") != std::string::npos, "the reduction's error is the cause: " + result.second);
+    expect(rig.fatal_calls.load() == 1, "the exchange is aborted exactly once");
+    rig.expect_quiescent();
+}
+
+// Delayed completions: receives arrive unevenly and commits lag unevenly; every chunk is still reduced only after it was committed (the reduce checks the bytes) and the result is exact.
+void delayed_completions(bool root, bool delay_recv, bool delay_commit)
+{
+    Script s;
+    if (delay_recv) s.recv_delay = 7ms;
+    Rig rig(s, root, true);
+    if (delay_commit) rig.recv_staged().commit_delay = 5ms;
+    const auto result = rig.run();
+    expect(result.first == tbccl::ErrorCode::Success, "delayed completions must not break the call: " + result.second);
+    rig.expect_success_contents();
+    rig.expect_quiescent();
+}
+
+// A device commit fails while a later receive of the same request is blocked in the transport (it would wait for a peer that never sends the rest): the staging failure must
+// interrupt the exchange, the device error stays the reported cause, and nothing is left running.
+void commit_fails_while_a_recv_is_blocked()
+{
+    Script s;
+    s.hold_recv_at = 3 * kChunk;
+    Rig rig(s, true, true);
+    rig.recv_staged().fail_commit_at = kChunk;
+    const auto result = rig.run();
+    expect(result.first == tbccl::ErrorCode::DeviceError, "the commit failure stays the cause: " + result.second);
+    expect(result.second.find("recv chunk 1") != std::string::npos, "the error names the chunk that was not committed: " + result.second);
+    expect(rig.fatal_calls.load() == 1, "the exchange is aborted exactly once");
+    rig.expect_quiescent();
+}
+
+// R1+P: posting the second receive fails while the first is outstanding (an exception between the two posts): the first must be terminal before the call returns, nothing is left
+// running and the failure is reported.
+void post_fails_between_posts()
+{
+    Script s;
+    s.fail_post_at = 2;
+    Rig rig(s, true, true);
+    const auto result = rig.run();
+    expect(result.first == tbccl::ErrorCode::TransportError, "the post failure is the cause: " + result.second);
+    expect(rig.fatal_calls.load() == 1, "the exchange is aborted once");
     rig.expect_quiescent();
 }
 
@@ -747,7 +1135,7 @@ void abort_path_fault(bool root, Trigger trigger, bool callback_throws, bool rea
         if (trigger == Trigger::RecvFails) s.fail_recv_at = 2 * kChunk, s.hold_send_at = 0;
         if (trigger == Trigger::SendFails) s.fail_send_at = kChunk, s.hold_recv_at = 4 * kChunk;
         if (trigger == Trigger::ReduceFails) s.hold_recv_at = (kChunks - 1) * kChunk;
-        if (trigger == Trigger::AdmissionFails) s.hold_recv_at = 0;
+        if (trigger == Trigger::AdmissionFails) s.hold_recv_at = staged && recv_ahead_on() ? 3 * kChunk : 0; // R1: one receive admission, then a send admission per reduced chunk: the third admission is send 1, with chunk 3's receive held; send-ahead: the second admission is the result, admitted right after the receive
     }
     else
     {
@@ -768,7 +1156,7 @@ void abort_path_fault(bool root, Trigger trigger, bool callback_throws, bool rea
     };
     const std::function<void(const std::string &)> normal = rig.fatal_callback();
     if (reason_fails) tbccl::detail::g_n2_exchange_fail_abort_message.store(1);
-    if (trigger == Trigger::AdmissionFails) tbccl::detail::g_n2_pipeline_fail_admission.store(3);
+    if (trigger == Trigger::AdmissionFails) tbccl::detail::g_n2_pipeline_fail_admission.store(root && staged && send_ahead_on() ? 2 : 3);
     const auto result = rig.run(callback_throws ? &throwing : &normal);
     tbccl::detail::g_n2_exchange_fail_abort_message.store(0);
     tbccl::detail::g_n2_pipeline_fail_admission.store(0);
@@ -829,6 +1217,28 @@ void repeated(bool root, bool gated)
 int main()
 {
     scenario("geometry", geometry);
+    if (recv_ahead_level() >= 2) scenario("root: a post fails between two posts", post_fails_between_posts);
+    scenario("root: a commit fails while a later receive is blocked", commit_fails_while_a_recv_is_blocked);
+    if (const char *staged_setting = std::getenv("TBCCL_STAGED_CHUNK_BYTES"); staged_setting && std::string(staged_setting) == "4096")
+        scenario("root: a staged chunk below the pipeline chunk keeps the per-chunk requests", staged_chunk_below_pipeline_chunk);
+    scenario("root: the first result send overlaps the staging of the second chunk (causal)", send_overlaps_staging);
+    scenario("root: a reduction fails while the first send is blocked", reduce_fails_while_the_first_send_is_blocked);
+    if (send_ahead_on()) scenario("root: staging fails while the first send is blocked in the transport", staging_fails_while_the_first_send_is_blocked);
+    for (std::size_t chunks : {std::size_t{1}, std::size_t{2}, std::size_t{3}, std::size_t{17}, std::size_t{40}})
+        for (bool short_last : {false, true})
+            for (bool root : {true, false})
+                for (bool staged : {false, true})
+                {
+                    if (chunks == 1 && short_last) continue; // a single short chunk is the same as a single chunk of that size
+                    scenario(("geometry: " + std::to_string(chunks) + " chunks, short last=" + std::to_string(short_last) + ", " + (root ? "root" : "non-root") + ", staged=" + std::to_string(staged)).c_str(),
+                             [&] { geometry_case(chunks, short_last, root, staged); });
+                }
+    for (bool staged : {false, true})
+        scenario((std::string("root: recv calls are the pipeline chunks, staged=") + (staged ? "1" : "0")).c_str(), [&] { recv_calls_are_the_pipeline_chunks(staged); });
+    for (bool root : {true, false})
+        for (bool dr : {false, true})
+            for (bool dc : {false, true})
+                if (dr || dc) scenario(((root ? "root" : "non-root") + std::string(": delayed completions recv=") + (dr ? "1" : "0") + " commit=" + (dc ? "1" : "0")).c_str(), [&] { delayed_completions(root, dr, dc); });
     for (bool root : {true, false})
     {
         const std::string who = root ? "root: " : "non-root: ";
@@ -856,8 +1266,11 @@ int main()
             scenario((tag + "both directions fail").c_str(), [&] { both_fail(root, staged); });
             scenario((tag + "abort during communication").c_str(), [&] { abort_during_communication(root, staged); });
             if (root) scenario((tag + "abort during reduction").c_str(), [&] { abort_during_reduction(staged); });
-            for (int nth : {1, 3, static_cast<int>(kChunks), static_cast<int>(kChunks) + 1, 2 * static_cast<int>(kChunks)})
-                scenario((tag + "admission of request " + std::to_string(nth) + " fails").c_str(), [&] { admission_fails(root, nth, staged); });
+            // R1 (TBCCL_ALLREDUCE_RECV_AHEAD): a staged root admits ONE receive request, so there are 1 + kChunks admissions instead of 2 * kChunks.
+            // Send-ahead: the result is one more request, admitted right after the receive: two admissions in all.
+            const int admissions = (root && staged && recv_ahead_on() ? 1 : static_cast<int>(kChunks)) + (root && staged && send_ahead_on() ? 1 : static_cast<int>(kChunks));
+            for (int nth : {1, 2, 3, static_cast<int>(kChunks), static_cast<int>(kChunks) + 1, 2 * static_cast<int>(kChunks)})
+                if (nth <= admissions) scenario((tag + "admission of request " + std::to_string(nth) + " fails").c_str(), [&] { admission_fails(root, nth, staged); });
             scenario((tag + "failure right after admission").c_str(), [&] { failure_after_admission(root, staged); });
             scenario((tag + "worker recovers after a failure").c_str(), [&] { worker_recovers(root, staged); });
             const std::pair<Trigger, const char *> triggers[] = {{Trigger::RecvFails, "recv fails"}, {Trigger::SendFails, "send fails"}, {Trigger::ReduceFails, "reduce fails"}, {Trigger::AdmissionFails, "admission fails"}};

@@ -4,12 +4,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you. Please check the [ecosystem status](https://tbccl.tensorsofthewall.com/en/latest/project/ecosystem.html): the supported platforms and framework versions are narrow. Remove anything private (user names, home paths, tokens) from what you paste.
+        Thank you. Please check the [ecosystem status](https://boltccl.tensorsofthewall.com/en/latest/project/ecosystem.html): the supported platforms and framework versions are narrow. Remove anything private (user names, home paths, tokens) from what you paste.
   - type: dropdown
     id: what
     attributes:
       label: "What were you installing?"
-      options: ["tbccl release archive", "torch-tbccl", "vllm-tbccl", "vllm-metal fork wheel", "Exo with the tbccl extra", "other"]
+      options: ["tbccl release archive", "torch-boltccl", "vllm-boltccl", "vllm-metal fork wheel", "Exo with the tbccl extra", "other"]
     validations:
       required: true
   - type: dropdown

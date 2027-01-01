@@ -1,16 +1,17 @@
 # Transports
 
-TBCCL separates the control plane and the data plane so that TCP is one implementation of a `Transport` interface, not an architectural assumption.
+BoltCCL separates the control plane and the data plane so that TCP is one implementation of a `Transport` interface, not an architectural assumption.
 
 ## What exists
 
 | Component | Status |
 |---|---|
 | `Transport` interface (`include/tbccl/transport.hpp`) | implemented |
-| `TcpTransport` | implemented; the only transport TBCCL has ever carried traffic over |
+| `TcpTransport` | implemented; the default |
+| [Native Verbs transport](native-verbs-transport.md) | experimental, preferred for two ranks where the Thunderbolt-RDMA driver is activated (TCP otherwise); tested on one Linux and macOS pairing with open issues: see the [guide](../guides/native-verbs.md) |
 | `PeerCapabilities` exchange and `negotiate()` | implemented |
 
-TBCCL is **not** an RDMA implementation. No RDMA, native Thunderbolt or Windows transport exists in this code base, and no claim is made about whether such a transport could be built for a given piece of hardware. The Thunderbolt 4 support described in these documents is ordinary TCP over a Thunderbolt-bridged network interface ([Thunderbolt link guide](../guides/thunderbolt-link.md)).
+BoltCCL is not an RDMA driver. The native Verbs transport uses a Verbs device that something else provides, and no claim is made that it works on hardware other than the one pairing it was qualified on. There is no Windows transport. The Thunderbolt 4 support described in these documents is ordinary TCP over a Thunderbolt-bridged network interface ([Thunderbolt link guide](../guides/thunderbolt-link.md)).
 
 ## The Transport seam
 
@@ -26,4 +27,4 @@ Linux (x86-64) and macOS (arm64 and x86-64) are the supported platforms for the 
 
 ## Where adapters come in
 
-Framework users reach this transport through an adapter that statically links libtbccl and maps its framework's communication API onto it: the architecture of [torch-tbccl](https://torch-tbccl.tensorsofthewall.com/en/latest/concepts/architecture.html), [vllm-tbccl](https://vllm-tbccl.tensorsofthewall.com/en/latest/concepts/architecture.html) and [exo-tbccl](https://exo-tbccl.tensorsofthewall.com/en/latest/concepts/architecture.html) shows what each one translates. None of them adds a transport or an algorithm.
+Framework users reach this transport through an adapter that statically links libtbccl and maps its framework's communication API onto it: the architecture of [torch-boltccl](https://torch-boltccl.tensorsofthewall.com/en/latest/concepts/architecture.html), [vllm-boltccl](https://vllm-boltccl.tensorsofthewall.com/en/latest/concepts/architecture.html) and [exo-boltccl](https://exo-boltccl.tensorsofthewall.com/en/latest/concepts/architecture.html) shows what each one translates. None of them adds a transport or an algorithm.

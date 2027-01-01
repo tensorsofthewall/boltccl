@@ -1,6 +1,6 @@
 # C API bootstrap (v1): caller-supplied exchange of opaque endpoint blobs
 
-TBCCL does not discover peers. Every framework already has a way to exchange small blobs between ranks (MPI all-gather, a launcher, a key-value store, files, pipes, a parent process), so v1 asks the application to do exactly that, once, with one fixed-size blob per rank. There is **no hidden rendezvous server, no process-global registry** mapping a unique id to a server, and no TBCCL-owned bootstrap service. Several communicators coexist in one process naturally.
+BoltCCL does not discover peers. Every framework already has a way to exchange small blobs between ranks (MPI all-gather, a launcher, a key-value store, files, pipes, a parent process), so v1 asks the application to do exactly that, once, with one fixed-size blob per rank. There is **no hidden rendezvous server, no process-global registry** mapping a unique id to a server, and no BoltCCL-owned bootstrap service. Several communicators coexist in one process naturally.
 
 ```
 rank 0 ... rank N-1                                   (any process model)
@@ -27,7 +27,7 @@ rank 0 ... rank N-1                                   (any process model)
 | `advertise_host` | `bind_host` | the address written into the blob: the one the **peers** must dial |
 | `timeout_ms` | 10000 | bounds the whole bootstrap (connect, accept, handshakes, capability exchange); expiry is `TBCCL_TIMEOUT` |
 
-Strings are NUL-terminated UTF-8 and copied during `Begin`. For cross-host use the advertised address must be reachable by the peers. **Binding a wildcard (`0.0.0.0`) does not say which address to advertise**, so TBCCL never serializes one: a wildcard `bind_host` requires an explicit, non-wildcard `advertise_host`, and a wildcard `advertise_host` is `TBCCL_INVALID_ARGUMENT`. Non-IPv4 text is `TBCCL_INVALID_ARGUMENT` (the transport is IPv4 in this release).
+Strings are NUL-terminated UTF-8 and copied during `Begin`. For cross-host use the advertised address must be reachable by the peers. **Binding a wildcard (`0.0.0.0`) does not say which address to advertise**, so BoltCCL never serializes one: a wildcard `bind_host` requires an explicit, non-wildcard `advertise_host`, and a wildcard `advertise_host` is `TBCCL_INVALID_ARGUMENT`. Non-IPv4 text is `TBCCL_INVALID_ARGUMENT` (the transport is IPv4 in this release).
 
 ## The endpoint blob
 

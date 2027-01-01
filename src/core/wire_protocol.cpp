@@ -80,6 +80,7 @@ const char *connection_role_name(ConnectionRole role) noexcept
     case ConnectionRole::Control: return "control";
     case ConnectionRole::Data: return "data";
     case ConnectionRole::CollectiveData: return "collective-data";
+    case ConnectionRole::NativeBootstrap: return "native-bootstrap";
     }
     return "unknown";
 }

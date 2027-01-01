@@ -1,14 +1,14 @@
 # Security model
 
-TBCCL is designed for **trusted peers on a trusted network**: ranks that belong to one job run by one party, joined by loopback, a private network or a direct link such as Thunderbolt 4. It does not defend against a malicious peer or an attacker on the path. This page states what the current code does and does not provide.
+BoltCCL is designed for **trusted peers on a trusted network**: ranks that belong to one job run by one party, joined by loopback, a private network or a direct link such as Thunderbolt 4. It does not defend against a malicious peer or an attacker on the path. This page states what the current code does and does not provide.
 
-## What TBCCL provides
+## What BoltCCL provides
 
 | Property | Status | Notes |
 |---|---|---|
 | Peer authentication | **No** | A connecting peer is accepted if its handshake matches the expected communicator id, rank, world size, role and wire protocol version. Those values are identifiers, not credentials, and are sent in clear text. |
 | Transport encryption | **No** | All traffic, including tensor payloads, is plain TCP. |
-| Message integrity and authentication | **No** | TBCCL adds no checksum, signature or MAC to its frames. It relies on TCP. A party on the path can read and modify traffic undetected. |
+| Message integrity and authentication | **No** | BoltCCL adds no checksum, signature or MAC to its frames. It relies on TCP. A party on the path can read and modify traffic undetected. |
 | Authorization | **No** | There are no users, roles or permissions. Any rank that completes the handshake may send and receive. |
 | Isolation from a malicious peer | **No** | A peer that has joined the communicator is trusted: it can send wrong data, stall, or abort the communicator. |
 | Resource-exhaustion controls | **Limited** | See below. |
@@ -27,13 +27,13 @@ What is **not** controlled: there is no limit on the number of incoming connecti
 
 ## Robustness is not security
 
-TBCCL checks the messages it parses and reports defined errors for malformed input. That is a **robustness** property: a mistaken or incompatible peer, a port scanner or another service on the port produces a clean error instead of corrupted data or a crash. It is not **security against a malicious peer**. A clean `protocol_mismatch` error says nothing about what a determined attacker who knows the protocol can do, and TBCCL has not been fuzzed or reviewed against that threat.
+BoltCCL checks the messages it parses and reports defined errors for malformed input. That is a **robustness** property: a mistaken or incompatible peer, a port scanner or another service on the port produces a clean error instead of corrupted data or a crash. It is not **security against a malicious peer**. A clean `protocol_mismatch` error says nothing about what a determined attacker who knows the protocol can do, and BoltCCL has not been fuzzed or reviewed against that threat.
 
 Malformed-input cases that the test suite covers today:
 
 | Case | Where it is tested |
 |---|---|
-| Bad handshake magic or a connection that is not TBCCL | `wire_protocol_test` (garbage bytes, an old-style short hello) |
+| Bad handshake magic or a connection that is not BoltCCL | `wire_protocol_test` (garbage bytes, an old-style short hello) |
 | Unsupported wire protocol version | `wire_protocol_test` |
 | Rank outside the world, or a rank that connects twice | `wire_protocol_test`, `world_test` |
 | Wrong communicator id or world size | `wire_protocol_test`, `communicator_mesh_test` |
@@ -52,7 +52,7 @@ Behavior that is defined in the code but has no dedicated test: a point-to-point
 - Run all ranks of a job inside one trust domain. Treat every rank as able to read all the data of the job and to disrupt it.
 - Bind each rank's listeners to the address of the intended link. The C ABI binds to `127.0.0.1` unless the caller sets `bind_host`; a wildcard bind is accepted only together with an explicit `advertise_host`. Do not expose listeners to untrusted networks.
 - Use host firewall rules to limit who can reach the listener ports.
-- If traffic must cross a network you do not control, run it inside an authenticated and encrypted tunnel (a VPN or an encrypted overlay). TBCCL does not provide one.
+- If traffic must cross a network you do not control, run it inside an authenticated and encrypted tunnel (a VPN or an encrypted overlay). BoltCCL does not provide one.
 
 Authentication and encryption are not part of the current design.
 
