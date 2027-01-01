@@ -10,6 +10,7 @@ orphan: true
 c-api-quickstart
 thunderbolt-link
 native-verbs
+default-profile
 frameworks
 thunderbolt-troubleshooting
 diagnostics

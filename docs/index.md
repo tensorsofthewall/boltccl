@@ -5,7 +5,7 @@ BoltCCL (Thunderbolt Collective Communication Library) lets machines that differ
 :::
 
 :::{container} tb-actions
-[Get started](getting-started/overview.md) [Explore the ecosystem](#the-tbccl-ecosystem)
+[Get started](getting-started/overview.md) [Explore the ecosystem](#the-boltccl-ecosystem)
 :::
 
 The ordinary transport is TCP over IPv4. Where the Thunderbolt-RDMA driver is deliberately installed and activated, an [experimental native RDMA Verbs transport](concepts/native-verbs-transport.md) is preferred for two ranks, with TCP as the fallback. There is no direct GPU-to-GPU DMA: CUDA buffers are staged through pinned host memory and Metal shared memory is handed to the transport directly.
