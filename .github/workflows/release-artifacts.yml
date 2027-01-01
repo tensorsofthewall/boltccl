@@ -60,6 +60,9 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ runner.os == 'macOS' && '-DTBCCL_ENABLE_METAL=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0' || '' }}
           cmake --build build -j4
       - name: "Test (the CUDA suite is not run, the hosted runners have no GPU)"
+        env:
+          # The hosted macOS runner is virtualized and wakes a sleeping thread only about every 10 ms (two CI runs measured 10.1 and 10.3 ms per chunk, a real Mac 1.4 ms); the paced timing test runs its checks on the Linux runner and on real Macs
+          TBCCL_SKIP_TIMING_CHECKS: ${{ runner.os == 'macOS' && '1' || '' }}
         run: ctest --test-dir build -j4 --timeout 600 --output-on-failure
 
   linux-archive:
