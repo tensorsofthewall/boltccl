@@ -10,7 +10,7 @@
 - A disagreement on sequence, kind, root, count, datatype, op or byte count fails every rank with `protocol_mismatch:` and aborts the communicator.
 - At world size 2 the collective path keeps a descriptor-free wire format; a count or size mismatch between the two ranks is **not** detected there. Worlds of size 3 and above are descriptor-checked.
 
-Set `TBCCL_TRACE=1` for a per-rank log of sequence, kind, bytes, datatype, peer and verdict.
+Set `BOLTCCL_TRACE=1` for a per-rank log of sequence, kind, bytes, datatype, peer and verdict.
 
 ## Algorithms
 

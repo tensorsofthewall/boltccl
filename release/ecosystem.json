@@ -1,22 +1,22 @@
 {
   "schema_version": 1,
-  "description": "The current stable TBCCL ecosystem. This is the one canonical statement of which releases and framework pins are current; versioned documentation records only what was true when it was written.",
+  "description": "The current stable BoltCCL ecosystem. This is the one canonical statement of which releases and framework pins are current; versioned documentation records only what was true when it was written.",
   "c_abi": 1,
   "wire_protocol": 4,
-  "tbccl": {
+  "boltccl": {
     "repo": "tensorsofthewall/boltccl",
     "version": "0.7.1",
     "tag": "v0.7.1",
     "commit": "564473d921396d81c0e3eb293519ceaa013d0d20"
   },
-  "torch_tbccl": {
+  "torch_boltccl": {
     "repo": "tensorsofthewall/torch-boltccl",
     "version": "0.3.1",
     "tag": "v0.3.1",
     "commit": "c93b1065222f222c0e6ededb7f31d5ffaad51303",
     "torch": "2.13"
   },
-  "vllm_tbccl": {
+  "vllm_boltccl": {
     "repo": "tensorsofthewall/vllm-boltccl",
     "version": "0.3.1",
     "tag": "v0.3.1",
@@ -27,7 +27,7 @@
     "metal_sha": "fa4f934586bc27ac974a54183237594d1dc28fc5",
     "metal_upstream_base": "e7a0c90bec180e5dd4275c473fd7a36e709a930e"
   },
-  "exo_tbccl": {
+  "exo_boltccl": {
     "repo": "tensorsofthewall/exo-boltccl",
     "version": "0.5.0",
     "tag": "v0.5.0",

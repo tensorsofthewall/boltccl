@@ -4,7 +4,7 @@
 # first, and only then run with --allow-physical.  Results are local and git-ignored.  Performance numbers are never CI gates.
 # Run in tiers with --benchmark: `tensor_transfer` first (tier 2), then `iperf3` (tier 3, the higher-load tier) only if everything before it was clean.
 # Never add tcp_pingpong stream here without checking the estimated volume: the tool fixes its own iteration counts (about 4 GiB per point).
-schema: tbccl-bench-config/1
+schema: boltccl-bench-config/1
 name: b3b-throughput
 description: "point-to-point transfer over the link (host memory) and the bounded raw TCP reference"
 defaults:
@@ -26,7 +26,7 @@ limits:
   max_campaign_s: 3600
 topology:
   kind: direct-link
-  interconnect: thunderbolt4-ip      # a label for reports; TBCCL's transport is TCP over IPv4, never RDMA
+  interconnect: thunderbolt4-ip      # a label for reports; BoltCCL's transport is TCP over IPv4, never RDMA
   transport: tcp
   physical: true
 hosts:

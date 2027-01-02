@@ -1,4 +1,4 @@
-/* Submission is nonblocking. tbccl_test_pause_progress (test-only) holds all transport progress; every submission call must
+/* Submission is nonblocking. boltccl_test_pause_progress (test-only) holds all transport progress; every submission call must
  * return while it is held, and only after every rank has signalled ALL_POSTED is progress released. Also: WaitFor without cancelling, Work handles destroyed
  * early while the buffers stay alive, concurrent submitters, concurrent Work queries, and an abort from another thread with hundreds of operations queued. */
 
@@ -10,7 +10,7 @@
 #include <stdint.h>
 #include <time.h>
 
-void tbccl_test_pause_progress(tbcclComm_t comm, int paused);
+void boltccl_test_pause_progress(boltcclComm_t comm, int paused);
 
 static void *watchdog(void *arg)
 {
@@ -46,7 +46,7 @@ typedef struct {
 } Ctx;
 
 /* ---- 100 sends THEN 100 receives, progress gated on both ranks until both signalled ALL_POSTED --------------------------------------------- */
-static void symmetric_body(int rank, int world, tbcclComm_t comm, void *user)
+static void symmetric_body(int rank, int world, boltcclComm_t comm, void *user)
 {
     Ctx *c = (Ctx *)user;
     CHECK(world == 2);
@@ -54,7 +54,7 @@ static void symmetric_body(int rank, int world, tbcclComm_t comm, void *user)
     const size_t bytes = c->bytes;
     const uint32_t peer = (uint32_t)(1 - rank);
     uint8_t **out = (uint8_t **)calloc((size_t)n, sizeof(uint8_t *)), **in = (uint8_t **)calloc((size_t)n, sizeof(uint8_t *));
-    tbcclWork_t *works = (tbcclWork_t *)calloc((size_t)n * 2, sizeof(tbcclWork_t));
+    boltcclWork_t *works = (boltcclWork_t *)calloc((size_t)n * 2, sizeof(boltcclWork_t));
     CHECK(out && in && works);
     for (int i = 0; i < n; ++i) {
         out[i] = (uint8_t *)malloc(bytes);
@@ -62,34 +62,34 @@ static void symmetric_body(int rank, int world, tbcclComm_t comm, void *user)
         CHECK(out[i] && in[i]);
         fill(out[i], bytes, (unsigned)(i * 2 + rank));
     }
-    tbccl_test_pause_progress(comm, 1); /* the peer's transport makes no progress at all until ALL_POSTED */
+    boltccl_test_pause_progress(comm, 1); /* the peer's transport makes no progress at all until ALL_POSTED */
     for (int i = 0; i < n; ++i) {
-        tbcclBuffer b = host_buffer(out[i], bytes);
-        CHECK_OK(tbcclSend(comm, &b, peer, NULL, &works[i]));
+        boltcclBuffer b = host_buffer(out[i], bytes);
+        CHECK_OK(boltcclSend(comm, &b, peer, NULL, &works[i]));
     }
     for (int i = 0; i < n; ++i) {
-        tbcclBuffer b = host_buffer(in[i], bytes);
-        CHECK_OK(tbcclRecv(comm, &b, peer, NULL, &works[n + i]));
+        boltcclBuffer b = host_buffer(in[i], bytes);
+        CHECK_OK(boltcclRecv(comm, &b, peer, NULL, &works[n + i]));
     }
     /* nothing can have completed while progress is held */
     for (int i = 0; i < 2 * n; i += 7) {
         int32_t done = -1;
-        tbcclResult_t op = -1;
-        CHECK_OK(tbcclWorkTest(works[i], &done, &op));
+        boltcclResult_t op = -1;
+        CHECK_OK(boltcclWorkTest(works[i], &done, &op));
         CHECK(done == 0);
     }
     /* a timed wait expires without cancelling anything */
     {
         int32_t done = -1;
-        tbcclResult_t op = -1;
-        CHECK_OK(tbcclWorkWaitFor(works[0], 20, &done, &op));
-        CHECK(done == 0 && op == TBCCL_SUCCESS);
+        boltcclResult_t op = -1;
+        CHECK_OK(boltcclWorkWaitFor(works[0], 20, &done, &op));
+        CHECK(done == 0 && op == BOLTCCL_SUCCESS);
     }
     barrier_wait(&c->gate); /* ALL_POSTED on both ranks */
-    tbccl_test_pause_progress(comm, 0);
-    for (int i = 0; i < 2 * n; ++i) CHECK(wait_result(works[i]) == TBCCL_SUCCESS);
+    boltccl_test_pause_progress(comm, 0);
+    for (int i = 0; i < 2 * n; ++i) CHECK(wait_result(works[i]) == BOLTCCL_SUCCESS);
     for (int i = 0; i < n; ++i) CHECK(check(in[i], bytes, (unsigned)(i * 2 + (int)peer)));
-    for (int i = 0; i < 2 * n; ++i) CHECK_OK(tbcclWorkDestroy(works[i]));
+    for (int i = 0; i < 2 * n; ++i) CHECK_OK(boltcclWorkDestroy(works[i]));
     for (int i = 0; i < n; ++i) { free(out[i]); free(in[i]); }
     free(out); free(in); free(works);
 }
@@ -105,40 +105,40 @@ static void test_symmetric(int count, size_t bytes, const char *label)
 }
 
 /* ---- N=4: hundreds of outstanding Works per rank; handles destroyed early; the buffers stay alive until the FIFO tail marker completes ------------------ */
-static void n4_body(int rank, int world, tbcclComm_t comm, void *user)
+static void n4_body(int rank, int world, boltcclComm_t comm, void *user)
 {
     Ctx *c = (Ctx *)user;
     CHECK(world == 4);
     enum { OPS = 150, BYTES = 4096 };
     const uint32_t next = (uint32_t)((rank + 1) % world), prev = (uint32_t)((rank + world - 1) % world);
     static __thread uint8_t out_store[OPS][BYTES], in_store[OPS][BYTES];
-    tbcclWork_t keep[2] = {NULL, NULL};
-    tbccl_test_pause_progress(comm, 1);
+    boltcclWork_t keep[2] = {NULL, NULL};
+    boltccl_test_pause_progress(comm, 1);
     for (int i = 0; i < OPS; ++i) {
         fill(out_store[i], BYTES, (unsigned)(i * 4 + rank));
-        tbcclBuffer sb = host_buffer(out_store[i], BYTES), rb = host_buffer(in_store[i], BYTES);
-        tbcclWork_t s = NULL, r = NULL;
-        CHECK_OK(tbcclSend(comm, &sb, next, NULL, &s));
-        CHECK_OK(tbcclRecv(comm, &rb, prev, NULL, &r));
+        boltcclBuffer sb = host_buffer(out_store[i], BYTES), rb = host_buffer(in_store[i], BYTES);
+        boltcclWork_t s = NULL, r = NULL;
+        CHECK_OK(boltcclSend(comm, &sb, next, NULL, &s));
+        CHECK_OK(boltcclRecv(comm, &rb, prev, NULL, &r));
         if (i == OPS - 1) { keep[0] = s; keep[1] = r; } /* the FIFO tail marker of each direction is kept; every earlier handle is dropped at once */
-        else { CHECK_OK(tbcclWorkDestroy(s)); CHECK_OK(tbcclWorkDestroy(r)); }
+        else { CHECK_OK(boltcclWorkDestroy(s)); CHECK_OK(boltcclWorkDestroy(r)); }
     }
     /* the tail markers cannot be done while progress is held; WaitFor must not cancel them */
     for (int k = 0; k < 2; ++k) {
         int32_t done = -1;
-        tbcclResult_t op = -1;
-        CHECK_OK(tbcclWorkWaitFor(keep[k], 20, &done, &op));
-        CHECK(done == 0 && op == TBCCL_SUCCESS);
+        boltcclResult_t op = -1;
+        CHECK_OK(boltcclWorkWaitFor(keep[k], 20, &done, &op));
+        CHECK(done == 0 && op == BOLTCCL_SUCCESS);
     }
     barrier_wait(&c->gate);
-    tbccl_test_pause_progress(comm, 0);
+    boltccl_test_pause_progress(comm, 0);
     /* later: both tail markers complete with SUCCESS, which (FIFO per peer and direction) means everything before them did too */
     for (int k = 0; k < 2; ++k) {
         int32_t done = 0;
-        tbcclResult_t op = -1;
-        while (!done) CHECK_OK(tbcclWorkWaitFor(keep[k], 1000, &done, &op));
-        CHECK(op == TBCCL_SUCCESS);
-        CHECK_OK(tbcclWorkDestroy(keep[k]));
+        boltcclResult_t op = -1;
+        while (!done) CHECK_OK(boltcclWorkWaitFor(keep[k], 1000, &done, &op));
+        CHECK(op == BOLTCCL_SUCCESS);
+        CHECK_OK(boltcclWorkDestroy(keep[k]));
     }
     for (int i = 0; i < OPS; ++i) CHECK(check(in_store[i], BYTES, (unsigned)(i * 4 + (int)prev)));
 }
@@ -153,33 +153,33 @@ static void test_n4(void)
 
 /* ---- several application threads submit concurrently; the runtime linearizes them ------------------------------------------------------------------ */
 typedef struct {
-    tbcclComm_t comm;
+    boltcclComm_t comm;
     int send;
     int count;
     uint8_t *buf;
     size_t bytes;
-    tbcclWork_t *works;
+    boltcclWork_t *works;
 } Submitter;
 
 static void *submit_main(void *p)
 {
     Submitter *s = (Submitter *)p;
     for (int i = 0; i < s->count; ++i) {
-        tbcclBuffer b = host_buffer(s->buf, s->bytes);
-        if (s->send) CHECK_OK(tbcclSend(s->comm, &b, 1, NULL, &s->works[i]));
-        else CHECK_OK(tbcclRecv(s->comm, &b, 0, NULL, &s->works[i]));
+        boltcclBuffer b = host_buffer(s->buf, s->bytes);
+        if (s->send) CHECK_OK(boltcclSend(s->comm, &b, 1, NULL, &s->works[i]));
+        else CHECK_OK(boltcclRecv(s->comm, &b, 0, NULL, &s->works[i]));
     }
     return NULL;
 }
 
-static void concurrent_body(int rank, int world, tbcclComm_t comm, void *user)
+static void concurrent_body(int rank, int world, boltcclComm_t comm, void *user)
 {
     (void)user;
     CHECK(world == 2);
     enum { THREADS = 4, PER = 60, BYTES = 2048 };
     pthread_t t[THREADS];
     Submitter sub[THREADS];
-    tbcclWork_t *all = (tbcclWork_t *)calloc((size_t)THREADS * PER, sizeof(tbcclWork_t));
+    boltcclWork_t *all = (boltcclWork_t *)calloc((size_t)THREADS * PER, sizeof(boltcclWork_t));
     /* per-rank buffers: both ranks of this test are threads of one process, so nothing may be static */
     uint8_t *send_buf = (uint8_t *)malloc(BYTES), (*recv_buf)[BYTES] = (uint8_t (*)[BYTES])calloc(THREADS, BYTES);
     CHECK(send_buf && recv_buf);
@@ -194,10 +194,10 @@ static void concurrent_body(int rank, int world, tbcclComm_t comm, void *user)
         CHECK(pthread_create(&t[i], NULL, submit_main, &sub[i]) == 0);
     }
     for (int i = 0; i < THREADS; ++i) pthread_join(t[i], NULL);
-    for (int i = 0; i < THREADS * PER; ++i) CHECK(wait_result(all[i]) == TBCCL_SUCCESS);
+    for (int i = 0; i < THREADS * PER; ++i) CHECK(wait_result(all[i]) == BOLTCCL_SUCCESS);
     if (rank == 1)
         for (int i = 0; i < THREADS; ++i) CHECK(recv_buf[i][0] == 0x6B && recv_buf[i][BYTES - 1] == 0x6B);
-    for (int i = 0; i < THREADS * PER; ++i) CHECK_OK(tbcclWorkDestroy(all[i]));
+    for (int i = 0; i < THREADS * PER; ++i) CHECK_OK(boltcclWorkDestroy(all[i]));
     free(all);
     free(send_buf);
     free(recv_buf);
@@ -211,44 +211,44 @@ static void test_concurrent_submitters(void)
 
 /* ---- Work queries race with each other while the operation is active ---------------------------------------------------------------------------- */
 typedef struct {
-    tbcclWork_t w;
+    boltcclWork_t w;
     int mode;
-    tbcclResult_t result;
+    boltcclResult_t result;
     int32_t done;
 } Querier;
 
 static void *query_main(void *p)
 {
     Querier *q = (Querier *)p;
-    if (q->mode == 0) { CHECK_OK(tbcclWorkWait(q->w, &q->result)); q->done = 1; }
-    else if (q->mode == 1) { do CHECK_OK(tbcclWorkTest(q->w, &q->done, &q->result)); while (!q->done); }
-    else { do CHECK_OK(tbcclWorkWaitFor(q->w, 5, &q->done, &q->result)); while (!q->done); }
+    if (q->mode == 0) { CHECK_OK(boltcclWorkWait(q->w, &q->result)); q->done = 1; }
+    else if (q->mode == 1) { do CHECK_OK(boltcclWorkTest(q->w, &q->done, &q->result)); while (!q->done); }
+    else { do CHECK_OK(boltcclWorkWaitFor(q->w, 5, &q->done, &q->result)); while (!q->done); }
     return NULL;
 }
 
-static void query_body(int rank, int world, tbcclComm_t comm, void *user)
+static void query_body(int rank, int world, boltcclComm_t comm, void *user)
 {
     Ctx *c = (Ctx *)user;
     CHECK(world == 2);
     enum { QBYTES = 1 << 20 };
     uint8_t *buf = (uint8_t *)calloc(QBYTES, 1); /* per rank: the two ranks are threads of one process */
     CHECK(buf != NULL);
-    tbcclBuffer b = host_buffer(buf, QBYTES);
-    tbcclWork_t w = NULL;
+    boltcclBuffer b = host_buffer(buf, QBYTES);
+    boltcclWork_t w = NULL;
     pthread_t t[6];
     Querier q[6];
     if (rank == 1) {
-        CHECK_OK(tbcclRecv(comm, &b, 0, NULL, &w));
+        CHECK_OK(boltcclRecv(comm, &b, 0, NULL, &w));
         for (int i = 0; i < 6; ++i) { q[i].w = w; q[i].mode = i % 3; q[i].result = -1; q[i].done = 0; CHECK(pthread_create(&t[i], NULL, query_main, &q[i]) == 0); }
         barrier_wait(&c->gate); /* the senders starts only after the queriers are running */
-        for (int i = 0; i < 6; ++i) { pthread_join(t[i], NULL); CHECK(q[i].done == 1 && q[i].result == TBCCL_SUCCESS); }
-        CHECK_OK(tbcclWorkDestroy(w));
+        for (int i = 0; i < 6; ++i) { pthread_join(t[i], NULL); CHECK(q[i].done == 1 && q[i].result == BOLTCCL_SUCCESS); }
+        CHECK_OK(boltcclWorkDestroy(w));
     } else {
         memset(buf, 1, QBYTES);
         barrier_wait(&c->gate);
-        CHECK_OK(tbcclSend(comm, &b, 1, NULL, &w));
-        CHECK(wait_result(w) == TBCCL_SUCCESS);
-        CHECK_OK(tbcclWorkDestroy(w));
+        CHECK_OK(boltcclSend(comm, &b, 1, NULL, &w));
+        CHECK(wait_result(w) == BOLTCCL_SUCCESS);
+        CHECK_OK(boltcclWorkDestroy(w));
     }
     free(buf);
 }
@@ -263,7 +263,7 @@ static void test_concurrent_queries(void)
 
 /* ---- abort from a separate thread with hundreds of operations queued ---------------------------------------------------------------------------- */
 typedef struct {
-    tbcclComm_t comm;
+    boltcclComm_t comm;
 } Aborter;
 
 static void *abort_main(void *p)
@@ -271,11 +271,11 @@ static void *abort_main(void *p)
     Aborter *a = (Aborter *)p;
     struct timespec ts = {0, 20 * 1000 * 1000};
     nanosleep(&ts, NULL);
-    CHECK_OK(tbcclCommAbort(a->comm, "abort from another thread"));
+    CHECK_OK(boltcclCommAbort(a->comm, "abort from another thread"));
     return NULL;
 }
 
-static void abort_body(int rank, int world, tbcclComm_t comm, void *user)
+static void abort_body(int rank, int world, boltcclComm_t comm, void *user)
 {
     (void)user;
     CHECK(world == 2);
@@ -284,11 +284,11 @@ static void abort_body(int rank, int world, tbcclComm_t comm, void *user)
     uint8_t *bufs = (uint8_t *)malloc((size_t)OPS * BYTES);
     CHECK(bufs != NULL);
     memset(bufs, 3, (size_t)OPS * BYTES);
-    tbcclWork_t *works = (tbcclWork_t *)calloc(OPS, sizeof(tbcclWork_t));
-    tbccl_test_pause_progress(comm, 1);
+    boltcclWork_t *works = (boltcclWork_t *)calloc(OPS, sizeof(boltcclWork_t));
+    boltccl_test_pause_progress(comm, 1);
     for (int i = 0; i < OPS; ++i) {
-        tbcclBuffer b = host_buffer(bufs + (size_t)i * BYTES, BYTES);
-        CHECK_OK(tbcclSend(comm, &b, 1, NULL, &works[i]));
+        boltcclBuffer b = host_buffer(bufs + (size_t)i * BYTES, BYTES);
+        CHECK_OK(boltcclSend(comm, &b, 1, NULL, &works[i]));
     }
     Aborter a = {comm};
     pthread_t t;
@@ -297,14 +297,14 @@ static void abort_body(int rank, int world, tbcclComm_t comm, void *user)
     CHECK(pthread_create(&t, NULL, abort_main, &a) == 0);
     int aborted_count = 0;
     for (int i = 0; i < OPS; ++i) {
-        tbcclResult_t op = -1;
-        CHECK_OK(tbcclWorkWait(works[i], &op)); /* every operation becomes terminal */
-        CHECK(op == TBCCL_ABORTED);
+        boltcclResult_t op = -1;
+        CHECK_OK(boltcclWorkWait(works[i], &op)); /* every operation becomes terminal */
+        CHECK(op == BOLTCCL_ABORTED);
         ++aborted_count;
     }
     pthread_join(t, NULL);
     CHECK(aborted_count == OPS && seconds_since(&t0) < 10.0);
-    for (int i = 0; i < OPS; ++i) CHECK_OK(tbcclWorkDestroy(works[i]));
+    for (int i = 0; i < OPS; ++i) CHECK_OK(boltcclWorkDestroy(works[i]));
     free(works);
     free(bufs); /* every Work is terminal: no transport thread touches the buffers any more (ASan checks this) */
 }
@@ -316,25 +316,25 @@ static void test_abort_from_thread(void)
 }
 
 /* ---- collectives queued before any wait ------------------------------------------------------------------------------------------------------- */
-static void collectives_body(int rank, int world, tbcclComm_t comm, void *user)
+static void collectives_body(int rank, int world, boltcclComm_t comm, void *user)
 {
     (void)user;
     enum { ROUNDS = 10 };
     float vals[ROUNDS][100];
-    tbcclWork_t works[ROUNDS * 2];
+    boltcclWork_t works[ROUNDS * 2];
     for (int i = 0; i < ROUNDS; ++i) {
         for (int k = 0; k < 100; ++k) vals[i][k] = (float)(rank + 1 + i);
-        tbcclBuffer b = host_buffer(vals[i], sizeof(vals[i]));
-        CHECK_OK(tbcclBarrier(comm, &works[i * 2]));
-        CHECK_OK(tbcclAllReduce(comm, &b, &b, 100, TBCCL_FLOAT32, TBCCL_SUM, NULL, &works[i * 2 + 1]));
+        boltcclBuffer b = host_buffer(vals[i], sizeof(vals[i]));
+        CHECK_OK(boltcclBarrier(comm, &works[i * 2]));
+        CHECK_OK(boltcclAllReduce(comm, &b, &b, 100, BOLTCCL_FLOAT32, BOLTCCL_SUM, NULL, &works[i * 2 + 1]));
     }
-    for (int i = 0; i < ROUNDS * 2; ++i) CHECK(wait_result(works[i]) == TBCCL_SUCCESS);
+    for (int i = 0; i < ROUNDS * 2; ++i) CHECK(wait_result(works[i]) == BOLTCCL_SUCCESS);
     for (int i = 0; i < ROUNDS; ++i) {
         float want = 0;
         for (int r = 0; r < world; ++r) want += (float)(r + 1 + i);
         CHECK(vals[i][0] == want && vals[i][99] == want);
     }
-    for (int i = 0; i < ROUNDS * 2; ++i) CHECK_OK(tbcclWorkDestroy(works[i]));
+    for (int i = 0; i < ROUNDS * 2; ++i) CHECK_OK(boltcclWorkDestroy(works[i]));
 }
 
 static void test_queued_collectives(void)

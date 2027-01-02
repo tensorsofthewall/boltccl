@@ -1,6 +1,7 @@
 #include "native_config.hpp"
 
-#include <tbccl/error.hpp>
+#include <boltccl/error.hpp>
+#include "../../core/legacy_environment.hpp"
 
 #include <cstdlib>
 #include <filesystem>
@@ -8,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 namespace
 {
@@ -36,7 +37,7 @@ std::uint64_t number(const char *name, std::uint64_t fallback, std::uint64_t low
     bool ok = v.size() <= 9 && v.find_first_not_of("0123456789") == std::string::npos;
     if (ok) n = std::strtoull(v.c_str(), nullptr, 10);
     if (!ok || n < lowest || n > highest)
-        throw tbccl::Error(tbccl::ErrorCode::InvalidArgument, std::string("invalid_argument: ") + name + "='" + v + "' is not a number from " +
+        throw boltccl::Error(boltccl::ErrorCode::InvalidArgument, std::string("invalid_argument: ") + name + "='" + v + "' is not a number from " +
                                                                   std::to_string(lowest) + " to " + std::to_string(highest));
     return n;
 }
@@ -49,7 +50,7 @@ std::vector<int> cpu_list(const char *name)
     if (text == nullptr || *text == '\0') return out;
     const std::string v(text);
     auto bad = [&]() {
-        throw tbccl::Error(tbccl::ErrorCode::InvalidArgument, std::string("invalid_argument: ") + name + "='" + v + "' is not a CPU list such as 16-23 or 0-3,8");
+        throw boltccl::Error(boltccl::ErrorCode::InvalidArgument, std::string("invalid_argument: ") + name + "='" + v + "' is not a CPU list such as 16-23 or 0-3,8");
     };
     std::size_t i = 0;
     auto num = [&]() -> int {
@@ -82,18 +83,19 @@ std::vector<int> cpu_list(const char *name)
 
 NativeSetup native_setup_from_environment()
 {
+    reject_legacy_environment();
     if (g_native_setup_override != nullptr) return *g_native_setup_override;
     NativeSetup s;
-    const char *mode = std::getenv("TBCCL_TRANSPORT");
+    const char *mode = std::getenv("BOLTCCL_TRANSPORT");
     const std::string m = mode != nullptr ? mode : "";
     if (m == "tcp") return s;
-    // The shipped profile is native-preferred Auto: TBCCL_TRANSPORT unset (implicit) or explicitly "auto". An explicit slot size, "native" and "tcp" are never the profile.
+    // The shipped profile is native-preferred Auto: BOLTCCL_TRANSPORT unset (implicit) or explicitly "auto". An explicit slot size, "native" and "tcp" are never the profile.
     const bool profile = m.empty() || m == "auto";
     if (m.empty())
     {
         // The shipped default (native-preferred Auto): only where this build can offer native at all; otherwise plain TCP as before.
         // On Linux the default profile never queries the RDMA stack of a host that has no RDMA device: enumeration through libibverbs uses netlink, which can load kernel modules, and a user
-        // who did not ask for native must not cause that. A plain sysfs directory read decides; an explicit TBCCL_TRANSPORT=auto or native is the user's request and is not gated.
+        // who did not ask for native must not cause that. A plain sysfs directory read decides; an explicit BOLTCCL_TRANSPORT=auto or native is the user's request and is not gated.
         if (!platform_may_have_rdma_device()) return NativeSetup{};
         s.factory = default_native_factory();
         if (!s.factory) return NativeSetup{};
@@ -110,51 +112,51 @@ NativeSetup native_setup_from_environment()
     else if (m == "native")
         s.mode = TransportMode::Native;
     else
-        throw tbccl::Error(tbccl::ErrorCode::InvalidArgument, "invalid_argument: TBCCL_TRANSPORT='" + m + "' is not tcp, native or auto");
-    if (const char *device = std::getenv("TBCCL_VERBS_DEVICE")) s.device.device_name = device;
-    const std::uint64_t gid = number("TBCCL_VERBS_GID_INDEX", 256, 0, 256);
+        throw boltccl::Error(boltccl::ErrorCode::InvalidArgument, "invalid_argument: BOLTCCL_TRANSPORT='" + m + "' is not tcp, native or auto");
+    if (const char *device = std::getenv("BOLTCCL_VERBS_DEVICE")) s.device.device_name = device;
+    const std::uint64_t gid = number("BOLTCCL_VERBS_GID_INDEX", 256, 0, 256);
     s.device.gid_index = gid == 256 ? -1 : static_cast<int>(gid);
-    s.link.heartbeat_interval_ms = number("TBCCL_VERBS_HEARTBEAT_MS", s.link.heartbeat_interval_ms, 10, 60000);
-    s.link.failure_threshold_ms = number("TBCCL_VERBS_PEER_TIMEOUT_MS", s.link.failure_threshold_ms, 20, 600000);
-    s.link.no_progress_timeout_ms = number("TBCCL_VERBS_PROGRESS_TIMEOUT_MS", s.link.no_progress_timeout_ms, 20, 600000);
-    s.link.poll_timer_slack_ns = static_cast<std::uint32_t>(number("TBCCL_VERBS_TIMER_SLACK_NS", 0, 0, 1000000));
-    s.link.poll_counters = number("TBCCL_VERBS_POLL_COUNTERS", 0, 0, 1) != 0;
-    // The qualified profile used completion events on the Linux rank (the Apple rank is timed); explicit TBCCL_VERBS_IDLE_POLICY wins. The hub cannot use events.
+    s.link.heartbeat_interval_ms = number("BOLTCCL_VERBS_HEARTBEAT_MS", s.link.heartbeat_interval_ms, 10, 60000);
+    s.link.failure_threshold_ms = number("BOLTCCL_VERBS_PEER_TIMEOUT_MS", s.link.failure_threshold_ms, 20, 600000);
+    s.link.no_progress_timeout_ms = number("BOLTCCL_VERBS_PROGRESS_TIMEOUT_MS", s.link.no_progress_timeout_ms, 20, 600000);
+    s.link.poll_timer_slack_ns = static_cast<std::uint32_t>(number("BOLTCCL_VERBS_TIMER_SLACK_NS", 0, 0, 1000000));
+    s.link.poll_counters = number("BOLTCCL_VERBS_POLL_COUNTERS", 0, 0, 1) != 0;
+    // The qualified profile used completion events on the Linux rank (the Apple rank is timed); explicit BOLTCCL_VERBS_IDLE_POLICY wins. The hub cannot use events.
     std::uint64_t idle_default = 0;
 #if defined(__linux__)
-    if (profile && number("TBCCL_NATIVE_MULTI", 0, 0, 1) == 0) idle_default = 3;
+    if (profile && number("BOLTCCL_NATIVE_MULTI", 0, 0, 1) == 0) idle_default = 3;
 #endif
-    s.link.idle_policy = static_cast<LinkConfig::IdlePolicy>(number("TBCCL_VERBS_IDLE_POLICY", idle_default, 0, 3));
-    s.link.event_timeout_us = static_cast<std::uint32_t>(number("TBCCL_VERBS_EVENT_TIMEOUT_US", s.link.event_timeout_us, 100, 100000));
-    s.link.spin_budget_us = static_cast<std::uint32_t>(number("TBCCL_VERBS_SPIN_US", s.link.spin_budget_us, 1, 100000));
-    s.link.poll_cpus = cpu_list("TBCCL_VERBS_LINK_CPUS");
-    if (const char *report = std::getenv("TBCCL_VERBS_LINK_REPORT")) s.link.report_prefix = report;
-    s.link.combined_framed_recv = number("TBCCL_VERBS_COMBINED_FRAMED_RECV", s.link.combined_framed_recv, 0, 1) != 0;
-    const char *slot_env = std::getenv("TBCCL_VERBS_SLOT_BYTES");
+    s.link.idle_policy = static_cast<LinkConfig::IdlePolicy>(number("BOLTCCL_VERBS_IDLE_POLICY", idle_default, 0, 3));
+    s.link.event_timeout_us = static_cast<std::uint32_t>(number("BOLTCCL_VERBS_EVENT_TIMEOUT_US", s.link.event_timeout_us, 100, 100000));
+    s.link.spin_budget_us = static_cast<std::uint32_t>(number("BOLTCCL_VERBS_SPIN_US", s.link.spin_budget_us, 1, 100000));
+    s.link.poll_cpus = cpu_list("BOLTCCL_VERBS_LINK_CPUS");
+    if (const char *report = std::getenv("BOLTCCL_VERBS_LINK_REPORT")) s.link.report_prefix = report;
+    s.link.combined_framed_recv = number("BOLTCCL_VERBS_COMBINED_FRAMED_RECV", s.link.combined_framed_recv, 0, 1) != 0;
+    const char *slot_env = std::getenv("BOLTCCL_VERBS_SLOT_BYTES");
     const bool slot_unset = slot_env == nullptr || *slot_env == '\0';
     if (profile && slot_unset) s.slot_bytes_defaulted = true;
-    const std::uint64_t slot = number("TBCCL_VERBS_SLOT_BYTES", profile ? kProfileSlotBytes : s.link.slot_bytes, 4096, 131072);
+    const std::uint64_t slot = number("BOLTCCL_VERBS_SLOT_BYTES", profile ? kProfileSlotBytes : s.link.slot_bytes, 4096, 131072);
     // K01 mitigation (local, never sent to the peer; the wire format is unchanged): the Linux rank at 16 KiB slots (the native-preferred Auto profile AND explicit native) joins a framed send of at most
     // 256 bytes into one link send. It is the configuration the calibration evidence covers (Linux sender, 16 KiB, no hub), so it is not defaulted on the Apple rank, at another slot size or with the hub.
-    // An explicit TBCCL_VERBS_COALESCE_FRAMED_MAX (0 to 256, 0 = off for diagnosis) always wins.
+    // An explicit BOLTCCL_VERBS_COALESCE_FRAMED_MAX (0 to 256, 0 = off for diagnosis) always wins.
     std::uint64_t coalesce_default = 0;
 #if defined(__linux__)
-    if (slot == kProfileSlotBytes && number("TBCCL_NATIVE_MULTI", 0, 0, 1) == 0) coalesce_default = kProfileCoalesceFramedBytes;
+    if (slot == kProfileSlotBytes && number("BOLTCCL_NATIVE_MULTI", 0, 0, 1) == 0) coalesce_default = kProfileCoalesceFramedBytes;
 #endif
-    s.link.coalesce_framed_max = static_cast<std::uint32_t>(number("TBCCL_VERBS_COALESCE_FRAMED_MAX", coalesce_default, 0, 256));
+    s.link.coalesce_framed_max = static_cast<std::uint32_t>(number("BOLTCCL_VERBS_COALESCE_FRAMED_MAX", coalesce_default, 0, 256));
     if (!link_slot_bytes_allowed(slot))
-        throw tbccl::Error(tbccl::ErrorCode::InvalidArgument,
-            "invalid_argument: TBCCL_VERBS_SLOT_BYTES=" + std::to_string(slot) + " is not 4096, 16384, 65536 or 131072");
+        throw boltccl::Error(boltccl::ErrorCode::InvalidArgument,
+            "invalid_argument: BOLTCCL_VERBS_SLOT_BYTES=" + std::to_string(slot) + " is not 4096, 16384, 65536 or 131072");
     s.link.slot_bytes = static_cast<std::uint32_t>(slot);
-    s.multi = number("TBCCL_NATIVE_MULTI", 0, 0, 1) != 0;
+    s.multi = number("BOLTCCL_NATIVE_MULTI", 0, 0, 1) != 0;
     if (s.multi && s.link.idle_policy == LinkConfig::IdlePolicy::Events)
-        throw tbccl::Error(tbccl::ErrorCode::InvalidArgument, "invalid_argument: TBCCL_VERBS_IDLE_POLICY=3 (completion events) is not available with TBCCL_NATIVE_MULTI=1 (the hub)");
-    const std::uint64_t hub_channels = number("TBCCL_NATIVE_HUB_CHANNELS", s.hub_channels, 4, 256);
+        throw boltccl::Error(boltccl::ErrorCode::InvalidArgument, "invalid_argument: BOLTCCL_VERBS_IDLE_POLICY=3 (completion events) is not available with BOLTCCL_NATIVE_MULTI=1 (the hub)");
+    const std::uint64_t hub_channels = number("BOLTCCL_NATIVE_HUB_CHANNELS", s.hub_channels, 4, 256);
     if (hub_channels % 2 != 0)
-        throw tbccl::Error(tbccl::ErrorCode::InvalidArgument,
-            "invalid_argument: TBCCL_NATIVE_HUB_CHANNELS=" + std::to_string(hub_channels) + " is not an even number (a lease takes two channels)");
+        throw boltccl::Error(boltccl::ErrorCode::InvalidArgument,
+            "invalid_argument: BOLTCCL_NATIVE_HUB_CHANNELS=" + std::to_string(hub_channels) + " is not an even number (a lease takes two channels)");
     s.hub_channels = static_cast<std::uint16_t>(hub_channels);
-    s.hub_grace_ms = number("TBCCL_NATIVE_HUB_GRACE_MS", s.hub_grace_ms, 0, 60000);
+    s.hub_grace_ms = number("BOLTCCL_NATIVE_HUB_GRACE_MS", s.hub_grace_ms, 0, 60000);
     if (!m.empty()) s.factory = default_native_factory();
     return s;
 }
@@ -172,4 +174,4 @@ bool thunderbolt_rdma_device_published()
 #endif
 }
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

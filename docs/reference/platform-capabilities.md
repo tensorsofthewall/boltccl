@@ -6,8 +6,8 @@ What works where. "Validated" means exercised by the project's tests; see [Valid
 
 | Platform | Build | Memory kinds | Notes |
 |---|---|---|---|
-| Linux x86-64 | host-only, or with CUDA (`-DTBCCL_ENABLE_CUDA=ON`) | `Host`, `Cuda` | validated with an NVIDIA GPU |
-| macOS arm64 | host-only, or with Metal (`-DTBCCL_ENABLE_METAL=ON`) | `Host`, `MetalShared` | validated on Apple silicon |
+| Linux x86-64 | host-only, or with CUDA (`-DBOLTCCL_ENABLE_CUDA=ON`) | `Host`, `Cuda` | validated with an NVIDIA GPU |
+| macOS arm64 | host-only, or with Metal (`-DBOLTCCL_ENABLE_METAL=ON`) | `Host`, `MetalShared` | validated on Apple silicon |
 
 The C ABI header's layouts are pinned by static assertions for LP64 Linux and macOS (arm64 and x86-64). TCP over IPv4 is the ordinary transport; the experimental native Verbs transport (two ranks, Linux and macOS with the Thunderbolt-RDMA driver) is the only other one. Windows is neither built nor tested.
 
@@ -31,7 +31,7 @@ World sizes 1 to 4 are validated; up to 8 are accepted. The two-rank collective 
 | Float16, BFloat16 | yes | yes | no | 2 only |
 | FP8, packed INT4/FP4, anything else | byte transport only | byte transport only | byte transport only | not reducible |
 
-Only `Sum` is available through `Communicator::all_reduce` and the C `tbcclAllReduce` call accepts the valid (datatype, op) combinations of the runtime; others return `unsupported`. `Communicator::capabilities()` and `tbcclCommSupportsAllReduce` answer for a given rank, memory kind, datatype and op. See [Low-precision types and quantized payloads](../concepts/low-precision.md).
+Only `Sum` is available through `Communicator::all_reduce` and the C `boltcclAllReduce` call accepts the valid (datatype, op) combinations of the runtime; others return `unsupported`. `Communicator::capabilities()` and `boltcclCommSupportsAllReduce` answer for a given rank, memory kind, datatype and op. See [Low-precision types and quantized payloads](../concepts/low-precision.md).
 
 ## Memory-kind requirements
 

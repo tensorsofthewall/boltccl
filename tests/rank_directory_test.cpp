@@ -1,6 +1,6 @@
 // CommunicatorId and RankDirectory validation (pure functions; no sockets).
 
-#include <tbccl/rank_directory.hpp>
+#include <boltccl/rank_directory.hpp>
 
 #include "test_utils.hpp"
 
@@ -9,17 +9,17 @@
 #include <stdexcept>
 #include <string>
 
-using tbccl_test::expect;
+using boltccl_test::expect;
 
 namespace
 {
 
-    tbccl::RankDirectory make(std::size_t n, std::uint16_t base = 40000)
+    boltccl::RankDirectory make(std::size_t n, std::uint16_t base = 40000)
     {
-        tbccl::RankDirectory d;
+        boltccl::RankDirectory d;
         for (std::size_t r = 0; r < n; ++r)
         {
-            tbccl::RankEndpoint e;
+            boltccl::RankEndpoint e;
             e.rank = r;
             e.control = {"127.0.0.1", static_cast<std::uint16_t>(base + 2 * r)};
             e.data = {"127.0.0.1", static_cast<std::uint16_t>(base + 2 * r + 1)};
@@ -28,11 +28,11 @@ namespace
         return d;
     }
 
-    std::string failure(const tbccl::RankDirectory &d, std::size_t world, std::size_t rank, bool zero_ok = false)
+    std::string failure(const boltccl::RankDirectory &d, std::size_t world, std::size_t rank, bool zero_ok = false)
     {
         try
         {
-            tbccl::validate_rank_directory(d, world, rank, zero_ok);
+            boltccl::validate_rank_directory(d, world, rank, zero_ok);
         }
         catch (const std::runtime_error &e)
         {
@@ -48,23 +48,23 @@ namespace
 int main()
 {
     // CommunicatorId
-    const auto a = tbccl::CommunicatorId::generate();
-    const auto b = tbccl::CommunicatorId::generate();
+    const auto a = boltccl::CommunicatorId::generate();
+    const auto b = boltccl::CommunicatorId::generate();
     expect(!a.is_nil() && !b.is_nil(), "generated ids are never nil");
     expect(a != b, "two generated ids differ");
-    expect(tbccl::CommunicatorId::from_hex(a.to_hex()) == a, "hex round trip");
+    expect(boltccl::CommunicatorId::from_hex(a.to_hex()) == a, "hex round trip");
     expect(a.to_hex().size() == 32 && a.prefix() == a.to_hex().substr(0, 8), "hex and prefix shape");
-    expect(tbccl::CommunicatorId().is_nil() && tbccl::CommunicatorId() == tbccl::CommunicatorId(), "default id is the nil id");
-    expect(contains(([&] { try { tbccl::CommunicatorId::from_hex("abc"); } catch (const std::runtime_error &e) { return std::string(e.what()); } return std::string(); })(), "invalid_argument"), "short hex is rejected");
-    expect(contains(([&] { try { tbccl::CommunicatorId::from_hex(std::string(31, 'a') + "z"); } catch (const std::runtime_error &e) { return std::string(e.what()); } return std::string(); })(), "non-hex"), "non-hex is rejected");
+    expect(boltccl::CommunicatorId().is_nil() && boltccl::CommunicatorId() == boltccl::CommunicatorId(), "default id is the nil id");
+    expect(contains(([&] { try { boltccl::CommunicatorId::from_hex("abc"); } catch (const std::runtime_error &e) { return std::string(e.what()); } return std::string(); })(), "invalid_argument"), "short hex is rejected");
+    expect(contains(([&] { try { boltccl::CommunicatorId::from_hex(std::string(31, 'a') + "z"); } catch (const std::runtime_error &e) { return std::string(e.what()); } return std::string(); })(), "non-hex"), "non-hex is rejected");
     std::set<std::string> distinct;
-    for (int i = 0; i < 256; ++i) distinct.insert(tbccl::CommunicatorId::generate().to_hex());
+    for (int i = 0; i < 256; ++i) distinct.insert(boltccl::CommunicatorId::generate().to_hex());
     expect(distinct.size() == 256, "256 generated ids are distinct");
 
     // The connection rule
-    expect(tbccl::rank_accepts_connections(0, 2) && !tbccl::rank_accepts_connections(1, 2), "rank 1 of 2 binds nothing");
-    expect(tbccl::rank_accepts_connections(2, 4) && !tbccl::rank_accepts_connections(3, 4), "only the last rank never accepts");
-    expect(!tbccl::rank_accepts_connections(0, 1), "world_size 1 accepts nothing");
+    expect(boltccl::rank_accepts_connections(0, 2) && !boltccl::rank_accepts_connections(1, 2), "rank 1 of 2 binds nothing");
+    expect(boltccl::rank_accepts_connections(2, 4) && !boltccl::rank_accepts_connections(3, 4), "only the last rank never accepts");
+    expect(!boltccl::rank_accepts_connections(0, 1), "world_size 1 accepts nothing");
 
     // Valid directories
     for (std::size_t n = 1; n <= 4; ++n)

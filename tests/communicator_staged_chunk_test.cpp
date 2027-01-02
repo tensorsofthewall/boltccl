@@ -1,12 +1,12 @@
-// TBCCL_STAGED_CHUNK_BYTES: a staged (non-direct) memory kind moves its payload in pipelined chunks instead of one whole-payload chunk. MemoryKind::MetalShared is
+// BOLTCCL_STAGED_CHUNK_BYTES: a staged (non-direct) memory kind moves its payload in pipelined chunks instead of one whole-payload chunk. MemoryKind::MetalShared is
 // re-registered here with a provider whose backend is NOT directly transport-accessible, so every transfer takes the staged path exactly as CUDA does, and counts its
 // stage/commit calls. Run twice by ctest: without the variable (the staged transfer must remain ONE chunk, the old behaviour) and with it (the chunk count must be
 // ceil(bytes / chunk), no chunk larger than the setting, and every result byte-identical).
 
 #include "mesh_test_support.hpp"
 
-#include <tbccl/communicator.hpp>
-#include <tbccl/hetero_allreduce.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/hetero_allreduce.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -29,17 +29,17 @@ void note_chunk(std::size_t n)
     while (seen < n && !g_max_chunk.compare_exchange_weak(seen, n)) {}
 }
 
-class StagedBackend final : public tbccl::AsyncMemoryBackend
+class StagedBackend final : public boltccl::AsyncMemoryBackend
 {
 public:
     StagedBackend(void *data, std::size_t bytes) : data_(static_cast<std::uint8_t *>(data)), bytes_(bytes) {}
-    void stage_source_chunk(const tbccl::Chunk &chunk, void *staging) override
+    void stage_source_chunk(const boltccl::Chunk &chunk, void *staging) override
     {
         ++g_stage_calls;
         note_chunk(chunk.size);
         std::memcpy(staging, data_ + chunk.offset, chunk.size);
     }
-    void commit_destination_chunk(const tbccl::Chunk &chunk, const void *staging) override
+    void commit_destination_chunk(const boltccl::Chunk &chunk, const void *staging) override
     {
         ++g_commit_calls;
         note_chunk(chunk.size);
@@ -53,11 +53,11 @@ private:
     std::size_t bytes_;
 };
 
-class FloatSum final : public tbccl::LocalReduceBackend
+class FloatSum final : public boltccl::LocalReduceBackend
 {
 public:
     FloatSum(std::uint8_t *local, const std::uint8_t *peer) : local_(local), peer_(peer) {}
-    void reduce_sum(std::size_t count, tbccl::DataType) override
+    void reduce_sum(std::size_t count, boltccl::DataType) override
     {
         float *a = reinterpret_cast<float *>(local_);
         const float *b = reinterpret_cast<const float *>(peer_);
@@ -69,12 +69,12 @@ private:
     const std::uint8_t *peer_;
 };
 
-class StagedProvider final : public tbccl::ExternalMemoryProvider
+class StagedProvider final : public boltccl::ExternalMemoryProvider
 {
 public:
-    explicit StagedProvider(const tbccl::BufferView &b) : primary_(b.data, b.bytes), bytes_(b.bytes) {}
-    tbccl::AsyncMemoryBackend &primary_backend() override { return primary_; }
-    tbccl::AsyncMemoryBackend &scratch_backend() override
+    explicit StagedProvider(const boltccl::BufferView &b) : primary_(b.data, b.bytes), bytes_(b.bytes) {}
+    boltccl::AsyncMemoryBackend &primary_backend() override { return primary_; }
+    boltccl::AsyncMemoryBackend &scratch_backend() override
     {
         if (!scratch_)
         {
@@ -83,7 +83,7 @@ public:
         }
         return *scratch_;
     }
-    tbccl::LocalReduceBackend &reduce_backend() override
+    boltccl::LocalReduceBackend &reduce_backend() override
     {
         scratch_backend();
         reduce_ = std::make_unique<FloatSum>(primary_.data(), storage_.data());
@@ -100,11 +100,11 @@ private:
 
 std::size_t configured_chunk()
 {
-    const char *e = std::getenv("TBCCL_STAGED_CHUNK_BYTES");
+    const char *e = std::getenv("BOLTCCL_STAGED_CHUNK_BYTES");
     return e && *e ? static_cast<std::size_t>(std::strtoull(e, nullptr, 10)) : 0;
 }
 
-tbccl::BufferView view(std::vector<std::uint8_t> &v) { return {tbccl::MemoryKind::MetalShared, v.data(), v.size(), -1}; }
+boltccl::BufferView view(std::vector<std::uint8_t> &v) { return {boltccl::MemoryKind::MetalShared, v.data(), v.size(), -1}; }
 std::uint8_t pat(std::size_t rank, std::size_t seq, std::size_t j) { return static_cast<std::uint8_t>(rank * 53 + seq * 17 + j * 11 + (j >> 10) * 5 + 3); }
 
 std::uint64_t expected_chunks(std::size_t bytes)
@@ -121,7 +121,7 @@ void reset_counters()
 }
 
 // One send/recv of `bytes` rank 0 -> rank 1: the sender stages ceil(bytes/chunk) chunks, the receiver commits as many, contents identical.
-void p2p_case(tbccl::Communicator &comm, std::size_t rank, std::size_t bytes, std::size_t seq)
+void p2p_case(boltccl::Communicator &comm, std::size_t rank, std::size_t bytes, std::size_t seq)
 {
     comm.barrier().wait();
     if (rank == 0) reset_counters();
@@ -130,11 +130,11 @@ void p2p_case(tbccl::Communicator &comm, std::size_t rank, std::size_t bytes, st
     if (rank == 0)
     {
         for (std::size_t j = 0; j < bytes; ++j) buf[j] = pat(0, seq, j);
-        comm.send(view(buf), bytes, tbccl::DataType::UInt8, 1).wait();
+        comm.send(view(buf), bytes, boltccl::DataType::UInt8, 1).wait();
     }
     else
     {
-        comm.recv(view(buf), bytes, tbccl::DataType::UInt8, 0).wait();
+        comm.recv(view(buf), bytes, boltccl::DataType::UInt8, 0).wait();
         for (std::size_t j = 0; j < bytes; ++j) expect(buf[j] == pat(0, seq, j), "p2p byte " + std::to_string(j) + " of " + std::to_string(bytes));
     }
     comm.barrier().wait();
@@ -146,14 +146,14 @@ void p2p_case(tbccl::Communicator &comm, std::size_t rank, std::size_t bytes, st
     }
 }
 
-void collectives_case(tbccl::Communicator &comm, std::size_t rank)
+void collectives_case(boltccl::Communicator &comm, std::size_t rank)
 {
     const std::size_t bytes = std::size_t{3} << 20, elems = bytes / 4;
     {   // all_reduce: float32 SUM of (rank + 1) * k
         std::vector<std::uint8_t> raw(bytes);
         float *f = reinterpret_cast<float *>(raw.data());
         for (std::size_t i = 0; i < elems; ++i) f[i] = static_cast<float>((rank + 1) * ((i % 97) + 1));
-        comm.all_reduce(view(raw), view(raw), elems, tbccl::DataType::Float32, tbccl::ReduceOp::Sum).wait();
+        comm.all_reduce(view(raw), view(raw), elems, boltccl::DataType::Float32, boltccl::ReduceOp::Sum).wait();
         for (std::size_t i = 0; i < elems; ++i) expect(f[i] == static_cast<float>(3 * ((i % 97) + 1)), "all_reduce element " + std::to_string(i));
     }
     for (std::size_t root = 0; root < 2; ++root)
@@ -174,7 +174,7 @@ void collectives_case(tbccl::Communicator &comm, std::size_t rank)
 
 // N=3: point-to-point is the only operation that reads the setting beyond N=2 (the N>2 collectives post their transfers with one chunk). A ring of sends/receives between three
 // ranks, all posted before any wait, must deliver identical bytes with the expected number of chunks; a tree broadcast must be unaffected (one chunk per transfer).
-void three_rank_case(tbccl::Communicator &comm, std::size_t rank)
+void three_rank_case(boltccl::Communicator &comm, std::size_t rank)
 {
     const std::size_t world = 3, next = (rank + 1) % world, prev = (rank + world - 1) % world;
     for (std::size_t bytes : {std::size_t{100000}, (std::size_t{2} << 20) + 12345})
@@ -184,8 +184,8 @@ void three_rank_case(tbccl::Communicator &comm, std::size_t rank)
         comm.barrier().wait();
         std::vector<std::uint8_t> out(bytes), in(bytes, 0);
         for (std::size_t j = 0; j < bytes; ++j) out[j] = pat(rank, 900 + bytes % 7, j);
-        auto sent = comm.send(view(out), bytes, tbccl::DataType::UInt8, next);
-        auto got = comm.recv(view(in), bytes, tbccl::DataType::UInt8, prev);
+        auto sent = comm.send(view(out), bytes, boltccl::DataType::UInt8, next);
+        auto got = comm.recv(view(in), bytes, boltccl::DataType::UInt8, prev);
         got.wait();
         sent.wait();
         for (std::size_t j = 0; j < bytes; ++j) expect(in[j] == pat(prev, 900 + bytes % 7, j), "ring byte " + std::to_string(j) + " of " + std::to_string(bytes));
@@ -214,13 +214,13 @@ int main()
 {
     try
     {
-        tbccl::register_memory_provider_factory(tbccl::MemoryKind::MetalShared, [](const tbccl::BufferView &b, const tbccl::ExecutionContext &) -> std::unique_ptr<tbccl::ExternalMemoryProvider> {
+        boltccl::register_memory_provider_factory(boltccl::MemoryKind::MetalShared, [](const boltccl::BufferView &b, const boltccl::ExecutionContext &) -> std::unique_ptr<boltccl::ExternalMemoryProvider> {
             return std::make_unique<StagedProvider>(b);
         });
-        std::printf("TBCCL_STAGED_CHUNK_BYTES=%zu\n", configured_chunk());
+        std::printf("BOLTCCL_STAGED_CHUNK_BYTES=%zu\n", configured_chunk());
         {
             World w(2);
-            w.run([](std::size_t rank, tbccl::Communicator &comm) {
+            w.run([](std::size_t rank, boltccl::Communicator &comm) {
                 std::size_t seq = 0;
                 for (std::size_t bytes : {std::size_t{1}, std::size_t{4096}, std::size_t{100000}, std::size_t{1} << 20, (std::size_t{3} << 20) + 12345, std::size_t{9} << 20})
                     p2p_case(comm, rank, bytes, seq++);
@@ -231,18 +231,18 @@ int main()
         }
         {
             World w(3);
-            w.run([](std::size_t rank, tbccl::Communicator &comm) { three_rank_case(comm, rank); });
+            w.run([](std::size_t rank, boltccl::Communicator &comm) { three_rank_case(comm, rank); });
             std::printf("three-rank point-to-point and broadcast ok\n");
         }
         {
             // a chunked staged send to a silent peer, then abort: the Work becomes terminal in bounded time and the communicator (with its staging thread) is destroyed
             World w(2);
-            w.run([](std::size_t rank, tbccl::Communicator &comm) {
+            w.run([](std::size_t rank, boltccl::Communicator &comm) {
                 if (rank == 0)
                 {
                     const std::size_t bytes = std::size_t{64} << 20;
                     std::vector<std::uint8_t> buf(bytes, 7);
-                    auto work = comm.send(view(buf), bytes, tbccl::DataType::UInt8, 1);
+                    auto work = comm.send(view(buf), bytes, boltccl::DataType::UInt8, 1);
                     std::this_thread::sleep_for(std::chrono::milliseconds(150));
                     comm.abort("test abort during a staged send");
                     expect(work.wait_for(std::chrono::seconds(20)), "staged send still pending 20 s after abort");

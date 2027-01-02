@@ -1,10 +1,10 @@
-#include <tbccl/reduction.hpp>
+#include <boltccl/reduction.hpp>
 
 #include <cstdint>
 #include <stdexcept>
 #include <string>
 
-namespace tbccl
+namespace boltccl
 {
 
     std::size_t datatype_size(DataType datatype)
@@ -118,4 +118,4 @@ namespace tbccl
             " (supported ops for this dtype: " + supported + ")");
     }
 
-} // namespace tbccl
+} // namespace boltccl

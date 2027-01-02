@@ -7,15 +7,15 @@
 #include "subrange_backend.hpp"
 #include "wire_protocol.hpp"
 
-#include <tbccl/error.hpp>
-#include <tbccl/communicator.hpp>
+#include <boltccl/error.hpp>
+#include <boltccl/communicator.hpp>
 
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <stdexcept>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 namespace
@@ -520,4 +520,4 @@ void run_all_reduce(
     }
 }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

@@ -1,8 +1,8 @@
-#include <tbccl/world.hpp>
+#include <boltccl/world.hpp>
 
 #include "ring_executor.hpp"
 
-namespace tbccl
+namespace boltccl
 {
 
     // Defined here, not inline in world.hpp, because ring_executor_ is
@@ -16,4 +16,4 @@ namespace tbccl
 
     World::~World() = default;
 
-} // namespace tbccl
+} // namespace boltccl

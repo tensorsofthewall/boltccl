@@ -1,4 +1,4 @@
-"""CSV results: tb_pingpong, latency_sweep raw files, tbccl_collective_bench and tbccl_tensor_transfer_bench."""
+"""CSV results: tb_pingpong, latency_sweep raw files, boltccl_collective_bench and boltccl_tensor_transfer_bench."""
 from __future__ import annotations
 
 import csv

@@ -1,12 +1,12 @@
 // the CUDA diagnostics work regression tests for benchmarks/tensor/cuda_sync_bench.cu
-// (, items 48-49). Only built/run when TBCCL_ENABLE_CUDA is on
+// (, items 48-49). Only built/run when BOLTCCL_ENABLE_CUDA is on
 // and only meaningful with a CUDA device present at runtime.
 //
 // cuda_sync_bench is a standalone diagnostic tool (a plain main(),
 // not a library), so -- exactly as the CUDA synchronization-audit work's
-// tests/tensor_timing_scope_test.cpp did for tbccl_tensor_transfer_bench
+// tests/tensor_timing_scope_test.cpp did for boltccl_tensor_transfer_bench
 // -- this spawns the actual compiled binary (its path injected via
-// the TBCCL_CUDA_SYNC_BENCH_PATH compile definition) and inspects its
+// the BOLTCCL_CUDA_SYNC_BENCH_PATH compile definition) and inspects its
 // observable behavior: exit code and, where relevant, stderr text.
 // The tool's own internal correctness checks (byte-exact readback
 // against the deterministic pattern, added in CUDA diagnostics) are what
@@ -14,8 +14,8 @@
 // return before GPU output was ready" (Part 49) -- a nonzero exit
 // code here means that check failed and threw.
 
-#ifndef TBCCL_CUDA_SYNC_BENCH_PATH
-#error "TBCCL_CUDA_SYNC_BENCH_PATH must be defined (see CMakeLists.txt)"
+#ifndef BOLTCCL_CUDA_SYNC_BENCH_PATH
+#error "BOLTCCL_CUDA_SYNC_BENCH_PATH must be defined (see CMakeLists.txt)"
 #endif
 
 #include <fcntl.h>
@@ -64,7 +64,7 @@ namespace
             }
 
             std::vector<char *> argv;
-            argv.push_back(const_cast<char *>(TBCCL_CUDA_SYNC_BENCH_PATH));
+            argv.push_back(const_cast<char *>(BOLTCCL_CUDA_SYNC_BENCH_PATH));
 
             for (const auto &argument : args)
             {
@@ -73,7 +73,7 @@ namespace
 
             argv.push_back(nullptr);
 
-            execv(TBCCL_CUDA_SYNC_BENCH_PATH, argv.data());
+            execv(BOLTCCL_CUDA_SYNC_BENCH_PATH, argv.data());
             _exit(127);
         }
 

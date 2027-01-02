@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read-only diagnostic for a direct Thunderbolt IP link between two computers.
 
-Standard library only: it needs neither TBCCL, PyTorch, vLLM nor Exo. It looks at
+Standard library only: it needs neither BoltCCL, PyTorch, vLLM nor Exo. It looks at
 the controller, the network interface, its addresses and MTU, the route to the
 peer, ICMP and (optionally) a TCP connection, and prints what it found.
 
@@ -37,7 +37,7 @@ import sys
 import time
 
 PASS, WARN, FAIL, INFO, SKIP = "PASS", "WARN", "FAIL", "INFO", "SKIP"
-SCHEMA = "tbccl-thunderbolt-link-doctor/1"
+SCHEMA = "boltccl-thunderbolt-link-doctor/1"
 MAC_RE = re.compile(r"\b([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})\b")
 LINK_LOCAL_RE = re.compile(r"\bfe80::[0-9a-fA-F:]+")
 MAC_FIREWALL = "/usr/libexec/ApplicationFirewall/socketfilterfw"
@@ -550,7 +550,7 @@ def check_ping(host, report, facts, peer, system):
 
 
 def tcp_check(peer, port, timeout=5.0, connect=socket.create_connection):
-    token = ("tbccl-link-doctor-%d" % os.getpid()).encode()
+    token = ("boltccl-link-doctor-%d" % os.getpid()).encode()
     try:
         with connect((peer, port), timeout=timeout) as s:
             s.sendall(token)

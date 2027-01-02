@@ -1,5 +1,5 @@
 // Producer/consumer ordering of CUDA memory through the Communicator, run as TWO PROCESSES (one rank each, same GPU, loopback) so that every rank can have its own
-// TBCCL_STAGED_CHUNK_BYTES. Kernels produce the send data asynchronously on a user stream and the send is submitted without synchronising; received data is consumed by
+// BOLTCCL_STAGED_CHUNK_BYTES. Kernels produce the send data asynchronously on a user stream and the send is submitted without synchronising; received data is consumed by
 // kernels without any host synchronisation after Work::wait(); a slow kernel that still reads a buffer is ordered before the receive that overwrites it.
 //
 //   communicator_cuda_stream_chunk_test --rank <0|1> --port <p> [--scenarios a,b,...]
@@ -7,8 +7,8 @@
 // Scenarios: zero, producer, delayed, outstanding, war, repeated, collectives, abort. Every check prints one line; the exit status is non-zero if any check failed.
 // Both ranks must run the same scenario list. See tests/communicator_cuda_stream_chunk_test.sh for the driver that starts the two ranks.
 
-#include <tbccl/communicator.hpp>
-#include <tbccl/cuda_support.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/cuda_support.hpp>
 
 #include <cuda_runtime.h>
 
@@ -111,8 +111,8 @@ struct Dev
     float *f32() { return static_cast<float *>(p); }
 };
 
-tbccl::BufferView view(Dev &d) { return {tbccl::MemoryKind::Cuda, d.p, d.bytes, 0}; }
-tbccl::ExecutionContext ctx(Stream &s) { return {tbccl::ExecutionContextKind::CudaStream, s.s}; }
+boltccl::BufferView view(Dev &d) { return {boltccl::MemoryKind::Cuda, d.p, d.bytes, 0}; }
+boltccl::ExecutionContext ctx(Stream &s) { return {boltccl::ExecutionContextKind::CudaStream, s.s}; }
 
 void fill(Dev &d, std::uint32_t seed, Stream &s, unsigned long long spin_cycles = 0)
 {
@@ -150,7 +150,7 @@ std::string str(std::size_t n) { return std::to_string(n); }
 
 double us_since(Clock::time_point t) { return std::chrono::duration<double, std::micro>(Clock::now() - t).count(); }
 
-void wait_ok(tbccl::Work &w, const std::string &what)
+void wait_ok(boltccl::Work &w, const std::string &what)
 {
     w.wait();
     check(!w.has_error(), what + ": " + w.error());
@@ -159,7 +159,7 @@ void wait_ok(tbccl::Work &w, const std::string &what)
 const std::vector<std::size_t> kSizes = {1, 4097, 64 * KiB, 256 * KiB, 300000, 512 * KiB + 3, MiB, MiB + 12347, 3 * MiB + 1, 9 * MiB};
 
 // The sender produces with a (delayed) kernel and submits at once; the receiver consumes with a kernel right after wait(). Both directions.
-void scenario_producer(tbccl::Communicator &comm, std::size_t rank, bool delayed)
+void scenario_producer(boltccl::Communicator &comm, std::size_t rank, bool delayed)
 {
     const unsigned long long spin = (delayed ? 250 : 20) * kCyclesPerMs;
     std::uint32_t seed = delayed ? 40 : 10;
@@ -179,7 +179,7 @@ void scenario_producer(tbccl::Communicator &comm, std::size_t rank, bool delayed
                 fill(buf, seed, a, spin);
                 CU(cudaEventRecord(done, a.s));
                 const auto t0 = Clock::now();
-                auto w = comm.send(view(buf), size, tbccl::DataType::UInt8, receiver, ctx(a)); // no synchronisation between the kernel launch and the submission
+                auto w = comm.send(view(buf), size, boltccl::DataType::UInt8, receiver, ctx(a)); // no synchronisation between the kernel launch and the submission
                 const double submit_us = us_since(t0);
                 wait_ok(w, "send " + str(size));
                 const double total_us = us_since(t0);
@@ -192,7 +192,7 @@ void scenario_producer(tbccl::Communicator &comm, std::size_t rank, bool delayed
                 Stream b;
                 Dev buf(size);
                 CU(cudaMemsetAsync(buf.p, 0xEE, size, b.s));
-                auto w = comm.recv(view(buf), size, tbccl::DataType::UInt8, sender, ctx(b));
+                auto w = comm.recv(view(buf), size, boltccl::DataType::UInt8, sender, ctx(b));
                 wait_ok(w, "recv " + str(size));
                 check(bad_bytes(buf, seed) == 0, "recv " + str(size) + ": consumer kernel after wait() saw wrong bytes");
             }
@@ -201,13 +201,13 @@ void scenario_producer(tbccl::Communicator &comm, std::size_t rank, bool delayed
 }
 
 // Several transfers in flight at once, each from its own producer stream; waited in a different order than submitted.
-void scenario_outstanding(tbccl::Communicator &comm, std::size_t rank)
+void scenario_outstanding(boltccl::Communicator &comm, std::size_t rank)
 {
     const std::vector<std::size_t> sizes = {300000, MiB, MiB + 12347, 5 * MiB, 4097, 2 * MiB};
     comm.barrier().wait();
     std::vector<std::unique_ptr<Stream>> streams;
     std::vector<std::unique_ptr<Dev>> bufs;
-    std::vector<tbccl::Work> works;
+    std::vector<boltccl::Work> works;
     for (std::size_t k = 0; k < sizes.size(); ++k)
     {
         streams.push_back(std::make_unique<Stream>());
@@ -215,11 +215,11 @@ void scenario_outstanding(tbccl::Communicator &comm, std::size_t rank)
         if (rank == 0)
         {
             fill(*bufs[k], 70 + static_cast<std::uint32_t>(k), *streams[k], (5 + 10 * (sizes.size() - k)) * kCyclesPerMs);
-            works.push_back(comm.send(view(*bufs[k]), sizes[k], tbccl::DataType::UInt8, 1, ctx(*streams[k])));
+            works.push_back(comm.send(view(*bufs[k]), sizes[k], boltccl::DataType::UInt8, 1, ctx(*streams[k])));
         }
         else
         {
-            works.push_back(comm.recv(view(*bufs[k]), sizes[k], tbccl::DataType::UInt8, 0, ctx(*streams[k])));
+            works.push_back(comm.recv(view(*bufs[k]), sizes[k], boltccl::DataType::UInt8, 0, ctx(*streams[k])));
         }
     }
     for (std::size_t k = sizes.size(); k-- > 0;)
@@ -231,7 +231,7 @@ void scenario_outstanding(tbccl::Communicator &comm, std::size_t rank)
 }
 
 // Write-after-read: a slow kernel on the receive's stream reads the buffer; the receive (same stream) must not overwrite it before that kernel is done.
-void scenario_war(tbccl::Communicator &comm, std::size_t rank)
+void scenario_war(boltccl::Communicator &comm, std::size_t rank)
 {
     for (std::size_t size : {std::size_t{300000}, MiB + 12347, 4 * MiB})
     {
@@ -242,7 +242,7 @@ void scenario_war(tbccl::Communicator &comm, std::size_t rank)
             Stream s;
             fill(buf, 91, s);
             CU(cudaStreamSynchronize(s.s));
-            auto w = comm.send(view(buf), size, tbccl::DataType::UInt8, 1);
+            auto w = comm.send(view(buf), size, boltccl::DataType::UInt8, 1);
             wait_ok(w, "war send " + str(size));
         }
         else
@@ -252,7 +252,7 @@ void scenario_war(tbccl::Communicator &comm, std::size_t rank)
             fill(buf, 90, s);
             CU(cudaStreamSynchronize(s.s));
             k_slow_copy<<<64, 256, 0, s.s>>>(buf.u8(), snapshot.u8(), size, 60 * kCyclesPerMs);
-            auto w = comm.recv(view(buf), size, tbccl::DataType::UInt8, 0, ctx(s));
+            auto w = comm.recv(view(buf), size, boltccl::DataType::UInt8, 0, ctx(s));
             wait_ok(w, "war recv " + str(size));
             CU(cudaStreamSynchronize(s.s));
             check(bad_bytes(snapshot, 90) == 0, "war " + str(size) + ": the earlier kernel read data overwritten by the receive");
@@ -263,10 +263,10 @@ void scenario_war(tbccl::Communicator &comm, std::size_t rank)
 }
 
 // Many operations back to back, alternating direction and size; the staging block must stay bounded.
-void scenario_repeated(tbccl::Communicator &comm, std::size_t rank)
+void scenario_repeated(boltccl::Communicator &comm, std::size_t rank)
 {
     const std::vector<std::size_t> sizes = {MiB + 12347, 256 * KiB, 4 * MiB + 5, 4097, 2 * MiB};
-    const char *env = std::getenv("TBCCL_STAGED_CHUNK_BYTES");
+    const char *env = std::getenv("BOLTCCL_STAGED_CHUNK_BYTES");
     const std::size_t chunk = env && *env ? static_cast<std::size_t>(std::strtoull(env, nullptr, 10)) : 0;
     std::size_t max_size = 9 * MiB; // the block is shared by every scenario of this run, so the largest payload of ANY scenario sets the unchunked capacity
     for (std::size_t n : sizes) max_size = std::max(max_size, n);
@@ -281,18 +281,18 @@ void scenario_repeated(tbccl::Communicator &comm, std::size_t rank)
         if (rank == sender)
         {
             fill(buf, seed, s);
-            auto w = comm.send(view(buf), size, tbccl::DataType::UInt8, receiver, ctx(s));
+            auto w = comm.send(view(buf), size, boltccl::DataType::UInt8, receiver, ctx(s));
             wait_ok(w, "repeated send " + str(static_cast<std::size_t>(i)));
         }
         else
         {
-            auto w = comm.recv(view(buf), size, tbccl::DataType::UInt8, sender, ctx(s));
+            auto w = comm.recv(view(buf), size, boltccl::DataType::UInt8, sender, ctx(s));
             wait_ok(w, "repeated recv " + str(static_cast<std::size_t>(i)));
             check(bad_bytes(buf, seed) == 0, "repeated recv " + str(static_cast<std::size_t>(i)) + " has wrong bytes");
         }
     }
-    tbccl::CudaStagingStats st;
-    check(tbccl::cuda_staging_stats(comm, st), "staging stats available");
+    boltccl::CudaStagingStats st;
+    check(boltccl::cuda_staging_stats(comm, st), "staging stats available");
     const std::size_t bound = chunk != 0 ? std::min(chunk, max_size) : max_size;
     check(st.pinned_peak_capacity <= bound, "pinned peak capacity " + str(st.pinned_peak_capacity) + " exceeds " + str(bound));
     std::printf("ok repeated rank=%zu pinned_alloc=%llu pinned_free=%llu pinned_peak=%llu scratch_alloc=%llu chunk_env=%zu\n", rank, static_cast<unsigned long long>(st.pinned_alloc_count),
@@ -300,7 +300,7 @@ void scenario_repeated(tbccl::Communicator &comm, std::size_t rank)
 }
 
 // all_reduce / broadcast / all_gather on device memory, produced by kernels and consumed without host synchronisation.
-void scenario_collectives(tbccl::Communicator &comm, std::size_t rank)
+void scenario_collectives(boltccl::Communicator &comm, std::size_t rank)
 {
     for (std::size_t size : {std::size_t{4}, 256 * KiB, (3 * MiB + 12348), 9 * MiB})
     {
@@ -310,7 +310,7 @@ void scenario_collectives(tbccl::Communicator &comm, std::size_t rank)
             Dev buf(size);
             k_spin<<<1, 1, 0, s.s>>>(15 * kCyclesPerMs);
             k_fill_f32<<<256, 256, 0, s.s>>>(buf.f32(), size / 4, static_cast<float>(rank + 1));
-            auto w = comm.all_reduce(view(buf), view(buf), size / 4, tbccl::DataType::Float32, tbccl::ReduceOp::Sum, ctx(s));
+            auto w = comm.all_reduce(view(buf), view(buf), size / 4, boltccl::DataType::Float32, boltccl::ReduceOp::Sum, ctx(s));
             wait_ok(w, "all_reduce " + str(size));
             check(bad_f32(buf, 3.0f) == 0, "all_reduce " + str(size) + ": wrong sum");
         }
@@ -337,7 +337,7 @@ void scenario_collectives(tbccl::Communicator &comm, std::size_t rank)
 }
 
 // A zero-length device transfer: whatever the outcome, it must be the same for every chunk setting and must not wedge the communicator.
-void scenario_zero(tbccl::Communicator &comm, std::size_t rank)
+void scenario_zero(boltccl::Communicator &comm, std::size_t rank)
 {
     comm.barrier().wait();
     Dev buf(1);
@@ -346,15 +346,15 @@ void scenario_zero(tbccl::Communicator &comm, std::size_t rank)
     {
         if (rank == 0)
         {
-            tbccl::BufferView v{tbccl::MemoryKind::Cuda, buf.p, 0, 0};
-            auto w = comm.send(v, 0, tbccl::DataType::UInt8, 1);
+            boltccl::BufferView v{boltccl::MemoryKind::Cuda, buf.p, 0, 0};
+            auto w = comm.send(v, 0, boltccl::DataType::UInt8, 1);
             w.wait();
             if (w.has_error()) outcome = "error: " + w.error();
         }
         else
         {
-            tbccl::BufferView v{tbccl::MemoryKind::Cuda, buf.p, 0, 0};
-            auto w = comm.recv(v, 0, tbccl::DataType::UInt8, 0);
+            boltccl::BufferView v{boltccl::MemoryKind::Cuda, buf.p, 0, 0};
+            auto w = comm.recv(v, 0, boltccl::DataType::UInt8, 0);
             w.wait();
             if (w.has_error()) outcome = "error: " + w.error();
         }
@@ -372,12 +372,12 @@ void scenario_zero(tbccl::Communicator &comm, std::size_t rank)
         if (rank == 0)
         {
             fill(b, 5, s);
-            auto w = comm.send(view(b), 4097, tbccl::DataType::UInt8, 1, ctx(s));
+            auto w = comm.send(view(b), 4097, boltccl::DataType::UInt8, 1, ctx(s));
             wait_ok(w, "send after zero-length");
         }
         else
         {
-            auto w = comm.recv(view(b), 4097, tbccl::DataType::UInt8, 0, ctx(s));
+            auto w = comm.recv(view(b), 4097, boltccl::DataType::UInt8, 0, ctx(s));
             wait_ok(w, "recv after zero-length");
             check(bad_bytes(b, 5) == 0, "bytes after zero-length");
         }
@@ -389,7 +389,7 @@ void scenario_zero(tbccl::Communicator &comm, std::size_t rank)
 }
 
 // Abort while a chunked device send has no receiver. Last scenario: the communicator is dead afterwards.
-void scenario_abort(tbccl::Communicator &comm, std::size_t rank)
+void scenario_abort(boltccl::Communicator &comm, std::size_t rank)
 {
     comm.barrier().wait();
     if (rank == 0)
@@ -399,7 +399,7 @@ void scenario_abort(tbccl::Communicator &comm, std::size_t rank)
         Dev buf(size);
         fill(buf, 7, s);
         CU(cudaStreamSynchronize(s.s));
-        auto w = comm.send(view(buf), size, tbccl::DataType::UInt8, 1, ctx(s));
+        auto w = comm.send(view(buf), size, boltccl::DataType::UInt8, 1, ctx(s));
         std::this_thread::sleep_for(std::chrono::milliseconds(150));
         const auto t0 = Clock::now();
         comm.abort("test abort during a staged device send");
@@ -437,17 +437,17 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "usage: communicator_cuda_stream_chunk_test --rank 0|1 --port P [--scenarios list]\n");
         return 2;
     }
-    const char *env = std::getenv("TBCCL_STAGED_CHUNK_BYTES");
-    std::printf("rank %ld TBCCL_STAGED_CHUNK_BYTES=%s\n", rank, env ? (*env ? env : "(empty)") : "(unset)");
+    const char *env = std::getenv("BOLTCCL_STAGED_CHUNK_BYTES");
+    std::printf("rank %ld BOLTCCL_STAGED_CHUNK_BYTES=%s\n", rank, env ? (*env ? env : "(empty)") : "(unset)");
     try
     {
-        tbccl::register_cuda_support();
+        boltccl::register_cuda_support();
         CU(cudaSetDevice(0));
         CU(cudaFree(nullptr));
-        tbccl::CommunicatorOptions opts;
+        boltccl::CommunicatorOptions opts;
         opts.rank = static_cast<std::size_t>(rank);
         opts.peers = {{"127.0.0.1", static_cast<std::uint16_t>(port)}, {"127.0.0.1", static_cast<std::uint16_t>(port + 1)}};
-        auto comm = tbccl::Communicator::create(opts);
+        auto comm = boltccl::Communicator::create(opts);
         const std::size_t r = static_cast<std::size_t>(rank);
         std::stringstream list(scenarios);
         std::string name;

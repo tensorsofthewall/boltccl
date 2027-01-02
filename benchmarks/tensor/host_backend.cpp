@@ -1,12 +1,12 @@
 #include "host_backend.hpp"
 
-#include <tbccl/world.hpp>
+#include <boltccl/world.hpp>
 
 #include <memory>
 #include <stdexcept>
 #include <vector>
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
 namespace
@@ -78,13 +78,13 @@ namespace
             return destination_.data();
         }
 
-        void host_send_data(tbccl::World &world, std::size_t peer) override
+        void host_send_data(boltccl::World &world, std::size_t peer) override
         {
             require_allocated("host_send_data");
             world.send(peer, source_.data(), source_.size());
         }
 
-        void host_recv_data(tbccl::World &world, std::size_t peer) override
+        void host_recv_data(boltccl::World &world, std::size_t peer) override
         {
             require_allocated("host_recv_data");
             world.recv(peer, destination_.data(), destination_.size());
@@ -150,4 +150,4 @@ std::unique_ptr<TensorBackend> make_host_backend()
     return std::make_unique<HostBackend>();
 }
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

@@ -23,9 +23,9 @@
 
 namespace
 {
-    using tbccl_bench::tensor::BackendKind;
-    using tbccl_bench::tensor::HostReduceBackend;
-    using tbccl_bench::tensor::make_backend;
+    using boltccl_bench::tensor::BackendKind;
+    using boltccl_bench::tensor::HostReduceBackend;
+    using boltccl_bench::tensor::make_backend;
 
     void expect(bool condition, const std::string &message)
     {
@@ -46,7 +46,7 @@ namespace
     // value," independent of the normal network-receive role that buffer
     // plays in n2_all_reduce_tensor().
     void fill_metal_shared(
-        tbccl_bench::tensor::TensorBackend &backend,
+        boltccl_bench::tensor::TensorBackend &backend,
         std::uint32_t seed, std::uint32_t modulus, std::size_t count)
     {
         auto *data = static_cast<float *>(backend.destination_staging_data());
@@ -62,7 +62,7 @@ namespace
     {
         const std::size_t bytes = count * sizeof(float);
 
-        expect(tbccl_bench::tensor::backend_kind_available(BackendKind::MetalShared),
+        expect(boltccl_bench::tensor::backend_kind_available(BackendKind::MetalShared),
                "metal-shared backend must be available in this build");
 
         auto backend_local = make_backend(BackendKind::MetalShared);
@@ -86,7 +86,7 @@ namespace
         HostReduceBackend reduce(
             backend_local->destination_staging_data(),
             backend_peer->destination_staging_data());
-        reduce.reduce_sum(count, tbccl::DataType::Float32);
+        reduce.reduce_sum(count, boltccl::DataType::Float32);
 
         const auto *result =
             static_cast<const float *>(backend_local->destination_staging_data());
@@ -176,7 +176,7 @@ namespace
             HostReduceBackend reduce(
                 backend_local->destination_staging_data(),
                 backend_peer->destination_staging_data());
-            reduce.reduce_sum(kCount, tbccl::DataType::Float32);
+            reduce.reduce_sum(kCount, boltccl::DataType::Float32);
 
             const auto *result =
                 static_cast<const float *>(backend_local->destination_staging_data());

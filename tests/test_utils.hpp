@@ -6,8 +6,8 @@
 // files may include this instead of duplicating it further; existing
 // ones are left as-is rather than churned for the sake of it.
 
-#include <tbccl/tcp_world.hpp>
-#include <tbccl/world.hpp>
+#include <boltccl/tcp_world.hpp>
+#include <boltccl/world.hpp>
 
 #include <chrono>
 #include <cstdint>
@@ -18,7 +18,7 @@
 #include <thread>
 #include <vector>
 
-namespace tbccl_test
+namespace boltccl_test
 {
 
     inline void expect(bool condition, const std::string &message)
@@ -29,11 +29,11 @@ namespace tbccl_test
         }
     }
 
-    inline std::vector<tbccl::PeerEndpoint> make_local_peers(
+    inline std::vector<boltccl::PeerEndpoint> make_local_peers(
         std::uint16_t base_port,
         std::size_t count)
     {
-        std::vector<tbccl::PeerEndpoint> peers;
+        std::vector<boltccl::PeerEndpoint> peers;
 
         for (std::size_t i = 0; i < count; ++i)
         {
@@ -45,12 +45,12 @@ namespace tbccl_test
         return peers;
     }
 
-    inline tbccl::TcpWorldOptions make_options(
+    inline boltccl::TcpWorldOptions make_options(
         std::size_t rank,
-        const std::vector<tbccl::PeerEndpoint> &peers,
+        const std::vector<boltccl::PeerEndpoint> &peers,
         int timeout_ms = 5000)
     {
-        tbccl::TcpWorldOptions options;
+        boltccl::TcpWorldOptions options;
 
         options.rank = rank;
         options.peers = peers;
@@ -60,13 +60,13 @@ namespace tbccl_test
     }
 
     inline void run_rank(
-        const tbccl::TcpWorldOptions &options,
-        const std::function<void(tbccl::World &)> &body,
+        const boltccl::TcpWorldOptions &options,
+        const std::function<void(boltccl::World &)> &body,
         std::exception_ptr &out_exception)
     {
         try
         {
-            auto world = tbccl::create_tcp_world(options);
+            auto world = boltccl::create_tcp_world(options);
             body(*world);
         }
         catch (...)
@@ -132,4 +132,4 @@ namespace tbccl_test
         return buffer;
     }
 
-} // namespace tbccl_test
+} // namespace boltccl_test

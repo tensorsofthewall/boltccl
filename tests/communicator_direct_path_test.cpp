@@ -1,10 +1,10 @@
-// Direct-access memory ignores TBCCL_STAGED_CHUNK_BYTES. MemoryKind::MetalShared is re-registered with a provider whose backend IS directly transport-accessible (like Host and
+// Direct-access memory ignores BOLTCCL_STAGED_CHUNK_BYTES. MemoryKind::MetalShared is re-registered with a provider whose backend IS directly transport-accessible (like Host and
 // the real MetalShared) and counts every stage/commit call: a transfer that was (wrongly) routed through the staging pool because of the chunk setting would stage or commit
 // chunks, a direct one never does (all_gather is only checked on Host memory: it copies the local slot through the stage/commit calls of any provider). Run by ctest unset and with a chunk size smaller than the payloads. Built-in Host memory is exercised too (contents only).
 
 #include "mesh_test_support.hpp"
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include <atomic>
 #include <cstdio>
@@ -19,12 +19,12 @@ namespace
 {
 std::atomic<std::uint64_t> g_stage_calls{0}, g_commit_calls{0}, g_direct_source{0}, g_direct_dest{0};
 
-class DirectCountingBackend final : public tbccl::AsyncMemoryBackend
+class DirectCountingBackend final : public boltccl::AsyncMemoryBackend
 {
 public:
     DirectCountingBackend(void *data, std::size_t bytes) : data_(static_cast<std::uint8_t *>(data)), bytes_(bytes) {}
-    void stage_source_chunk(const tbccl::Chunk &, void *) override { ++g_stage_calls; }
-    void commit_destination_chunk(const tbccl::Chunk &, const void *) override { ++g_commit_calls; }
+    void stage_source_chunk(const boltccl::Chunk &, void *) override { ++g_stage_calls; }
+    void commit_destination_chunk(const boltccl::Chunk &, const void *) override { ++g_commit_calls; }
     bool supports_direct_transport_access() const noexcept override { return true; }
     const void *direct_source_data() const noexcept override { ++g_direct_source; return data_; }
     void *direct_destination_data() noexcept override { ++g_direct_dest; return data_; }
@@ -38,16 +38,16 @@ private:
 std::atomic<std::uint64_t> g_primary_stage_calls{0}, g_primary_commit_calls{0};
 
 // a staged (not directly accessible) backend, for the mixed provider below
-class StagedCountingBackend final : public tbccl::AsyncMemoryBackend
+class StagedCountingBackend final : public boltccl::AsyncMemoryBackend
 {
 public:
     StagedCountingBackend(void *data, std::size_t bytes) : data_(static_cast<std::uint8_t *>(data)), bytes_(bytes) {}
-    void stage_source_chunk(const tbccl::Chunk &chunk, void *staging) override
+    void stage_source_chunk(const boltccl::Chunk &chunk, void *staging) override
     {
         ++g_primary_stage_calls;
         std::memcpy(staging, data_ + chunk.offset, chunk.size);
     }
-    void commit_destination_chunk(const tbccl::Chunk &chunk, const void *staging) override
+    void commit_destination_chunk(const boltccl::Chunk &chunk, const void *staging) override
     {
         ++g_primary_commit_calls;
         std::memcpy(data_ + chunk.offset, staging, chunk.size);
@@ -59,11 +59,11 @@ private:
     std::size_t bytes_;
 };
 
-class FloatSum final : public tbccl::LocalReduceBackend
+class FloatSum final : public boltccl::LocalReduceBackend
 {
 public:
     FloatSum(std::uint8_t *local, const std::uint8_t *peer) : local_(local), peer_(peer) {}
-    void reduce_sum(std::size_t count, tbccl::DataType) override
+    void reduce_sum(std::size_t count, boltccl::DataType) override
     {
         float *a = reinterpret_cast<float *>(local_);
         const float *b = reinterpret_cast<const float *>(peer_);
@@ -75,12 +75,12 @@ private:
     const std::uint8_t *peer_;
 };
 
-class DirectProvider final : public tbccl::ExternalMemoryProvider
+class DirectProvider final : public boltccl::ExternalMemoryProvider
 {
 public:
-    explicit DirectProvider(const tbccl::BufferView &b) : primary_(b.data, b.bytes), bytes_(b.bytes) {}
-    tbccl::AsyncMemoryBackend &primary_backend() override { return primary_; }
-    tbccl::AsyncMemoryBackend &scratch_backend() override
+    explicit DirectProvider(const boltccl::BufferView &b) : primary_(b.data, b.bytes), bytes_(b.bytes) {}
+    boltccl::AsyncMemoryBackend &primary_backend() override { return primary_; }
+    boltccl::AsyncMemoryBackend &scratch_backend() override
     {
         if (!scratch_)
         {
@@ -89,7 +89,7 @@ public:
         }
         return *scratch_;
     }
-    tbccl::LocalReduceBackend &reduce_backend() override
+    boltccl::LocalReduceBackend &reduce_backend() override
     {
         scratch_backend();
         reduce_ = std::make_unique<FloatSum>(primary_.data(), storage_.data());
@@ -106,12 +106,12 @@ private:
 
 // Staged primary memory but a directly accessible scratch (the reverse of CUDA, whose two backends are both staged): the all_reduce root receives into the scratch, which must
 // stay on the direct path even though the primary leg is chunked.
-class MixedProvider final : public tbccl::ExternalMemoryProvider
+class MixedProvider final : public boltccl::ExternalMemoryProvider
 {
 public:
-    explicit MixedProvider(const tbccl::BufferView &b) : primary_(b.data, b.bytes), bytes_(b.bytes) {}
-    tbccl::AsyncMemoryBackend &primary_backend() override { return primary_; }
-    tbccl::AsyncMemoryBackend &scratch_backend() override
+    explicit MixedProvider(const boltccl::BufferView &b) : primary_(b.data, b.bytes), bytes_(b.bytes) {}
+    boltccl::AsyncMemoryBackend &primary_backend() override { return primary_; }
+    boltccl::AsyncMemoryBackend &scratch_backend() override
     {
         if (!scratch_)
         {
@@ -120,7 +120,7 @@ public:
         }
         return *scratch_;
     }
-    tbccl::LocalReduceBackend &reduce_backend() override
+    boltccl::LocalReduceBackend &reduce_backend() override
     {
         scratch_backend();
         reduce_ = std::make_unique<FloatSum>(primary_.data(), storage_.data());
@@ -135,10 +135,10 @@ private:
     std::unique_ptr<FloatSum> reduce_;
 };
 
-tbccl::BufferView view(tbccl::MemoryKind kind, std::vector<std::uint8_t> &v) { return {kind, v.data(), v.size(), -1}; }
+boltccl::BufferView view(boltccl::MemoryKind kind, std::vector<std::uint8_t> &v) { return {kind, v.data(), v.size(), -1}; }
 std::uint8_t pat(std::size_t rank, std::size_t j) { return static_cast<std::uint8_t>(rank * 53 + j * 11 + (j >> 10) * 5 + 3); }
 
-void exercise_mixed(tbccl::Communicator &comm, std::size_t rank)
+void exercise_mixed(boltccl::Communicator &comm, std::size_t rank)
 {
     const std::size_t bytes = (std::size_t{3} << 20) + 12344, elems = bytes / 4;
     comm.barrier().wait();
@@ -150,7 +150,7 @@ void exercise_mixed(tbccl::Communicator &comm, std::size_t rank)
     std::vector<std::uint8_t> raw(bytes);
     float *f = reinterpret_cast<float *>(raw.data());
     for (std::size_t i = 0; i < elems; ++i) f[i] = static_cast<float>((rank + 1) * ((i % 97) + 1));
-    comm.all_reduce(view(tbccl::MemoryKind::MetalShared, raw), view(tbccl::MemoryKind::MetalShared, raw), elems, tbccl::DataType::Float32, tbccl::ReduceOp::Sum).wait();
+    comm.all_reduce(view(boltccl::MemoryKind::MetalShared, raw), view(boltccl::MemoryKind::MetalShared, raw), elems, boltccl::DataType::Float32, boltccl::ReduceOp::Sum).wait();
     for (std::size_t i = 0; i < elems; ++i) expect(f[i] == static_cast<float>(3 * ((i % 97) + 1)), "mixed all_reduce element " + std::to_string(i));
     comm.barrier().wait();
     if (rank == 0)
@@ -158,7 +158,7 @@ void exercise_mixed(tbccl::Communicator &comm, std::size_t rank)
                "the directly accessible scratch of the all_reduce root was staged: " + std::to_string(g_stage_calls.load()) + "/" + std::to_string(g_commit_calls.load()));
 }
 
-void exercise(tbccl::Communicator &comm, std::size_t rank, tbccl::MemoryKind kind, bool count_direct)
+void exercise(boltccl::Communicator &comm, std::size_t rank, boltccl::MemoryKind kind, bool count_direct)
 {
     const std::size_t bytes = (std::size_t{3} << 20) + 12344, elems = bytes / 4;
     comm.barrier().wait();
@@ -172,23 +172,23 @@ void exercise(tbccl::Communicator &comm, std::size_t rank, tbccl::MemoryKind kin
         if (rank == 0)
         {
             for (std::size_t j = 0; j < bytes; ++j) buf[j] = pat(0, j);
-            comm.send(view(kind, buf), bytes, tbccl::DataType::UInt8, 1).wait();
-            comm.recv(view(kind, buf), bytes, tbccl::DataType::UInt8, 1).wait();
+            comm.send(view(kind, buf), bytes, boltccl::DataType::UInt8, 1).wait();
+            comm.recv(view(kind, buf), bytes, boltccl::DataType::UInt8, 1).wait();
             for (std::size_t j = 0; j < bytes; ++j) expect(buf[j] == pat(1, j), "p2p reverse byte " + std::to_string(j));
         }
         else
         {
-            comm.recv(view(kind, buf), bytes, tbccl::DataType::UInt8, 0).wait();
+            comm.recv(view(kind, buf), bytes, boltccl::DataType::UInt8, 0).wait();
             for (std::size_t j = 0; j < bytes; ++j) expect(buf[j] == pat(0, j), "p2p byte " + std::to_string(j));
             for (std::size_t j = 0; j < bytes; ++j) buf[j] = pat(1, j);
-            comm.send(view(kind, buf), bytes, tbccl::DataType::UInt8, 0).wait();
+            comm.send(view(kind, buf), bytes, boltccl::DataType::UInt8, 0).wait();
         }
     }
     {   // all_reduce float32 SUM
         std::vector<std::uint8_t> raw(bytes);
         float *f = reinterpret_cast<float *>(raw.data());
         for (std::size_t i = 0; i < elems; ++i) f[i] = static_cast<float>((rank + 1) * ((i % 97) + 1));
-        comm.all_reduce(view(kind, raw), view(kind, raw), elems, tbccl::DataType::Float32, tbccl::ReduceOp::Sum).wait();
+        comm.all_reduce(view(kind, raw), view(kind, raw), elems, boltccl::DataType::Float32, boltccl::ReduceOp::Sum).wait();
         for (std::size_t i = 0; i < elems; ++i) expect(f[i] == static_cast<float>(3 * ((i % 97) + 1)), "all_reduce element " + std::to_string(i));
     }
     {   // broadcast from rank 1 and all_gather
@@ -218,27 +218,27 @@ int main()
 {
     try
     {
-        const char *e = std::getenv("TBCCL_STAGED_CHUNK_BYTES");
-        std::printf("TBCCL_STAGED_CHUNK_BYTES=%s\n", e ? e : "(unset)");
+        const char *e = std::getenv("BOLTCCL_STAGED_CHUNK_BYTES");
+        std::printf("BOLTCCL_STAGED_CHUNK_BYTES=%s\n", e ? e : "(unset)");
         {
             World w(2);   // built-in Host memory
-            w.run([](std::size_t rank, tbccl::Communicator &comm) { exercise(comm, rank, tbccl::MemoryKind::Host, false); });
+            w.run([](std::size_t rank, boltccl::Communicator &comm) { exercise(comm, rank, boltccl::MemoryKind::Host, false); });
             std::printf("host ok\n");
         }
-        tbccl::register_memory_provider_factory(tbccl::MemoryKind::MetalShared, [](const tbccl::BufferView &b, const tbccl::ExecutionContext &) -> std::unique_ptr<tbccl::ExternalMemoryProvider> {
+        boltccl::register_memory_provider_factory(boltccl::MemoryKind::MetalShared, [](const boltccl::BufferView &b, const boltccl::ExecutionContext &) -> std::unique_ptr<boltccl::ExternalMemoryProvider> {
             return std::make_unique<DirectProvider>(b);
         });
         {
             World w(2);   // a directly accessible provider that counts stage/commit calls
-            w.run([](std::size_t rank, tbccl::Communicator &comm) { exercise(comm, rank, tbccl::MemoryKind::MetalShared, true); });
+            w.run([](std::size_t rank, boltccl::Communicator &comm) { exercise(comm, rank, boltccl::MemoryKind::MetalShared, true); });
             std::printf("direct provider ok: no stage/commit calls\n");
         }
-        tbccl::register_memory_provider_factory(tbccl::MemoryKind::MetalShared, [](const tbccl::BufferView &b, const tbccl::ExecutionContext &) -> std::unique_ptr<tbccl::ExternalMemoryProvider> {
+        boltccl::register_memory_provider_factory(boltccl::MemoryKind::MetalShared, [](const boltccl::BufferView &b, const boltccl::ExecutionContext &) -> std::unique_ptr<boltccl::ExternalMemoryProvider> {
             return std::make_unique<MixedProvider>(b);
         });
         {
             World w(2);   // staged primary, direct scratch
-            w.run([](std::size_t rank, tbccl::Communicator &comm) { exercise_mixed(comm, rank); });
+            w.run([](std::size_t rank, boltccl::Communicator &comm) { exercise_mixed(comm, rank); });
             std::printf("mixed provider ok: the direct scratch leg was not staged\n");
         }
     }

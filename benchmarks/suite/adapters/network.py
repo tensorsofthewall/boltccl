@@ -1,4 +1,4 @@
-"""Transport reference benchmark: the raw TCP ping-pong/stream tool (no TBCCL protocol in the path), plus the baseline interface.
+"""Transport reference benchmark: the raw TCP ping-pong/stream tool (no BoltCCL protocol in the path), plus the baseline interface.
 
 tb_pingpong facts the adapter encodes (see docs/development/benchmark-suite-inventory.md): the server never exits, there is no warmup and no iteration
 option (the tool picks the count from the payload size), the reported round-trip time is a mean, 'gbps' is Gbit/s, and nothing is verified.
@@ -112,13 +112,13 @@ class TcpPingPong(BenchmarkAdapter):
 
 class Iperf3(BenchmarkAdapter):
     """Bounded raw TCP reference: one iperf3 stream for a few seconds, JSON from the client, the server exits after one test (-1). It is a contextual transport
-    reference, never subtracted from TBCCL numbers: different workload, different timing, different software."""
+    reference, never subtracted from BoltCCL numbers: different workload, different timing, different software."""
     HARD_MAX_DURATION_S = 30
     caps = Capabilities(
         name="iperf3", category="network_transport", description="Single-stream raw TCP throughput with iperf3, bounded duration, one direction at a time",
         executable="iperf3", operations=("tcp_stream",), min_ranks=2, max_ranks=2, executable_in_build=False, source_selectable=True, supports_warmup=False, supports_iterations=False,
         verification={"tcp_stream": "not_supported"}, notes="Rank 0 runs the one-shot server, rank 1 the client. The data source is chosen independently (reverse mode when rank 0 sends). "
-        "iperf3 is a baseline tool found on PATH or at host.executables.iperf3; it is not a dependency of TBCCL or of the suite.")
+        "iperf3 is a baseline tool found on PATH or at host.executables.iperf3; it is not a dependency of BoltCCL or of the suite.")
 
     def validate_workload(self, workload, operations):
         errors = []
@@ -222,4 +222,4 @@ def inventoried_only():
             caps = Capabilities(name=name, category=category, description=description, executable=executable, operations=ops, integrated=False)
         return _Stub()
 
-    return [stub("async_raw_transport", "network_transport", "tbccl_async_raw_transport_bench", "Raw TCP transport baseline under the async worker (not integrated)", ("raw_transport",))]
+    return [stub("async_raw_transport", "network_transport", "boltccl_async_raw_transport_bench", "Raw TCP transport baseline under the async worker (not integrated)", ("raw_transport",))]

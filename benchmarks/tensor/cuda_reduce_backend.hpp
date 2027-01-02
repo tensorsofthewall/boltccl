@@ -1,7 +1,7 @@
 #pragma once
 
 // A tiny CUDA SUM kernel wrapped as a LocalReduceBackend
-// (tbccl/hetero_allreduce.hpp), operating directly on a
+// (boltccl/hetero_allreduce.hpp), operating directly on a
 // CudaChunkedAsyncBackend's own source/destination device buffers --
 // output[i] = source[i] + destination[i], written back into source[i] so
 // the same CudaChunkedAsyncBackend instance's stage_source_chunk() (which
@@ -13,16 +13,16 @@
 // CUDA header in this directory) so non-CUDA translation units never see
 // a CUDA type.
 
-#include <tbccl/hetero_allreduce.hpp>
+#include <boltccl/hetero_allreduce.hpp>
 
 #include "cuda_chunked_async_backend.hpp"
 
 #include <cstddef>
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
-class CudaReduceBackend final : public tbccl::LocalReduceBackend
+class CudaReduceBackend final : public boltccl::LocalReduceBackend
 {
 public:
     // `backend` must outlive this instance and must already be allocated
@@ -35,7 +35,7 @@ public:
     // result. Passing nullptr uses the default stream.
     CudaReduceBackend(CudaChunkedAsyncBackend &backend, void *stream);
 
-    void reduce_sum(std::size_t count, tbccl::DataType datatype) override;
+    void reduce_sum(std::size_t count, boltccl::DataType datatype) override;
 
 private:
     CudaChunkedAsyncBackend &backend_;
@@ -58,4 +58,4 @@ void cuda_copy_device_to_host(const void *device_src, void *host_dst, std::size_
 void cuda_launch_consumer_double_f32(
     const void *in, void *out, std::size_t count, void *stream);
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

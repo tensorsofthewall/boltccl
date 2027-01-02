@@ -1,6 +1,6 @@
 #include "link_wire.hpp"
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 namespace
 {
@@ -161,4 +161,4 @@ bool decode_lease_ctl(const std::uint8_t *in, std::size_t bytes, std::vector<Lea
     return true;
 }
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

@@ -2,10 +2,10 @@
 // memory types may be a device buffer. CPU only: MetalShared is host-pointer memory, the Cuda provider is a stand-in, and the transport setup is
 // injected with no factory, so no device is ever looked for.
 
-#include <tbccl/communicator.hpp>
-#include <tbccl/error.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/error.hpp>
 
-#include "../benchmarks/tensor/cuda_pointer_type.hpp"
+#include "../src/cuda/cuda_pointer_type.hpp"
 #include "../src/transport/verbs/native_config.hpp"
 #include "lowp_test_support.hpp"
 #include "mesh_test_support.hpp"
@@ -16,7 +16,7 @@
 namespace
 {
 
-using namespace tbccl;
+using namespace boltccl;
 using mesh_test::expect;
 using detail::verbs::NativeSetup;
 using detail::verbs::TransportMode;
@@ -217,7 +217,7 @@ void test_native_requirement()
 
 void test_cuda_pointer_types()
 {
-    using namespace tbccl_bench::tensor;
+    using namespace boltccl_bench::tensor;
     expect(cuda_buffer_type_problem(kCudaTypeDevice) == nullptr, "device memory");
     expect(cuda_buffer_type_problem(kCudaTypeManaged) == nullptr, "managed memory");
     expect(cuda_buffer_type_problem(kCudaTypeHost) != nullptr, "page-locked host memory accepted");

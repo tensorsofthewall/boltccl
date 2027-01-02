@@ -2,20 +2,20 @@
 
 ## C++ error codes and C result codes
 
-| `tbccl::ErrorCode` | C result (`tbcclResult_t`) | Value | Typical cause |
+| `boltccl::ErrorCode` | C result (`boltcclResult_t`) | Value | Typical cause |
 |---|---|---|---|
-| `Success` | `TBCCL_SUCCESS` | 0 | |
-| `InvalidArgument` | `TBCCL_INVALID_ARGUMENT` | 1 | null or malformed argument, rank or peer out of range or equal to self, size overflow, wrong id, world size or duplicate rank at bootstrap |
-| `Unsupported` | `TBCCL_UNSUPPORTED` | 2 | unsupported datatype, operation, memory kind or world size; CUDA not built in |
-| `ResourceExhausted` | `TBCCL_RESOURCE_EXHAUSTED` | 3 | an allocation failed while admitting an operation |
-| `Aborted` | `TBCCL_ABORTED` | 4 | the communicator was aborted (explicitly, by a peer, or after a fatal failure) |
-| `Timeout` | `TBCCL_TIMEOUT` | 5 | a bootstrap or runtime timeout (never a caller's `wait_for` expiring) |
-| `ProtocolMismatch` | `TBCCL_PROTOCOL_MISMATCH` | 6 | ranks disagree: communicator id, world size, wire version, collective descriptor, P2P size |
-| `TransportError`, `PeerFailure` | `TBCCL_TRANSPORT_ERROR` | 7 | socket failure or peer failure |
-| `InternalError` | `TBCCL_INTERNAL_ERROR` | 8 | an unexpected exception or violated invariant |
-| `DeviceError` | `TBCCL_DEVICE_ERROR` | 9 | a CUDA or device failure |
+| `Success` | `BOLTCCL_SUCCESS` | 0 | |
+| `InvalidArgument` | `BOLTCCL_INVALID_ARGUMENT` | 1 | null or malformed argument, rank or peer out of range or equal to self, size overflow, wrong id, world size or duplicate rank at bootstrap |
+| `Unsupported` | `BOLTCCL_UNSUPPORTED` | 2 | unsupported datatype, operation, memory kind or world size; CUDA not built in |
+| `ResourceExhausted` | `BOLTCCL_RESOURCE_EXHAUSTED` | 3 | an allocation failed while admitting an operation |
+| `Aborted` | `BOLTCCL_ABORTED` | 4 | the communicator was aborted (explicitly, by a peer, or after a fatal failure) |
+| `Timeout` | `BOLTCCL_TIMEOUT` | 5 | a bootstrap or runtime timeout (never a caller's `wait_for` expiring) |
+| `ProtocolMismatch` | `BOLTCCL_PROTOCOL_MISMATCH` | 6 | ranks disagree: communicator id, world size, wire version, collective descriptor, P2P size |
+| `TransportError`, `PeerFailure` | `BOLTCCL_TRANSPORT_ERROR` | 7 | socket failure or peer failure |
+| `InternalError` | `BOLTCCL_INTERNAL_ERROR` | 8 | an unexpected exception or violated invariant |
+| `DeviceError` | `BOLTCCL_DEVICE_ERROR` | 9 | a CUDA or device failure |
 
-`tbcclGetResultString` returns static, generic text for a result. The operation-specific text is available per `Work` through `tbcclWorkGetErrorString` (C) or `Work::error()` (C++).
+`boltcclGetResultString` returns static, generic text for a result. The operation-specific text is available per `Work` through `boltcclWorkGetErrorString` (C) or `Work::error()` (C++).
 
 ## Message tags
 

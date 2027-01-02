@@ -1,5 +1,5 @@
 # B3C preset: local device staging on the CUDA host (single process, no network traffic). The real paths and launcher live in a git-ignored overlay.
-schema: tbccl-bench-config/1
+schema: boltccl-bench-config/1
 name: b3c-staging-linux
 description: "local CUDA staging: host, pageable and pinned memory, device-to-host and host-to-device, no network"
 defaults:

@@ -4,7 +4,7 @@
 
 #include <memory>
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
 // Plain host-memory backend: source/destination are ordinary
@@ -15,4 +15,4 @@ namespace tbccl_bench::tensor
 // staging overhead is measured against.
 std::unique_ptr<TensorBackend> make_host_backend();
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

@@ -4,8 +4,8 @@
 #   python3 -m benchmarks.suite run two-host.local.yaml --dry-run
 #   python3 -m benchmarks.suite run two-host.local.yaml --allow-physical  # only after the checks above and your own link/GPU checks
 # This is the reverse orientation of two-host.example.yaml (same hosts, rank numbers swapped), or add `orientations: [forward, reverse]` to a workload to run both in one go.
-# TBCCL's transport is TCP over IPv4 whatever the interconnect is; `interconnect` is only a label for reports.
-schema: tbccl-bench-config/1
+# BoltCCL's transport is TCP over IPv4 whatever the interconnect is; `interconnect` is only a label for reports.
+schema: boltccl-bench-config/1
 name: two-host-reversed
 description: The reverse orientation of two-host.example.yaml; rank 0 on host-b
 defaults:

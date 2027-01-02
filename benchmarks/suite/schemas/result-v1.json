@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "tbccl-bench-result/1",
-  "title": "TBCCL benchmark result record, version 1",
+  "$id": "boltccl-bench-result/1",
+  "title": "BoltCCL benchmark result record, version 1",
   "description": "One record is one workload point in one independent repetition. A record whose status.state is not 'success' carries no measurements.",
   "type": "object",
   "required": [
@@ -20,7 +20,7 @@
   "additionalProperties": false,
   "properties": {
     "schema_version": {
-      "const": "tbccl-bench-result/1"
+      "const": "boltccl-bench-result/1"
     },
     "record_id": {
       "type": "string"

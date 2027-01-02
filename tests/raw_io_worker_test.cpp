@@ -7,8 +7,8 @@
 
 #include "../benchmarks/tensor/raw_io_worker.hpp"
 
-#include <tbccl/tcp.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/tcp.hpp>
+#include <boltccl/transport.hpp>
 
 #include <chrono>
 #include <cstdint>
@@ -37,26 +37,26 @@ namespace
     // connected. Mirrors async_transfer_test.cpp's loopback pattern.
     void with_loopback_pair(
         std::uint16_t port,
-        const std::function<void(tbccl::TcpTransport &, tbccl::TcpTransport &)> &body)
+        const std::function<void(boltccl::TcpTransport &, boltccl::TcpTransport &)> &body)
     {
-        std::unique_ptr<tbccl::Connection> server_conn;
+        std::unique_ptr<boltccl::Connection> server_conn;
         std::thread server_thread([&]() {
-            auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+            auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
             server_conn = listener->accept();
         });
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        auto client_conn = tbccl::tcp_connect("127.0.0.1", port, {});
+        auto client_conn = boltccl::tcp_connect("127.0.0.1", port, {});
         server_thread.join();
 
-        tbccl::TcpTransport client_transport(std::move(client_conn));
-        tbccl::TcpTransport server_transport(std::move(server_conn));
+        boltccl::TcpTransport client_transport(std::move(client_conn));
+        boltccl::TcpTransport server_transport(std::move(server_conn));
         body(client_transport, server_transport);
     }
 
     void test_start_stop_no_ops()
     {
-        with_loopback_pair(kBasePort, [](tbccl::TcpTransport &client, tbccl::TcpTransport &) {
-            tbccl_bench::RawIoWorker worker(&client);
+        with_loopback_pair(kBasePort, [](boltccl::TcpTransport &client, boltccl::TcpTransport &) {
+            boltccl_bench::RawIoWorker worker(&client);
             (void)worker;
             // Destructor must join cleanly with zero ops ever submitted.
         });
@@ -67,14 +67,14 @@ namespace
     {
         with_loopback_pair(
             kBasePort + 1,
-            [](tbccl::TcpTransport &client, tbccl::TcpTransport &server) {
-                tbccl_bench::RawIoWorker client_worker(&client);
+            [](boltccl::TcpTransport &client, boltccl::TcpTransport &server) {
+                boltccl_bench::RawIoWorker client_worker(&client);
                 std::vector<std::uint8_t> src(4096, 0x7A);
                 std::vector<std::uint8_t> dst(4096, 0);
 
                 std::thread server_thread(
                     [&]() { server.recv(dst.data(), dst.size()); });
-                client_worker.run_op(tbccl_bench::RawIoWorker::Op::Send, src.data(), src.size());
+                client_worker.run_op(boltccl_bench::RawIoWorker::Op::Send, src.data(), src.size());
                 server_thread.join();
 
                 expect(dst == src, "single round-trip payload must match exactly");
@@ -86,8 +86,8 @@ namespace
     {
         with_loopback_pair(
             kBasePort + 2,
-            [](tbccl::TcpTransport &client, tbccl::TcpTransport &server) {
-                tbccl_bench::RawIoWorker client_worker(&client);
+            [](boltccl::TcpTransport &client, boltccl::TcpTransport &server) {
+                boltccl_bench::RawIoWorker client_worker(&client);
                 constexpr int kRounds = 10;
                 std::thread server_thread([&]() {
                     for (int round = 0; round < kRounds; ++round)
@@ -105,7 +105,7 @@ namespace
                 {
                     std::vector<std::uint8_t> src(256, static_cast<std::uint8_t>(round));
                     client_worker.run_op(
-                        tbccl_bench::RawIoWorker::Op::Send, src.data(), src.size());
+                        boltccl_bench::RawIoWorker::Op::Send, src.data(), src.size());
                 }
                 server_thread.join();
             });
@@ -119,14 +119,14 @@ namespace
         // than a thrown assertion) is the failure mode it targets.
         with_loopback_pair(
             kBasePort + 3,
-            [](tbccl::TcpTransport &client, tbccl::TcpTransport &server) {
+            [](boltccl::TcpTransport &client, boltccl::TcpTransport &server) {
                 std::vector<std::uint8_t> src(64, 0x11);
                 std::vector<std::uint8_t> dst(64, 0);
                 std::thread server_thread([&]() { server.recv(dst.data(), dst.size()); });
                 {
-                    tbccl_bench::RawIoWorker client_worker(&client);
+                    boltccl_bench::RawIoWorker client_worker(&client);
                     client_worker.run_op(
-                        tbccl_bench::RawIoWorker::Op::Send, src.data(), src.size());
+                        boltccl_bench::RawIoWorker::Op::Send, src.data(), src.size());
                 }
                 server_thread.join();
             });
@@ -138,25 +138,25 @@ namespace
         // Close the peer before the client sends; the resulting
         // exception must surface from run_op() on the CALLING thread,
         // not be silently swallowed inside the worker.
-        std::unique_ptr<tbccl::Connection> server_conn;
+        std::unique_ptr<boltccl::Connection> server_conn;
         std::thread server_thread([&]() {
-            auto listener = tbccl::tcp_listen("127.0.0.1", kBasePort + 5, {});
+            auto listener = boltccl::tcp_listen("127.0.0.1", kBasePort + 5, {});
             server_conn = listener->accept();
         });
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        auto client_conn = tbccl::tcp_connect("127.0.0.1", kBasePort + 5, {});
+        auto client_conn = boltccl::tcp_connect("127.0.0.1", kBasePort + 5, {});
         server_thread.join();
         server_conn.reset(); // close the peer before any data is sent
 
-        tbccl::TcpTransport client_transport(std::move(client_conn));
-        tbccl_bench::RawIoWorker client_worker(&client_transport);
+        boltccl::TcpTransport client_transport(std::move(client_conn));
+        boltccl_bench::RawIoWorker client_worker(&client_transport);
 
         std::vector<std::uint8_t> src(1 << 20, 0x22); // large enough to force a write error
         bool threw = false;
         try
         {
             client_worker.run_op(
-                tbccl_bench::RawIoWorker::Op::Send, src.data(), src.size());
+                boltccl_bench::RawIoWorker::Op::Send, src.data(), src.size());
         }
         catch (const std::exception &)
         {

@@ -1,6 +1,6 @@
 // Proves a genuinely externally-owned, CPU-visible
 // MTLBuffer (MTLResourceStorageModeShared) can participate in the
-// public Communicator API tagged as MemoryKind::MetalShared, with TBCCL
+// public Communicator API tagged as MemoryKind::MetalShared, with BoltCCL
 // never allocating or freeing it -- the architecture doc's "Metal
 // simplification" (docs/concepts/architecture.md
 // 5) validated against real hardware, not just the Host-only loopback
@@ -8,7 +8,7 @@
 
 #import <Metal/Metal.h>
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include <cstdint>
 #include <cstring>
@@ -46,20 +46,20 @@ struct MetalSharedBuffer
 
 void run_pair(
     std::uint16_t port,
-    const std::function<void(tbccl::Communicator &)> &rank0_fn,
-    const std::function<void(tbccl::Communicator &)> &rank1_fn)
+    const std::function<void(boltccl::Communicator &)> &rank0_fn,
+    const std::function<void(boltccl::Communicator &)> &rank1_fn)
 {
-    tbccl::CommunicatorOptions opts0;
+    boltccl::CommunicatorOptions opts0;
     opts0.rank = 0;
     opts0.peers = {{"127.0.0.1", port}, {"127.0.0.1", static_cast<std::uint16_t>(port + 1)}};
-    tbccl::CommunicatorOptions opts1 = opts0;
+    boltccl::CommunicatorOptions opts1 = opts0;
     opts1.rank = 1;
 
     std::exception_ptr err0, err1;
     std::thread t1([&] {
         try
         {
-            auto comm1 = tbccl::Communicator::create(opts1);
+            auto comm1 = boltccl::Communicator::create(opts1);
             rank1_fn(*comm1);
         }
         catch (...)
@@ -70,7 +70,7 @@ void run_pair(
 
     try
     {
-        auto comm0 = tbccl::Communicator::create(opts0);
+        auto comm0 = boltccl::Communicator::create(opts0);
         rank0_fn(*comm0);
     }
     catch (...)
@@ -84,7 +84,7 @@ void run_pair(
 }
 
 // A genuine MTLBuffer source (rank0) sends to a plain host-malloc'd
-// destination (rank1) -- proves TBCCL correctly reads from real
+// destination (rank1) -- proves BoltCCL correctly reads from real
 // Metal-shared memory via the direct-access path (Host/MetalShared both
 // register supports_direct_transport_access()==true).
 void test_metal_source_to_host_destination()
@@ -100,23 +100,23 @@ void test_metal_source_to_host_destination()
 
     run_pair(
         kBasePort,
-        [&](tbccl::Communicator &comm) {
-            tbccl::BufferView view{tbccl::MemoryKind::MetalShared, metal_buf.contents(), bytes, 0};
-            auto work = comm.send(view, count, tbccl::DataType::Int32, 1);
+        [&](boltccl::Communicator &comm) {
+            boltccl::BufferView view{boltccl::MemoryKind::MetalShared, metal_buf.contents(), bytes, 0};
+            auto work = comm.send(view, count, boltccl::DataType::Int32, 1);
             work.wait();
             expect(!work.has_error(), "Metal-shared sender must not error: " + work.error());
         },
-        [&](tbccl::Communicator &comm) {
-            tbccl::BufferView view{tbccl::MemoryKind::Host, dst.data(), bytes, 0};
-            auto work = comm.recv(view, count, tbccl::DataType::Int32, 0);
+        [&](boltccl::Communicator &comm) {
+            boltccl::BufferView view{boltccl::MemoryKind::Host, dst.data(), bytes, 0};
+            auto work = comm.recv(view, count, boltccl::DataType::Int32, 0);
             work.wait();
             expect(!work.has_error(), "host receiver must not error: " + work.error());
         });
 
     expect(std::memcmp(metal_buf.contents(), dst.data(), bytes) == 0, "Metal-shared source bytes must match exactly");
-    // TBCCL never freed metal_buf.buffer -- it is still a live, valid
+    // BoltCCL never freed metal_buf.buffer -- it is still a live, valid
     // ARC-managed Objective-C object here; destructor runs normally at
-    // scope exit, proving TBCCL took no ownership of it.
+    // scope exit, proving BoltCCL took no ownership of it.
     std::cout << "[PASS] test_metal_source_to_host_destination\n";
 }
 
@@ -135,15 +135,15 @@ void test_host_source_to_metal_destination()
 
     run_pair(
         kBasePort + 10,
-        [&](tbccl::Communicator &comm) {
-            tbccl::BufferView view{tbccl::MemoryKind::MetalShared, metal_buf.contents(), bytes, 0};
-            auto work = comm.recv(view, count, tbccl::DataType::Int32, 1);
+        [&](boltccl::Communicator &comm) {
+            boltccl::BufferView view{boltccl::MemoryKind::MetalShared, metal_buf.contents(), bytes, 0};
+            auto work = comm.recv(view, count, boltccl::DataType::Int32, 1);
             work.wait();
             expect(!work.has_error(), "Metal-shared receiver must not error: " + work.error());
         },
-        [&](tbccl::Communicator &comm) {
-            tbccl::BufferView view{tbccl::MemoryKind::Host, src.data(), bytes, 0};
-            auto work = comm.send(view, count, tbccl::DataType::Int32, 0);
+        [&](boltccl::Communicator &comm) {
+            boltccl::BufferView view{boltccl::MemoryKind::Host, src.data(), bytes, 0};
+            auto work = comm.send(view, count, boltccl::DataType::Int32, 0);
             work.wait();
             expect(!work.has_error(), "host sender must not error: " + work.error());
         });
@@ -168,15 +168,15 @@ void test_metal_all_reduce()
 
     run_pair(
         kBasePort + 20,
-        [&](tbccl::Communicator &comm) {
-            tbccl::BufferView view{tbccl::MemoryKind::Host, host_data.data(), bytes, 0};
-            auto work = comm.all_reduce(view, view, count, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+        [&](boltccl::Communicator &comm) {
+            boltccl::BufferView view{boltccl::MemoryKind::Host, host_data.data(), bytes, 0};
+            auto work = comm.all_reduce(view, view, count, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
             work.wait();
             expect(!work.has_error(), "rank0 (host) all_reduce must not error: " + work.error());
         },
-        [&](tbccl::Communicator &comm) {
-            tbccl::BufferView view{tbccl::MemoryKind::MetalShared, metal_buf.contents(), bytes, 0};
-            auto work = comm.all_reduce(view, view, count, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+        [&](boltccl::Communicator &comm) {
+            boltccl::BufferView view{boltccl::MemoryKind::MetalShared, metal_buf.contents(), bytes, 0};
+            auto work = comm.all_reduce(view, view, count, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
             work.wait();
             expect(!work.has_error(), "rank1 (metal-shared) all_reduce must not error: " + work.error());
         });
@@ -200,22 +200,22 @@ void test_metal_repeated_reuse()
 
     run_pair(
         kBasePort + 30,
-        [&](tbccl::Communicator &comm) {
+        [&](boltccl::Communicator &comm) {
             for (int round = 0; round < 5; ++round)
             {
                 std::vector<std::uint8_t> src(bytes, static_cast<std::uint8_t>(round + 1));
-                tbccl::BufferView view{tbccl::MemoryKind::Host, src.data(), bytes, 0};
-                auto work = comm.send(view, count, tbccl::DataType::Int32, 1);
+                boltccl::BufferView view{boltccl::MemoryKind::Host, src.data(), bytes, 0};
+                auto work = comm.send(view, count, boltccl::DataType::Int32, 1);
                 work.wait();
                 expect(!work.has_error(), "round " + std::to_string(round) + " host sender must not error");
             }
         },
-        [&](tbccl::Communicator &comm) {
+        [&](boltccl::Communicator &comm) {
             for (int round = 0; round < 5; ++round)
             {
                 std::memset(metal_buf.contents(), 0, bytes);
-                tbccl::BufferView view{tbccl::MemoryKind::MetalShared, metal_buf.contents(), bytes, 0};
-                auto work = comm.recv(view, count, tbccl::DataType::Int32, 0);
+                boltccl::BufferView view{boltccl::MemoryKind::MetalShared, metal_buf.contents(), bytes, 0};
+                auto work = comm.recv(view, count, boltccl::DataType::Int32, 0);
                 work.wait();
                 expect(!work.has_error(), "round " + std::to_string(round) + " metal receiver must not error");
                 auto *bytes_ptr = static_cast<std::uint8_t *>(metal_buf.contents());

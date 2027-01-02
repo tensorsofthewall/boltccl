@@ -1,7 +1,7 @@
 #pragma once
 
 // Internal per-operation latency trace for small-message investigation. Off by default and free when off (one cached bool test per
-// site). With TBCCL_LATENCY_TRACE=<path> every point-to-point operation records monotonic-nanosecond events into a preallocated ring and the
+// site). With BOLTCCL_LATENCY_TRACE=<path> every point-to-point operation records monotonic-nanosecond events into a preallocated ring and the
 // process writes `<path>.<pid>` (CSV: ns,id,site,aux) at exit. No public API, no wire change: an operation is identified by a process-local id
 // assigned at admission; correlating a send in one process with the receive in another is done offline by FIFO order per direction (loopback
 // shares CLOCK_MONOTONIC, so the stage deltas are directly comparable there).
@@ -24,7 +24,7 @@
 #include <unistd.h>
 #include <vector>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 enum LatSite : std::uint32_t
@@ -87,7 +87,7 @@ public:
     ~LatencyTrace()
     {
         if (!on_) return;
-        const std::string path = std::string(std::getenv("TBCCL_LATENCY_TRACE")) + "." + std::to_string(::getpid());
+        const std::string path = std::string(std::getenv("BOLTCCL_LATENCY_TRACE")) + "." + std::to_string(::getpid());
         if (std::FILE *f = std::fopen(path.c_str(), "w"))
         {
             const std::size_t n = std::min(count_.load(), buffer_.size());
@@ -98,7 +98,7 @@ public:
     }
 
 private:
-    LatencyTrace() : on_(std::getenv("TBCCL_LATENCY_TRACE") != nullptr)
+    LatencyTrace() : on_(std::getenv("BOLTCCL_LATENCY_TRACE") != nullptr)
     {
         if (on_) buffer_.resize(std::size_t{1} << 21);
     }
@@ -130,4 +130,4 @@ inline void lat_event(std::uint32_t site, std::uint64_t id, std::uint32_t aux = 
     if (lat_on() && id != 0) LatencyTrace::get().record(site, id, aux);
 }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

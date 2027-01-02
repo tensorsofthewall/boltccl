@@ -2,17 +2,17 @@
 //
 //   1. Kernel level (CudaExternalReduceBackend, the provider behind Communicator::all_reduce on MemoryKind::Cuda): the device result equals the
 //      documented host semantics (float32 widen, one float32 add, round once, ties-to-even) BIT FOR BIT, for an edge-pattern cross product, random
-//      vectors of assorted lengths and, when TBCCL_EXHAUSTIVE_LOWP=1, every one of the 2^32 (a, b) pairs of each format. NaN results are compared
+//      vectors of assorted lengths and, when BOLTCCL_EXHAUSTIVE_LOWP=1, every one of the 2^32 (a, b) pairs of each format. NaN results are compared
 //      as "is NaN" (payloads are not preserved identically across host and device).
 //   2. Communicator level on loopback with real devices: CUDA <-> Host in both rank orientations and CUDA <-> CUDA (same GPU), for the vLLM pipeline-parallel study
 //      TP-audit shapes ([1,1024] .. [512,1024]) and odd sizes, in place.
 //   3. Producer readiness: the CUDA operand is written by a delayed kernel on a non-blocking user stream and all_reduce is submitted immediately
 //      (no host synchronization); the result must contain the delayed write.
 
-#include <tbccl/communicator.hpp>
-#include <tbccl/cuda_support.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/cuda_support.hpp>
 
-#include "tensor/cuda_external_async_backend.hpp"
+#include "cuda_external_async_backend.hpp"
 
 #include "low_precision.hpp"
 #include "lowp_test_support.hpp"
@@ -75,7 +75,7 @@ namespace
         DevBuf dst(count * 2), src(count * 2);
         dst.upload(a);
         src.upload(b);
-        tbccl_bench::tensor::CudaExternalReduceBackend backend(dst.p, src.p, /*stream=*/nullptr);
+        boltccl_bench::tensor::CudaExternalReduceBackend backend(dst.p, src.p, /*stream=*/nullptr);
         backend.reduce_sum(count, F::dt);
         const auto got = dst.download(count);
         for (std::size_t i = 0; i < count; ++i)
@@ -120,7 +120,7 @@ namespace
         for (std::uint32_t b = 0; b < 65536; ++b) dec[b] = F::dec(static_cast<std::uint16_t>(b));
         DevBuf dst(65536 * 2), src(65536 * 2);
         src.upload(all);
-        tbccl_bench::tensor::CudaExternalReduceBackend backend(dst.p, src.p, nullptr);
+        boltccl_bench::tensor::CudaExternalReduceBackend backend(dst.p, src.p, nullptr);
         std::vector<std::uint16_t> a_rep(65536), got;
         std::uint64_t mismatches = 0;
         for (std::uint32_t a = 0; a < 65536; ++a)
@@ -153,18 +153,18 @@ namespace
         return p;
     }
 
-    void run_pair(std::uint16_t port, const std::function<void(tbccl::Communicator &)> &f0, const std::function<void(tbccl::Communicator &)> &f1)
+    void run_pair(std::uint16_t port, const std::function<void(boltccl::Communicator &)> &f0, const std::function<void(boltccl::Communicator &)> &f1)
     {
-        tbccl::CommunicatorOptions o0;
+        boltccl::CommunicatorOptions o0;
         o0.rank = 0;
         o0.peers = {{"127.0.0.1", port}, {"127.0.0.1", static_cast<std::uint16_t>(port + 1)}};
-        tbccl::CommunicatorOptions o1 = o0;
+        boltccl::CommunicatorOptions o1 = o0;
         o1.rank = 1;
         std::exception_ptr e0, e1;
         std::thread t([&] {
-            try { auto c = tbccl::Communicator::create(o1); f1(*c); } catch (...) { e1 = std::current_exception(); }
+            try { auto c = boltccl::Communicator::create(o1); f1(*c); } catch (...) { e1 = std::current_exception(); }
         });
-        try { auto c = tbccl::Communicator::create(o0); f0(*c); } catch (...) { e0 = std::current_exception(); }
+        try { auto c = boltccl::Communicator::create(o0); f0(*c); } catch (...) { e0 = std::current_exception(); }
         t.join();
         if (e0) std::rethrow_exception(e0);
         if (e1) std::rethrow_exception(e1);
@@ -181,7 +181,7 @@ namespace
         const auto in1 = random_patterns<F>(count, 6007u + static_cast<std::uint32_t>(count));
         std::vector<std::uint16_t> result[2];
         auto rank_fn = [&](std::size_t rank) {
-            return [&, rank](tbccl::Communicator &comm) {
+            return [&, rank](boltccl::Communicator &comm) {
                 const auto &mine = rank == 0 ? in0 : in1;
                 const std::size_t bytes = count * 2;
                 if (kinds[rank] == Kind::Cuda)
@@ -190,9 +190,9 @@ namespace
                     cu(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
                     DevBuf d(bytes);
                     cu(cudaMemcpyAsync(d.p, mine.data(), bytes, cudaMemcpyHostToDevice, s), "H2D async");
-                    tbccl::ExecutionContext ctx{tbccl::ExecutionContextKind::CudaStream, s};
-                    tbccl::BufferView view{tbccl::MemoryKind::Cuda, d.p, bytes, 0};
-                    auto w = comm.all_reduce(view, view, count, F::dt, tbccl::ReduceOp::Sum, ctx);
+                    boltccl::ExecutionContext ctx{boltccl::ExecutionContextKind::CudaStream, s};
+                    boltccl::BufferView view{boltccl::MemoryKind::Cuda, d.p, bytes, 0};
+                    auto w = comm.all_reduce(view, view, count, F::dt, boltccl::ReduceOp::Sum, ctx);
                     w.wait();
                     expect(!w.has_error(), std::string(F::name) + " cuda all_reduce: " + w.error());
                     result[rank] = d.download(count);
@@ -201,8 +201,8 @@ namespace
                 else
                 {
                     std::vector<std::uint16_t> buf = mine;
-                    tbccl::BufferView view{tbccl::MemoryKind::Host, buf.data(), bytes, -1};
-                    auto w = comm.all_reduce(view, view, count, F::dt, tbccl::ReduceOp::Sum);
+                    boltccl::BufferView view{boltccl::MemoryKind::Host, buf.data(), bytes, -1};
+                    auto w = comm.all_reduce(view, view, count, F::dt, boltccl::ReduceOp::Sum);
                     w.wait();
                     expect(!w.has_error(), std::string(F::name) + " host all_reduce: " + w.error());
                     result[rank] = buf;
@@ -242,13 +242,13 @@ namespace
     struct IntTraits<std::int8_t>
     {
         static constexpr const char *name = "int8";
-        static constexpr tbccl::DataType dt = tbccl::DataType::Int8;
+        static constexpr boltccl::DataType dt = boltccl::DataType::Int8;
     };
     template <>
     struct IntTraits<std::uint8_t>
     {
         static constexpr const char *name = "uint8";
-        static constexpr tbccl::DataType dt = tbccl::DataType::UInt8;
+        static constexpr boltccl::DataType dt = boltccl::DataType::UInt8;
     };
 
     template <class T>
@@ -269,7 +269,7 @@ namespace
         DevBuf dst(a.size()), src(b.size());
         cu(cudaMemcpy(dst.p, a.data(), a.size(), cudaMemcpyHostToDevice), "H2D");
         cu(cudaMemcpy(src.p, b.data(), b.size(), cudaMemcpyHostToDevice), "H2D");
-        tbccl_bench::tensor::CudaExternalReduceBackend backend(dst.p, src.p, nullptr);
+        boltccl_bench::tensor::CudaExternalReduceBackend backend(dst.p, src.p, nullptr);
         backend.reduce_sum(a.size(), IntTraits<T>::dt);
         std::vector<T> got(a.size());
         cu(cudaMemcpy(got.data(), dst.p, got.size(), cudaMemcpyDeviceToHost), "D2H");
@@ -283,7 +283,7 @@ namespace
         DevBuf dx(x.size()), dy(y.size());
         cu(cudaMemcpy(dx.p, x.data(), x.size(), cudaMemcpyHostToDevice), "H2D");
         cu(cudaMemcpy(dy.p, y.data(), y.size(), cudaMemcpyHostToDevice), "H2D");
-        tbccl_bench::tensor::CudaExternalReduceBackend small(dx.p, dy.p, nullptr);
+        boltccl_bench::tensor::CudaExternalReduceBackend small(dx.p, dy.p, nullptr);
         small.reduce_sum(x.size(), IntTraits<T>::dt);
         std::vector<T> r(x.size());
         cu(cudaMemcpy(r.data(), dx.p, r.size(), cudaMemcpyDeviceToHost), "D2H");
@@ -304,7 +304,7 @@ namespace
         }
         std::vector<T> result[2];
         auto rank_fn = [&](std::size_t rank) {
-            return [&, rank](tbccl::Communicator &comm) {
+            return [&, rank](boltccl::Communicator &comm) {
                 const auto &mine = rank == 0 ? in0 : in1;
                 if (kinds[rank] == Kind::Cuda)
                 {
@@ -312,9 +312,9 @@ namespace
                     cu(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
                     DevBuf d(count);
                     cu(cudaMemcpyAsync(d.p, mine.data(), count, cudaMemcpyHostToDevice, s), "H2D async");
-                    tbccl::ExecutionContext ctx{tbccl::ExecutionContextKind::CudaStream, s};
-                    tbccl::BufferView view{tbccl::MemoryKind::Cuda, d.p, count, 0};
-                    auto w = comm.all_reduce(view, view, count, IntTraits<T>::dt, tbccl::ReduceOp::Sum, ctx);
+                    boltccl::ExecutionContext ctx{boltccl::ExecutionContextKind::CudaStream, s};
+                    boltccl::BufferView view{boltccl::MemoryKind::Cuda, d.p, count, 0};
+                    auto w = comm.all_reduce(view, view, count, IntTraits<T>::dt, boltccl::ReduceOp::Sum, ctx);
                     w.wait();
                     expect(!w.has_error(), std::string(IntTraits<T>::name) + " cuda all_reduce: " + w.error());
                     result[rank].resize(count);
@@ -324,8 +324,8 @@ namespace
                 else
                 {
                     std::vector<T> buf = mine;
-                    tbccl::BufferView view{tbccl::MemoryKind::Host, buf.data(), count, -1};
-                    auto w = comm.all_reduce(view, view, count, IntTraits<T>::dt, tbccl::ReduceOp::Sum);
+                    boltccl::BufferView view{boltccl::MemoryKind::Host, buf.data(), count, -1};
+                    auto w = comm.all_reduce(view, view, count, IntTraits<T>::dt, boltccl::ReduceOp::Sum);
                     w.wait();
                     expect(!w.has_error(), std::string(IntTraits<T>::name) + " host all_reduce: " + w.error());
                     result[rank] = buf;
@@ -370,23 +370,23 @@ namespace
             // non-blocking producer stream below. Without this, a delayed memset can zero part of the producer's output (found under
             // heavy GPU load: it corrupted the operand even when the producer was synchronized before all_reduce was submitted).
             cu(cudaDeviceSynchronize(), "device sync after the setup memset");
-            void *producer = tbccl_bench::tensor::cuda_external_test_launch_delayed_write_i32(d.p, count / 2, word, 2'000'000ull, /*non_blocking=*/true);
+            void *producer = boltccl_bench::tensor::cuda_external_test_launch_delayed_write_i32(d.p, count / 2, word, 2'000'000ull, /*non_blocking=*/true);
             std::vector<std::uint16_t> host(count, h1);
-            auto cuda_rank = [&](tbccl::Communicator &comm) {
-                tbccl::BufferView view{tbccl::MemoryKind::Cuda, d.p, count * 2, 0};
-                tbccl::ExecutionContext ctx{tbccl::ExecutionContextKind::CudaStream, producer};
-                auto w = comm.all_reduce(view, view, count, F::dt, tbccl::ReduceOp::Sum, ctx);
+            auto cuda_rank = [&](boltccl::Communicator &comm) {
+                boltccl::BufferView view{boltccl::MemoryKind::Cuda, d.p, count * 2, 0};
+                boltccl::ExecutionContext ctx{boltccl::ExecutionContextKind::CudaStream, producer};
+                auto w = comm.all_reduce(view, view, count, F::dt, boltccl::ReduceOp::Sum, ctx);
                 w.wait();
                 expect(!w.has_error(), std::string(F::name) + " delayed-producer cuda rank: " + w.error());
             };
-            auto host_rank = [&](tbccl::Communicator &comm) {
-                tbccl::BufferView view{tbccl::MemoryKind::Host, host.data(), count * 2, -1};
-                auto w = comm.all_reduce(view, view, count, F::dt, tbccl::ReduceOp::Sum);
+            auto host_rank = [&](boltccl::Communicator &comm) {
+                boltccl::BufferView view{boltccl::MemoryKind::Host, host.data(), count * 2, -1};
+                auto w = comm.all_reduce(view, view, count, F::dt, boltccl::ReduceOp::Sum);
                 w.wait();
                 expect(!w.has_error(), std::string(F::name) + " delayed-producer host rank: " + w.error());
             };
-            run_pair(take_port(), cuda_is_rank0 ? std::function<void(tbccl::Communicator &)>(cuda_rank) : std::function<void(tbccl::Communicator &)>(host_rank),
-                     cuda_is_rank0 ? std::function<void(tbccl::Communicator &)>(host_rank) : std::function<void(tbccl::Communicator &)>(cuda_rank));
+            run_pair(take_port(), cuda_is_rank0 ? std::function<void(boltccl::Communicator &)>(cuda_rank) : std::function<void(boltccl::Communicator &)>(host_rank),
+                     cuda_is_rank0 ? std::function<void(boltccl::Communicator &)>(host_rank) : std::function<void(boltccl::Communicator &)>(cuda_rank));
             // Independent consumer: a fresh stream, only that stream is synchronized (no device-wide synchronization).
             cudaStream_t other;
             cu(cudaStreamCreateWithFlags(&other, cudaStreamNonBlocking), "stream");
@@ -394,7 +394,7 @@ namespace
             cu(cudaMemcpyAsync(got.data(), d.p, count * 2, cudaMemcpyDeviceToHost, other), "D2H");
             cu(cudaStreamSynchronize(other), "sync");
             cudaStreamDestroy(other);
-            tbccl_bench::tensor::cuda_external_test_destroy_stream(producer);
+            boltccl_bench::tensor::cuda_external_test_destroy_stream(producer);
             std::size_t bad_cuda = 0, bad_host = 0, first_bad = count;
             std::uint16_t first_got = 0;
             for (std::size_t i = 0; i < count; ++i)
@@ -425,11 +425,11 @@ namespace
 
 int main()
 {
-    tbccl::register_cuda_support();
+    boltccl::register_cuda_support();
     try
     {
-        const char *only = std::getenv("TBCCL_LOWP_ONLY");
-        const int repeat = std::getenv("TBCCL_LOWP_REPEAT") ? std::atoi(std::getenv("TBCCL_LOWP_REPEAT")) : 1;
+        const char *only = std::getenv("BOLTCCL_LOWP_ONLY");
+        const int repeat = std::getenv("BOLTCCL_LOWP_REPEAT") ? std::atoi(std::getenv("BOLTCCL_LOWP_REPEAT")) : 1;
         if (only != nullptr && std::string(only) == "delayed")
         {
             for (int r = 0; r < repeat; ++r)
@@ -442,7 +442,7 @@ int main()
         }
         timed("kernel fp16", [] { test_kernel_edge_and_random<Fp16>(); });
         timed("kernel bf16", [] { test_kernel_edge_and_random<Bf16>(); });
-        const char *exhaustive = std::getenv("TBCCL_EXHAUSTIVE_LOWP");
+        const char *exhaustive = std::getenv("BOLTCCL_EXHAUSTIVE_LOWP");
         if (exhaustive != nullptr && std::string(exhaustive) == "1")
         {
             timed("exhaustive fp16", [] { test_kernel_exhaustive<Fp16>(); });

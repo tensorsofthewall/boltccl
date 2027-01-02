@@ -18,7 +18,7 @@
 // choice for MetalPrivateStaged (whose real tensor storage is not
 // CPU-addressable) and remains the reference/fallback path for MetalShared.
 
-#include <tbccl/async_transfer.hpp>
+#include <boltccl/async_transfer.hpp>
 
 #include "tensor_backend.hpp"
 
@@ -26,10 +26,10 @@
 #include <cstring>
 #include <stdexcept>
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
-class MetalSharedDirectAsyncBackend final : public tbccl::AsyncMemoryBackend
+class MetalSharedDirectAsyncBackend final : public boltccl::AsyncMemoryBackend
 {
 public:
     // `backend` must outlive this wrapper and remain valid (allocated,
@@ -50,13 +50,13 @@ public:
     // (chunk_hint is otherwise ignored on the direct path -- see
     // async_transfer.hpp). Kept correct, not just present, so this
     // backend still behaves sanely if ever used with explicit chunking.
-    void stage_source_chunk(const tbccl::Chunk &chunk, void *staging) override
+    void stage_source_chunk(const boltccl::Chunk &chunk, void *staging) override
     {
         const auto *src = static_cast<const std::byte *>(backend_.source_staging_data());
         std::memcpy(staging, src + chunk.offset, chunk.size);
     }
 
-    void commit_destination_chunk(const tbccl::Chunk &chunk, const void *staging) override
+    void commit_destination_chunk(const boltccl::Chunk &chunk, const void *staging) override
     {
         auto *dst = static_cast<std::byte *>(backend_.destination_staging_data());
         std::memcpy(dst + chunk.offset, staging, chunk.size);
@@ -86,4 +86,4 @@ private:
     TensorBackend &backend_;
 };
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

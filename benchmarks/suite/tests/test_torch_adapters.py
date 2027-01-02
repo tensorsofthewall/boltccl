@@ -49,7 +49,7 @@ def outcome(tmp, texts):
 
 
 def patched(name, rank, **changes):
-    line = lines("TBCCL_TORCH", name)[0]
+    line = lines("BOLTCCL_TORCH", name)[0]
     prefix, body = line.split(" ", 1)
     d = json.loads(body)
     d.update(changes)
@@ -116,7 +116,7 @@ class Planning(SuiteTestCase):
         with self.assertRaises(ParseError) as raised:
             REGISTRY["torch_p2p"].plan(point("torch_p2p", "p2p_ack", 4096), ctx, [31000, 31001], self.dir)
         self.assertIn("torch_bench_dir", str(raised.exception))
-        self.assertIn("torch-tbccl provider", str(raised.exception))
+        self.assertIn("torch-boltccl provider", str(raised.exception))
 
     def test_command_lines_and_environment(self):
         p = point("torch_collectives", "broadcast", 65536, ("cuda", "mps"), source=1)
@@ -127,23 +127,23 @@ class Planning(SuiteTestCase):
         self.assertEqual(a0.argv[a0.argv.index("--source") + 1], "1")
         self.assertEqual(a0.argv[a0.argv.index("--expect-addresses") + 1], "192.0.2.1,192.0.2.2")
         self.assertEqual((a0.env["RANK"], a1.env["RANK"], a0.env["MASTER_ADDR"], a1.env["MASTER_ADDR"], a1.env["MASTER_PORT"]), ("0", "1", "192.0.2.1", "192.0.2.1", "31000"))
-        self.assertEqual(a1.env["TBCCL_LOCAL_ENDPOINT"], "192.0.2.2:0")
+        self.assertEqual(a1.env["BOLTCCL_LOCAL_ENDPOINT"], "192.0.2.2:0")
         self.assertNotIn("--gloo-address", a1.argv)
         self.assertEqual((a0.listens_on, a1.wait_for_port), (31000, 31000))
 
-    def test_gloo_binds_each_rank_to_its_own_link_address_and_never_sets_a_tbccl_endpoint(self):
+    def test_gloo_binds_each_rank_to_its_own_link_address_and_never_sets_a_boltccl_endpoint(self):
         g = REGISTRY["torch_collectives"].plan(point("torch_collectives", "all_reduce", 4096, options={"backend": "gloo"}), Ctx(), [31000, 31001], self.dir)
         for rank, inv in enumerate(g.invocations):
             self.assertEqual(inv.argv[inv.argv.index("--gloo-address") + 1], f"192.0.2.{rank + 1}")
-        self.assertNotIn("TBCCL_LOCAL_ENDPOINT", g.invocations[1].env)
+        self.assertNotIn("BOLTCCL_LOCAL_ENDPOINT", g.invocations[1].env)
 
-    def test_profile_turns_the_adapter_trace_on_only_for_tbccl(self):
+    def test_profile_turns_the_adapter_trace_on_only_for_boltccl(self):
         p = point("torch_ddp", "train", 4202496, options={"layers": 4, "width": 512, "batch": 64, "tag": "s", "profile": True})
         g = REGISTRY["torch_ddp"].plan(p, Ctx(), [31000, 31001], self.dir)
-        self.assertEqual(g.invocations[0].env["TORCH_TBCCL_TRACE"], "1")
+        self.assertEqual(g.invocations[0].env["TORCH_BOLTCCL_TRACE"], "1")
         self.assertIn("--profile", g.invocations[0].argv)
         plain = REGISTRY["torch_ddp"].plan(point("torch_ddp", "train", 4202496, options={"layers": 4, "width": 512, "batch": 64, "tag": "s"}), Ctx(), [31000, 31001], self.dir)
-        self.assertNotIn("TORCH_TBCCL_TRACE", plain.invocations[0].env)
+        self.assertNotIn("TORCH_BOLTCCL_TRACE", plain.invocations[0].env)
         self.assertNotIn("--profile", plain.invocations[0].argv)
 
 
@@ -160,8 +160,8 @@ class Parsing(SuiteTestCase):
     def test_a_good_pair_of_outputs(self):
         r = self.parse(self.comm())
         t = r.measurements["timing"]
-        d0 = json.loads(lines("TBCCL_TORCH_BENCH", "torch_comm_allreduce_rank0.txt")[0].split(" ", 1)[1])
-        d1 = json.loads(lines("TBCCL_TORCH_BENCH", "torch_comm_allreduce_rank1.txt")[0].split(" ", 1)[1])
+        d0 = json.loads(lines("BOLTCCL_TORCH_BENCH", "torch_comm_allreduce_rank0.txt")[0].split(" ", 1)[1])
+        d1 = json.loads(lines("BOLTCCL_TORCH_BENCH", "torch_comm_allreduce_rank1.txt")[0].split(" ", 1)[1])
         self.assertEqual(t["samples"], [max(a, b) for a, b in zip(d0["samples_us"]["completion_us"], d1["samples_us"]["completion_us"])])
         self.assertEqual(len(t["per_rank"]), 2)
         self.assertEqual(r.verification["status"], "passed")
@@ -180,9 +180,9 @@ class Parsing(SuiteTestCase):
     def test_failed_verification_version_mismatch_device_and_shape_are_rejected(self):
         with self.assertRaises(ParseError):
             self.parse(self.comm({0: {"verify_ok": False}}))
-        env = json.loads(lines("TBCCL_TORCH_BENCH", "torch_comm_allreduce_rank1.txt")[0].split(" ", 1)[1])["environment"]
+        env = json.loads(lines("BOLTCCL_TORCH_BENCH", "torch_comm_allreduce_rank1.txt")[0].split(" ", 1)[1])["environment"]
         with self.assertRaises(ParseError) as ctx:
-            self.parse(self.comm({1: {"environment": {**env, "libtbccl": "0.5.1"}}}))
+            self.parse(self.comm({1: {"environment": {**env, "libboltccl": "0.5.1"}}}))
         self.assertIn("version mismatch", str(ctx.exception))
         with self.assertRaises(ParseError) as ctx:
             self.parse(self.comm(), backends=("cuda", "host"))
@@ -228,7 +228,7 @@ class Parsing(SuiteTestCase):
 
     def test_ddp_correctness_failure_and_wrong_model_are_rejected(self):
         p = point("torch_ddp", "train", 4202496, ("cuda", "host"), {"layers": 4, "width": 512, "batch": 64, "tag": "s"})
-        good = json.loads(lines("TBCCL_TORCH_DDP", "torch_ddp_rank0.txt")[0].split(" ", 1)[1])["correctness"]
+        good = json.loads(lines("BOLTCCL_TORCH_DDP", "torch_ddp_rank0.txt")[0].split(" ", 1)[1])["correctness"]
         with self.assertRaises(ParseError):
             REGISTRY["torch_ddp"].parse(p, None, self.ddp({0: {"correctness": {**good, "passed": False}}}))
         with self.assertRaises(ParseError):

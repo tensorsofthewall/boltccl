@@ -15,15 +15,15 @@ A run id, a run directory or a `results.jsonl` path all work. Files are written 
 |---|---|
 | `report.html` | One self-contained page: hosts, framework providers, a results table, points without a valid measurement, embedded plots. Inline style only, no scripts, and a content-security policy that forbids every external request, so it opens offline and nothing in it contacts a server. |
 | `report.md` | The same content as Markdown, for a repository or a ticket. |
-| `report.json` | The same content as one JSON document (`tbccl-bench-report/1`) for your own tooling. Valid results are under `results`; failed, timed-out and unverified points are under `points_without_valid_measurement`. |
+| `report.json` | The same content as one JSON document (`boltccl-bench-report/1`) for your own tooling. Valid results are under `results`; failed, timed-out and unverified points are under `points_without_valid_measurement`. |
 | `summary.csv` | One row per experiment, for a spreadsheet. |
 | `plots/` | Static PNG figures (message size against latency and bandwidth, baseline against candidate, repetition variability) when `matplotlib` is installed. Each carries a footer naming hardware, operation, memory backend, transport, units and sources. |
 
 ## Reading a report
 
 * The **statistic** column says what a value is (the median over repetitions of each repetition's median, or a mean for tools that report only a mean); `min..max` and `cv` show the spread between repetitions. With fewer than three repetitions the spread is not meaningful and the report says so.
-* The **backend** column separates, for example, PyTorch over torch-tbccl from PyTorch over Gloo for the same operation.
-* The **framework providers** table (framework benchmarks only) names each provider, its version, the framework versions it found, the hash of the compiled extension in the adapter wheel (the TBCCL library bundled with it, which may differ from the checkout the runner came from) and the hashes of the scripts it ran. Runs recorded while the suite still carried its own copy of the workload scripts show the state `bundled_compat` and say that versions were not collected.
+* The **backend** column separates, for example, PyTorch over torch-boltccl from PyTorch over Gloo for the same operation.
+* The **framework providers** table (framework benchmarks only) names each provider, its version, the framework versions it found, the hash of the compiled extension in the adapter wheel (the BoltCCL library bundled with it, which may differ from the checkout the runner came from) and the hashes of the scripts it ran. Runs recorded while the suite still carried its own copy of the workload scripts show the state `bundled_compat` and say that versions were not collected.
 * **Hosts** lists each machine's hardware and build identity and whether cleanup of remote processes was confirmed. Unconfirmed cleanup is stated, not hidden.
 * **Points without a valid measurement** are never averaged into a result. A point that failed verification, timed out or could not run is listed with its reason.
 

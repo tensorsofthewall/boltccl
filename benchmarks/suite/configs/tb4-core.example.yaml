@@ -4,7 +4,7 @@
 # The launcher must reach host-b over a MANAGEMENT path (ordinary LAN), never over the link under test: heartbeats, relayed output and cleanup checks
 # would otherwise share the interface being measured (the preflight warns when the launcher uses a data address).
 # Open the benchmark port range (defaults.port_range) in each host's firewall yourself; the suite never changes a firewall.
-schema: tbccl-bench-config/1
+schema: boltccl-bench-config/1
 name: tb4-core
 description: Core benchmarks between a CUDA host and a Metal host over a direct link, both rank orientations
 defaults:
@@ -21,7 +21,7 @@ defaults:
 limits: {max_processes: 2}
 topology:
   kind: direct-link
-  interconnect: thunderbolt4-ip      # a label for reports; TBCCL's transport is TCP over IPv4, never RDMA
+  interconnect: thunderbolt4-ip      # a label for reports; BoltCCL's transport is TCP over IPv4, never RDMA
   transport: tcp
   physical: true
 hosts:

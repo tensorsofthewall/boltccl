@@ -1,7 +1,7 @@
 // Diagnostic LD_PRELOAD shim: counts and times cudaMallocHost/cudaFreeHost/cudaMalloc/cudaFree calls
-// made by anything in the process (independent of TBCCL's own counters). The persistent CUDA staging
+// made by anything in the process (independent of BoltCCL's own counters). The persistent CUDA staging
 // work uses it to prove that steady-state collectives no longer allocate/free payload-sized pinned
-// memory. Read with dlsym(RTLD_DEFAULT, "tbccl_interpose_snapshot").
+// memory. Read with dlsym(RTLD_DEFAULT, "boltccl_interpose_snapshot").
 #include <dlfcn.h>
 
 #include <atomic>
@@ -20,7 +20,7 @@ template <typename F> F next(const char *name) { return reinterpret_cast<F>(dlsy
 
 extern "C"
 {
-void tbccl_interpose_snapshot(std::uint64_t out[8])
+void boltccl_interpose_snapshot(std::uint64_t out[8])
 {
     for (int i = 0; i < 8; ++i) out[i] = c[i].load();
 }

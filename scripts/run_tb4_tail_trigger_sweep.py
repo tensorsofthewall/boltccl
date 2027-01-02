@@ -31,11 +31,11 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PREFIX = 'TBCCL_DIAGNOSTIC '
-BENCH = ROOT / 'build-release' / 'tbccl_tensor_transfer_bench'
+PREFIX = 'BOLTCCL_DIAGNOSTIC '
+BENCH = ROOT / 'build-release' / 'boltccl_tensor_transfer_bench'
 SSH = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5']
-MAC_HOST = 'tbccl-mac'
-MAC_ROOT = '~/projects/tbccl'
+MAC_HOST = 'boltccl-mac'
+MAC_ROOT = '~/projects/boltccl'
 
 
 def git_commit():
@@ -52,7 +52,7 @@ def binary_sha256(path):
 
 
 def parse_diagnostic(stderr_text):
-    """Extracts the transfer_trace TBCCL_DIAGNOSTIC line, if present."""
+    """Extracts the transfer_trace BOLTCCL_DIAGNOSTIC line, if present."""
     for line in stderr_text.splitlines():
         if line.startswith(PREFIX):
             return json.loads(line[len(PREFIX):])
@@ -76,7 +76,7 @@ def run_burst(session_index, idle_ms, warmup, measured, payload_bytes,
         '--run-id', run_id, '--physical-machine', 'linux',
     ]
     mac_argv = (
-        f'cd {MAC_ROOT} && ./build-release/tbccl_tensor_transfer_bench --rank 0 '
+        f'cd {MAC_ROOT} && ./build-release/boltccl_tensor_transfer_bench --rank 0 '
         f'--mode end-to-end --peers {peers} --local-backend host --source-rank 0 '
         f'--sizes {payload_bytes} --warmup {warmup} --iterations {measured} --trace '
         f'--run-id {run_id} --physical-machine mac'

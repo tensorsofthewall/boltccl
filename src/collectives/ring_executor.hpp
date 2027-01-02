@@ -1,7 +1,7 @@
 #pragma once
 
 // Internal (non-installed) persistent execution infrastructure for
-// ring collective algorithms. Not part of the public tbccl:: surface
+// ring collective algorithms. Not part of the public boltccl:: surface
 // — kept under src/ and exposed to ring collective implementations,
 // World's own translation unit, and tests only via a private include
 // path, not the public include/ tree.
@@ -14,7 +14,7 @@
 // Chunk formulas, reduction arithmetic, buffer semantics, and public
 // API behavior are unchanged.
 
-#include <tbccl/world.hpp>
+#include <boltccl/world.hpp>
 
 #include "ring_trace.hpp"
 
@@ -27,7 +27,7 @@
 #include <thread>
 #include <vector>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 // Coordinates one ring collective invocation's step-by-step
@@ -223,7 +223,7 @@ public:
 
     RingExecutorStats stats() const;
 
-#if defined(TBCCL_ENABLE_RING_TRACE)
+#if defined(BOLTCCL_ENABLE_RING_TRACE)
     // Diagnostic-only. The worker thread's T1/T2/T3 and sender-side
     // stage events live in ITS OWN thread-local trace buffer (see
     // ring_trace.hpp) — only the worker thread could drain that
@@ -264,7 +264,7 @@ private:
 
     RingExecutorStats stats_;
 
-#if defined(TBCCL_ENABLE_RING_TRACE)
+#if defined(BOLTCCL_ENABLE_RING_TRACE)
     std::vector<RingTraceEvent> worker_trace_;
 #endif
 
@@ -287,4 +287,4 @@ public:
     static RingExecutorStats stats(const World &world);
 };
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

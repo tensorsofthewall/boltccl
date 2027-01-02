@@ -6,8 +6,8 @@
 #include "../../src/transport/verbs/bootstrap.hpp"
 #include "../../src/transport/verbs/peer_session.hpp"
 
-#include <tbccl/communicator.hpp>
-#include <tbccl/tcp.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/tcp.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -17,10 +17,10 @@
 #include <thread>
 
 using namespace verbs_test;
-using tbccl::BufferView;
-using tbccl::Communicator;
-using tbccl::DataType;
-using tbccl::MemoryKind;
+using boltccl::BufferView;
+using boltccl::Communicator;
+using boltccl::DataType;
+using boltccl::MemoryKind;
 
 namespace
 {
@@ -45,7 +45,9 @@ NativeSetup setup_ring(TransportMode mode, MockDevice &dev, std::uint32_t ring, 
 
 std::uint16_t next_port()
 {
-    static std::uint16_t port = 31200;
+    // Control port P, data port P + 1000. The run takes about 160 steps of 4, so it stays below 32768 (the start of the kernel's ephemeral range, where a socket
+    // of any other test or process can hold a port) for the data ports too; from 31200 the last ones crossed it and collided intermittently ("Address already in use").
+    static std::uint16_t port = 30600;
     port = static_cast<std::uint16_t>(port + 4);
     return port;
 }
@@ -58,11 +60,11 @@ struct Ranks
     Ranks(const NativeSetup &s0, const NativeSetup &s1, int timeout_ms = 5000)
     {
         const std::uint16_t port = next_port();
-        tbccl::CommunicatorOptions opts;
+        boltccl::CommunicatorOptions opts;
         opts.peers = {{"127.0.0.1", port}, {"127.0.0.1", static_cast<std::uint16_t>(port + 1)}};
         opts.bootstrap_timeout = std::chrono::milliseconds(timeout_ms);
         auto make = [&](int rank, const NativeSetup &s) {
-            tbccl::CommunicatorOptions o = opts;
+            boltccl::CommunicatorOptions o = opts;
             o.rank = static_cast<std::size_t>(rank);
             g_native_setup_override = &s;
             try
@@ -85,7 +87,7 @@ struct Ranks
     {
         if (!ok()) std::fprintf(stderr, "  Ranks: creation failed: rank 0 '%s' | rank 1 '%s'\n", error[0].c_str(), error[1].c_str());
     }
-    bool native(int r) const { return comm[r] && tbccl::detail::debug_native_link(*comm[r], r == 0 ? 1 : 0) != nullptr; }
+    bool native(int r) const { return comm[r] && boltccl::detail::debug_native_link(*comm[r], r == 0 ? 1 : 0) != nullptr; }
     template <class F>
     void both(F f)
     {
@@ -95,7 +97,7 @@ struct Ranks
     }
 };
 
-bool wait_ok(tbccl::Work w)
+bool wait_ok(boltccl::Work w)
 {
     w.wait();
     if (w.has_error()) std::fprintf(stderr, "work error: %s\n", w.error().c_str());
@@ -139,8 +141,8 @@ void test_mode_matrix()
         // The "native required" bootstrap marker is not a transport and must not reach the application.
         for (int of : {0, 1})
             for (int rank = 0; rank < 2; ++rank)
-                for (auto t : r.comm[of]->capabilities().for_rank(static_cast<std::size_t>(rank)).transports) INV(tbccl::transport_kind_name(t) != "unknown");
-        INV((r.comm[0]->capabilities().negotiation().transport == tbccl::TransportKind::Rdma) == c.native);
+                for (auto t : r.comm[of]->capabilities().for_rank(static_cast<std::size_t>(rank)).transports) INV(boltccl::transport_kind_name(t) != "unknown");
+        INV((r.comm[0]->capabilities().negotiation().transport == boltccl::TransportKind::Rdma) == c.native);
         r.both([](Communicator &com, int rank) {
             std::vector<std::uint8_t> a = pattern(5000, rank == 0 ? 1 : 2);
             INV(wait_ok(com.broadcast(view(a), 0)));
@@ -196,104 +198,104 @@ void test_refusal_and_fallback()
 void test_environment()
 {
     auto parse_fails = [](const char *name, const char *value) {
-        setenv("TBCCL_TRANSPORT", "auto", 1);
+        setenv("BOLTCCL_TRANSPORT", "auto", 1);
         setenv(name, value, 1);
         bool threw = false;
         try
         {
             (void)native_setup_from_environment();
         }
-        catch (const tbccl::Error &e)
+        catch (const boltccl::Error &e)
         {
-            threw = e.code() == tbccl::ErrorCode::InvalidArgument;
+            threw = e.code() == boltccl::ErrorCode::InvalidArgument;
         }
         unsetenv(name);
-        unsetenv("TBCCL_TRANSPORT");
+        unsetenv("BOLTCCL_TRANSPORT");
         return threw;
     };
     INV(native_setup_from_environment().mode == TransportMode::Tcp);
-    INV(parse_fails("TBCCL_TRANSPORT", "verbs"));
-    INV(parse_fails("TBCCL_VERBS_HEARTBEAT_MS", "1s"));
-    INV(parse_fails("TBCCL_VERBS_PEER_TIMEOUT_MS", "5"));
-    INV(parse_fails("TBCCL_VERBS_GID_INDEX", "-1"));
-    setenv("TBCCL_TRANSPORT", "native", 1);
-    setenv("TBCCL_VERBS_DEVICE", "tbrdma0", 1);
+    INV(parse_fails("BOLTCCL_TRANSPORT", "verbs"));
+    INV(parse_fails("BOLTCCL_VERBS_HEARTBEAT_MS", "1s"));
+    INV(parse_fails("BOLTCCL_VERBS_PEER_TIMEOUT_MS", "5"));
+    INV(parse_fails("BOLTCCL_VERBS_GID_INDEX", "-1"));
+    setenv("BOLTCCL_TRANSPORT", "native", 1);
+    setenv("BOLTCCL_VERBS_DEVICE", "tbrdma0", 1);
     const NativeSetup s = native_setup_from_environment();
     INV(s.mode == TransportMode::Native && s.device.device_name == "tbrdma0" && s.device.gid_index == -1);
     INV(s.link.heartbeat_interval_ms == 1000 && s.link.failure_threshold_ms == 5000 && s.link.no_progress_timeout_ms == 10000);
-    unsetenv("TBCCL_TRANSPORT");
-    unsetenv("TBCCL_VERBS_DEVICE");
+    unsetenv("BOLTCCL_TRANSPORT");
+    unsetenv("BOLTCCL_VERBS_DEVICE");
     // The poll thread's timer slack: off unless set, passed into the link settings, bounded.
-    setenv("TBCCL_TRANSPORT", "auto", 1);
-    unsetenv("TBCCL_VERBS_TIMER_SLACK_NS");
+    setenv("BOLTCCL_TRANSPORT", "auto", 1);
+    unsetenv("BOLTCCL_VERBS_TIMER_SLACK_NS");
     INV(native_setup_from_environment().link.poll_timer_slack_ns == 0);
-    setenv("TBCCL_VERBS_TIMER_SLACK_NS", "1", 1);
+    setenv("BOLTCCL_VERBS_TIMER_SLACK_NS", "1", 1);
     INV(native_setup_from_environment().link.poll_timer_slack_ns == 1);
-    unsetenv("TBCCL_VERBS_TIMER_SLACK_NS");
-    unsetenv("TBCCL_TRANSPORT");
-    INV(parse_fails("TBCCL_VERBS_TIMER_SLACK_NS", "1000001"));
-    INV(parse_fails("TBCCL_VERBS_TIMER_SLACK_NS", "-1"));
+    unsetenv("BOLTCCL_VERBS_TIMER_SLACK_NS");
+    unsetenv("BOLTCCL_TRANSPORT");
+    INV(parse_fails("BOLTCCL_VERBS_TIMER_SLACK_NS", "1000001"));
+    INV(parse_fails("BOLTCCL_VERBS_TIMER_SLACK_NS", "-1"));
     // The combined framed receive: on unless set to 0.
-    setenv("TBCCL_TRANSPORT", "auto", 1);
-    unsetenv("TBCCL_VERBS_COMBINED_FRAMED_RECV");
+    setenv("BOLTCCL_TRANSPORT", "auto", 1);
+    unsetenv("BOLTCCL_VERBS_COMBINED_FRAMED_RECV");
     INV(native_setup_from_environment().link.combined_framed_recv);
-    setenv("TBCCL_VERBS_COMBINED_FRAMED_RECV", "0", 1);
+    setenv("BOLTCCL_VERBS_COMBINED_FRAMED_RECV", "0", 1);
     INV(!native_setup_from_environment().link.combined_framed_recv);
-    setenv("TBCCL_VERBS_COMBINED_FRAMED_RECV", "1", 1);
+    setenv("BOLTCCL_VERBS_COMBINED_FRAMED_RECV", "1", 1);
     INV(native_setup_from_environment().link.combined_framed_recv);
-    unsetenv("TBCCL_VERBS_COMBINED_FRAMED_RECV");
-    unsetenv("TBCCL_TRANSPORT");
-    INV(parse_fails("TBCCL_VERBS_COMBINED_FRAMED_RECV", "2"));
+    unsetenv("BOLTCCL_VERBS_COMBINED_FRAMED_RECV");
+    unsetenv("BOLTCCL_TRANSPORT");
+    INV(parse_fails("BOLTCCL_VERBS_COMBINED_FRAMED_RECV", "2"));
     // The idle policy of the polling thread: Timed (0) unless set, Spin (1) and Adaptive (2) are opt-in; the spin budget is bounded.
-    setenv("TBCCL_TRANSPORT", "native", 1); // explicit native keeps the legacy parse defaults (explicit auto takes the shipped profile)
-    unsetenv("TBCCL_VERBS_IDLE_POLICY");
-    unsetenv("TBCCL_VERBS_SPIN_US");
+    setenv("BOLTCCL_TRANSPORT", "native", 1); // explicit native keeps the legacy parse defaults (explicit auto takes the shipped profile)
+    unsetenv("BOLTCCL_VERBS_IDLE_POLICY");
+    unsetenv("BOLTCCL_VERBS_SPIN_US");
     INV(native_setup_from_environment().link.idle_policy == LinkConfig::IdlePolicy::Timed && native_setup_from_environment().link.spin_budget_us == 200);
-    setenv("TBCCL_VERBS_IDLE_POLICY", "1", 1);
+    setenv("BOLTCCL_VERBS_IDLE_POLICY", "1", 1);
     INV(native_setup_from_environment().link.idle_policy == LinkConfig::IdlePolicy::Spin);
-    setenv("TBCCL_VERBS_IDLE_POLICY", "2", 1);
-    setenv("TBCCL_VERBS_SPIN_US", "50", 1);
+    setenv("BOLTCCL_VERBS_IDLE_POLICY", "2", 1);
+    setenv("BOLTCCL_VERBS_SPIN_US", "50", 1);
     INV(native_setup_from_environment().link.idle_policy == LinkConfig::IdlePolicy::Adaptive && native_setup_from_environment().link.spin_budget_us == 50);
-    unsetenv("TBCCL_VERBS_IDLE_POLICY");
-    unsetenv("TBCCL_VERBS_SPIN_US");
-    unsetenv("TBCCL_TRANSPORT");
-    INV(parse_fails("TBCCL_VERBS_IDLE_POLICY", "4"));
+    unsetenv("BOLTCCL_VERBS_IDLE_POLICY");
+    unsetenv("BOLTCCL_VERBS_SPIN_US");
+    unsetenv("BOLTCCL_TRANSPORT");
+    INV(parse_fails("BOLTCCL_VERBS_IDLE_POLICY", "4"));
     // BCCL-6D: Events (3) is opt-in with a bounded sleep, and refused with the hub, where it was not qualified
-    setenv("TBCCL_TRANSPORT", "auto", 1);
-    setenv("TBCCL_VERBS_IDLE_POLICY", "3", 1);
-    unsetenv("TBCCL_VERBS_EVENT_TIMEOUT_US");
+    setenv("BOLTCCL_TRANSPORT", "auto", 1);
+    setenv("BOLTCCL_VERBS_IDLE_POLICY", "3", 1);
+    unsetenv("BOLTCCL_VERBS_EVENT_TIMEOUT_US");
     INV(native_setup_from_environment().link.idle_policy == LinkConfig::IdlePolicy::Events && native_setup_from_environment().link.event_timeout_us == 1000);
-    setenv("TBCCL_VERBS_EVENT_TIMEOUT_US", "5000", 1);
+    setenv("BOLTCCL_VERBS_EVENT_TIMEOUT_US", "5000", 1);
     INV(native_setup_from_environment().link.event_timeout_us == 5000);
-    unsetenv("TBCCL_VERBS_EVENT_TIMEOUT_US");
-    INV(parse_fails("TBCCL_NATIVE_MULTI", "1"));          // with TBCCL_VERBS_IDLE_POLICY=3 still set
-    unsetenv("TBCCL_VERBS_IDLE_POLICY");
-    unsetenv("TBCCL_TRANSPORT");
-    INV(parse_fails("TBCCL_VERBS_EVENT_TIMEOUT_US", "99"));
-    INV(parse_fails("TBCCL_VERBS_EVENT_TIMEOUT_US", "100001"));
-    INV(parse_fails("TBCCL_VERBS_SPIN_US", "0"));
-    INV(parse_fails("TBCCL_VERBS_SPIN_US", "100001"));
+    unsetenv("BOLTCCL_VERBS_EVENT_TIMEOUT_US");
+    INV(parse_fails("BOLTCCL_NATIVE_MULTI", "1"));          // with BOLTCCL_VERBS_IDLE_POLICY=3 still set
+    unsetenv("BOLTCCL_VERBS_IDLE_POLICY");
+    unsetenv("BOLTCCL_TRANSPORT");
+    INV(parse_fails("BOLTCCL_VERBS_EVENT_TIMEOUT_US", "99"));
+    INV(parse_fails("BOLTCCL_VERBS_EVENT_TIMEOUT_US", "100001"));
+    INV(parse_fails("BOLTCCL_VERBS_SPIN_US", "0"));
+    INV(parse_fails("BOLTCCL_VERBS_SPIN_US", "100001"));
     // The polling thread's CPU list (diagnostic): empty unless set; ranges and lists; malformed values refused.
-    setenv("TBCCL_TRANSPORT", "auto", 1);
-    unsetenv("TBCCL_VERBS_LINK_CPUS");
+    setenv("BOLTCCL_TRANSPORT", "auto", 1);
+    unsetenv("BOLTCCL_VERBS_LINK_CPUS");
     INV(native_setup_from_environment().link.poll_cpus.empty());
-    setenv("TBCCL_VERBS_LINK_CPUS", "16-18,3", 1);
+    setenv("BOLTCCL_VERBS_LINK_CPUS", "16-18,3", 1);
     INV((native_setup_from_environment().link.poll_cpus == std::vector<int>{16, 17, 18, 3}));
-    unsetenv("TBCCL_VERBS_LINK_CPUS");
-    unsetenv("TBCCL_TRANSPORT");
-    for (const char *bad : {"a", "3-", "-3", "5-2", "1,,2", "1024", "1,"}) INV(parse_fails("TBCCL_VERBS_LINK_CPUS", bad));
+    unsetenv("BOLTCCL_VERBS_LINK_CPUS");
+    unsetenv("BOLTCCL_TRANSPORT");
+    for (const char *bad : {"a", "3-", "-3", "5-2", "1,,2", "1024", "1,"}) INV(parse_fails("BOLTCCL_VERBS_LINK_CPUS", bad));
     // The slot size: 4096 unless set to one of the four allowed values.
-    setenv("TBCCL_TRANSPORT", "native", 1);
-    unsetenv("TBCCL_VERBS_SLOT_BYTES");
+    setenv("BOLTCCL_TRANSPORT", "native", 1);
+    unsetenv("BOLTCCL_VERBS_SLOT_BYTES");
     INV(native_setup_from_environment().link.slot_bytes == 4096);
     for (const char *v : {"4096", "16384", "65536", "131072"})
     {
-        setenv("TBCCL_VERBS_SLOT_BYTES", v, 1);
+        setenv("BOLTCCL_VERBS_SLOT_BYTES", v, 1);
         INV(native_setup_from_environment().link.slot_bytes == std::strtoul(v, nullptr, 10));
     }
-    unsetenv("TBCCL_VERBS_SLOT_BYTES");
-    unsetenv("TBCCL_TRANSPORT");
-    for (const char *v : {"8192", "4095", "262144", "16k"}) INV(parse_fails("TBCCL_VERBS_SLOT_BYTES", v));
+    unsetenv("BOLTCCL_VERBS_SLOT_BYTES");
+    unsetenv("BOLTCCL_TRANSPORT");
+    for (const char *v : {"8192", "4095", "262144", "16k"}) INV(parse_fails("BOLTCCL_VERBS_SLOT_BYTES", v));
 }
 
 // A peer that is stuck while opening its device: the other rank gives up at the bootstrap deadline, in auto mode too.
@@ -333,7 +335,7 @@ void collectives_and_p2p(bool combined, std::uint32_t slot = 4096)
         }
         std::vector<float> f(100000, rank == 0 ? 1.0f : 2.0f);
         BufferView fv{MemoryKind::Host, f.data(), f.size() * sizeof(float), 0};
-        INV(wait_ok(com.all_reduce(fv, fv, f.size(), DataType::Float32, tbccl::ReduceOp::Sum)));
+        INV(wait_ok(com.all_reduce(fv, fv, f.size(), DataType::Float32, boltccl::ReduceOp::Sum)));
         INV(f.front() == 3.0f && f.back() == 3.0f);
         INV(wait_ok(com.barrier()));
     });
@@ -347,7 +349,7 @@ void collectives_and_p2p(bool combined, std::uint32_t slot = 4096)
             rx.emplace_back(bytes);
             coll.push_back(pattern(bytes, rank == 0 ? 40 + i : 99));
         }
-        std::vector<tbccl::Work> works;
+        std::vector<boltccl::Work> works;
         auto p2p = [&] {
             for (unsigned i = 0; i < 4; ++i)
             {
@@ -397,7 +399,7 @@ void test_framed_receive_switch_pairings()
     struct Outcome
     {
         std::string recv_error;
-        tbccl::ErrorCode recv_code;
+        boltccl::ErrorCode recv_code;
         bool send_failed, failed0, failed1;
     };
     std::vector<Outcome> outcomes;
@@ -437,7 +439,7 @@ void test_framed_receive_switch_pairings()
     for (const Outcome &o : outcomes)
     {
         INV(o.recv_error == outcomes.front().recv_error && o.recv_code == outcomes.front().recv_code);
-        INV(o.recv_code == tbccl::ErrorCode::ProtocolMismatch && o.failed0 && o.failed1);
+        INV(o.recv_code == boltccl::ErrorCode::ProtocolMismatch && o.failed0 && o.failed1);
     }
     std::size_t send_failures = 0;
     for (const Outcome &o : outcomes) send_failures += o.send_failed;
@@ -466,8 +468,8 @@ void test_slot_size_mismatch()
 
 // ----- BCCL-7I: receive-ring admission ------------------------------------------------------------------------------------------
 
-constexpr std::uint32_t kRingUnknown = tbccl::detail::verbs::kRxRingUnknown;
-constexpr std::uint32_t kRingNa = tbccl::detail::verbs::kRxRingNotApplicable;
+constexpr std::uint32_t kRingUnknown = boltccl::detail::verbs::kRxRingUnknown;
+constexpr std::uint32_t kRingNa = boltccl::detail::verbs::kRxRingNotApplicable;
 
 // No receive was posted and no message (so no credit advert) was sent on either queue pair of the device.
 bool nothing_posted(MockDevice &dev)
@@ -522,14 +524,14 @@ void test_ring_admission_auto_refuses_explicitly()
     for (const std::string &e : r.error) INV(starts_with(e, "unsupported:") && contains(e, "size not published"));
 }
 
-// BCCL-7R: the experimental slot-size variable cannot bypass the admission. The setup is built by the real environment parser (TBCCL_VERBS_SLOT_BYTES and TBCCL_TRANSPORT),
+// BCCL-7R: the experimental slot-size variable cannot bypass the admission. The setup is built by the real environment parser (BOLTCCL_VERBS_SLOT_BYTES and BOLTCCL_TRANSPORT),
 // only the factory is replaced by the mock; a ring that cannot hold the window refuses every multi-frame size in both modes, and an admitting ring admits 16 KiB only.
 void test_ring_admission_cannot_be_bypassed_by_the_slot_variable()
 {
     struct Env
     {
-        explicit Env(const char *transport, const char *slot) { setenv("TBCCL_TRANSPORT", transport, 1); setenv("TBCCL_VERBS_SLOT_BYTES", slot, 1); }
-        ~Env() { unsetenv("TBCCL_TRANSPORT"); unsetenv("TBCCL_VERBS_SLOT_BYTES"); }
+        explicit Env(const char *transport, const char *slot) { setenv("BOLTCCL_TRANSPORT", transport, 1); setenv("BOLTCCL_VERBS_SLOT_BYTES", slot, 1); }
+        ~Env() { unsetenv("BOLTCCL_TRANSPORT"); unsetenv("BOLTCCL_VERBS_SLOT_BYTES"); }
     };
     for (const char *transport : {"native", "auto"})
         for (const char *slot : {"16384", "65536", "131072"})
@@ -562,7 +564,7 @@ void test_ring_admission_cannot_be_bypassed_by_the_slot_variable()
 // hardware validation. The Linux rank reports its ring size; the peer without a Linux ring reports "not applicable"; both report the same requirement.
 void test_open_report_records_granted_capacities()
 {
-    const std::string prefix = (std::filesystem::temp_directory_path() / ("tbccl-open-caps-test-" + std::to_string(static_cast<long>(::getpid())))).string();
+    const std::string prefix = (std::filesystem::temp_directory_path() / ("boltccl-open-caps-test-" + std::to_string(static_cast<long>(::getpid())))).string();
     const std::string path = prefix + "." + std::to_string(static_cast<long>(::getpid()));
     std::filesystem::remove(path);
     {
@@ -628,7 +630,7 @@ void test_ring_admission_auto_refuses_for_every_cause_with_multi_frame_slots()
     // fail explicitly instead of one of them quietly using TCP.
     auto A16_nofactory = A16;
     A16_nofactory.factory = nullptr;
-    NativeSetup tcp_only;                                                           // TBCCL_TRANSPORT=tcp: the default-constructed setup
+    NativeSetup tcp_only;                                                           // BOLTCCL_TRANSPORT=tcp: the default-constructed setup
     tcp_only.mode = TransportMode::Tcp;
     for (const NativeSetup *peer : {&A16_nofactory, &tcp_only})
     {
@@ -651,7 +653,7 @@ void test_more_than_two_ranks_with_multi_frame_slots()
 {
     MockDevice dev;
     auto create = [&](const NativeSetup &s, std::size_t world) {
-        tbccl::CommunicatorOptions o;
+        boltccl::CommunicatorOptions o;
         o.rank = 0;
         const std::uint16_t port = next_port();
         for (std::uint16_t i = 0; i < world; ++i)
@@ -678,12 +680,12 @@ void test_more_than_two_ranks_with_multi_frame_slots()
 void test_unreachable_rank_names_the_tcp_route_when_armed()
 {
     namespace fs = std::filesystem;
-    const fs::path root = fs::temp_directory_path() / ("tbccl-route-" + std::to_string(getpid()));
+    const fs::path root = fs::temp_directory_path() / ("boltccl-route-" + std::to_string(getpid()));
     fs::create_directories(root / "armed" / "tbrdma0");
     fs::create_directories(root / "idle");
     MockDevice dev;
     auto create = [&](const fs::path &sysfs) {
-        tbccl::CommunicatorOptions o;
+        boltccl::CommunicatorOptions o;
         o.rank = 1;                                   // dials rank 0, which does not exist
         const std::uint16_t port = next_port();
         for (std::uint16_t i = 0; i < 2; ++i)
@@ -691,11 +693,11 @@ void test_unreachable_rank_names_the_tcp_route_when_armed()
         o.bootstrap_timeout = std::chrono::milliseconds(300);
         const NativeSetup s = setup_ring(TransportMode::Auto, dev, 160, 16384);
         g_native_setup_override = &s;
-        tbccl::detail::verbs::g_rdma_sysfs_root_override = sysfs.c_str();
+        boltccl::detail::verbs::g_rdma_sysfs_root_override = sysfs.c_str();
         std::string err;
         try { auto c = Communicator::create(o); }
         catch (const std::exception &e) { err = e.what(); }
-        tbccl::detail::verbs::g_rdma_sysfs_root_override = nullptr;
+        boltccl::detail::verbs::g_rdma_sysfs_root_override = nullptr;
         g_native_setup_override = nullptr;
         return err;
     };
@@ -715,7 +717,7 @@ void test_refusal_text_is_actionable()
         auto S = setup_ring(m, dev, 32, 16384);
         Ranks r(S, S);
         INV(!r.comm[0] && !r.comm[1]);
-        for (const std::string &e : r.error) INV(starts_with(e, "unsupported:") && e.find("rx_ring=160") != std::string::npos && e.find("TBCCL_VERBS_SLOT_BYTES") != std::string::npos);
+        for (const std::string &e : r.error) INV(starts_with(e, "unsupported:") && e.find("rx_ring=160") != std::string::npos && e.find("BOLTCCL_VERBS_SLOT_BYTES") != std::string::npos);
     }
 }
 
@@ -884,7 +886,7 @@ void test_more_than_two_ranks()
 {
     MockDevice dev;
     const auto N = setup_for(TransportMode::Native, &dev);
-    tbccl::CommunicatorOptions o;
+    boltccl::CommunicatorOptions o;
     o.rank = 0;
     for (std::uint16_t i = 0; i < 3; ++i)
         o.rank_directory.entries.push_back({i, {"127.0.0.1", static_cast<std::uint16_t>(31900 + 2 * i)}, {"127.0.0.1", static_cast<std::uint16_t>(31901 + 2 * i)}});
@@ -944,13 +946,13 @@ void test_bootstrap_records()
 }
 
 // negotiate_native against a scripted peer on a loopback socket.
-std::string run_against_peer(TransportMode mode, const std::function<void(tbccl::Connection &)> &peer, std::string *declined = nullptr)
+std::string run_against_peer(TransportMode mode, const std::function<void(boltccl::Connection &)> &peer, std::string *declined = nullptr)
 {
     MockDevice dev;
-    auto listener = tbccl::tcp_listen("127.0.0.1", 0, {});
-    std::unique_ptr<tbccl::Connection> other;
+    auto listener = boltccl::tcp_listen("127.0.0.1", 0, {});
+    std::unique_ptr<boltccl::Connection> other;
     std::thread t([&] {
-        other = tbccl::tcp_connect("127.0.0.1", listener->local_port(), {});
+        other = boltccl::tcp_connect("127.0.0.1", listener->local_port(), {});
         try
         {
             peer(*other);
@@ -978,7 +980,7 @@ std::string run_against_peer(TransportMode mode, const std::function<void(tbccl:
     return error;
 }
 
-void send_record(tbccl::Connection &c, const BootstrapRecord &r)
+void send_record(boltccl::Connection &c, const BootstrapRecord &r)
 {
     std::uint8_t buf[kBootstrapRecordBytes];
     encode_bootstrap(r, buf);
@@ -987,40 +989,40 @@ void send_record(tbccl::Connection &c, const BootstrapRecord &r)
 
 void test_bootstrap_hard_failures()
 {
-    auto drain = [](tbccl::Connection &c) {
+    auto drain = [](boltccl::Connection &c) {
         std::uint8_t buf[kBootstrapRecordBytes];
         c.recv(buf, sizeof buf);
     };
     auto transport_error = [](const std::string &s) { return starts_with(s, "transport_error: native bootstrap"); };
     // Silent peer, short record, garbage, wrong stage, wrong identity: every one fails, even in auto mode.
-    INV(transport_error(run_against_peer(TransportMode::Auto, [&](tbccl::Connection &c) {
+    INV(transport_error(run_against_peer(TransportMode::Auto, [&](boltccl::Connection &c) {
         drain(c);
         std::this_thread::sleep_for(std::chrono::milliseconds(600));
     })));
-    INV(transport_error(run_against_peer(TransportMode::Auto, [&](tbccl::Connection &c) {
+    INV(transport_error(run_against_peer(TransportMode::Auto, [&](boltccl::Connection &c) {
         drain(c);
         c.send("short", 5);
         c.abort("done");
     })));
-    INV(transport_error(run_against_peer(TransportMode::Auto, [&](tbccl::Connection &c) {
+    INV(transport_error(run_against_peer(TransportMode::Auto, [&](boltccl::Connection &c) {
         std::vector<std::uint8_t> junk(kBootstrapRecordBytes, 0xa5);
         c.send(junk.data(), junk.size());
         drain(c);
     })));
-    INV(transport_error(run_against_peer(TransportMode::Auto, [&](tbccl::Connection &c) {
+    INV(transport_error(run_against_peer(TransportMode::Auto, [&](boltccl::Connection &c) {
         auto r = sample_record();
         r.type = BootstrapType::Ready;
         send_record(c, r);
         drain(c);
     })));
-    INV(transport_error(run_against_peer(TransportMode::Auto, [&](tbccl::Connection &c) {
+    INV(transport_error(run_against_peer(TransportMode::Auto, [&](boltccl::Connection &c) {
         auto r = sample_record();
         r.rank = 0;
         send_record(c, r);
         drain(c);
     })));
     // A peer that disappears after OFFER, before READY: no fallback.
-    INV(transport_error(run_against_peer(TransportMode::Auto, [&](tbccl::Connection &c) {
+    INV(transport_error(run_against_peer(TransportMode::Auto, [&](boltccl::Connection &c) {
         auto r = sample_record();
         r.mode = TransportMode::Auto;
         send_record(c, r);
@@ -1029,7 +1031,7 @@ void test_bootstrap_hard_failures()
     })));
     // The peer refuses at READY, after this side built its link and posted every receive: coordinated fallback, everything released.
     std::string refused;
-    INV(run_against_peer(TransportMode::Auto, [&](tbccl::Connection &c) {
+    INV(run_against_peer(TransportMode::Auto, [&](boltccl::Connection &c) {
         auto r = sample_record();
         r.mode = TransportMode::Auto;
         send_record(c, r);
@@ -1043,7 +1045,7 @@ void test_bootstrap_hard_failures()
     INV(refused.find("injected") != std::string::npos);
     // Another protocol version is a refusal both sides see: fallback only when both are auto.
     auto future = [&](TransportMode peer_mode) {
-        return [&, peer_mode](tbccl::Connection &c) {
+        return [&, peer_mode](boltccl::Connection &c) {
             auto r = sample_record();
             r.version = 3;   // a version this build does not know (the current one is 2)
             r.mode = peer_mode;
@@ -1061,7 +1063,7 @@ void test_bootstrap_hard_failures()
 
 
 // ----- release 16 KiB: the shipped default profile ("native-preferred Auto") --------------------------------------------------------------------------------
-// A setup the way the environment parser builds it when TBCCL_TRANSPORT is unset: Auto, the 16 KiB slot size taken from the default (slot_bytes_defaulted), on a rank whose endpoints report `ring`.
+// A setup the way the environment parser builds it when BOLTCCL_TRANSPORT is unset: Auto, the 16 KiB slot size taken from the default (slot_bytes_defaulted), on a rank whose endpoints report `ring`.
 NativeSetup profile_setup(MockDevice &dev, std::uint32_t ring)
 {
     NativeSetup s = setup_ring(TransportMode::Auto, dev, ring, 16384);
@@ -1076,8 +1078,8 @@ void expect_native_both(const NativeSetup &a, const NativeSetup &b, bool profile
     INV(r.ok());
     if (!r.ok()) return;
     INV(r.native(0) && r.native(1));
-    INV(tbccl::detail::debug_allreduce_tuning(*r.comm[0]).shipped_native_profile == profile0);
-    INV(tbccl::detail::debug_allreduce_tuning(*r.comm[1]).shipped_native_profile == profile1);
+    INV(boltccl::detail::debug_allreduce_tuning(*r.comm[0]).shipped_native_profile == profile0);
+    INV(boltccl::detail::debug_allreduce_tuning(*r.comm[1]).shipped_native_profile == profile1);
     r.both([](Communicator &com, int rank) {
         std::vector<std::uint8_t> v = pattern(40000, rank == 0 ? 3 : 4);
         INV(wait_ok(com.broadcast(view(v), 0)));
@@ -1091,7 +1093,7 @@ void expect_tcp_both(const NativeSetup &a, const NativeSetup &b)
     INV(r.ok());
     if (!r.ok()) return;
     INV(!r.native(0) && !r.native(1));
-    for (int rank : {0, 1}) INV(!tbccl::detail::debug_allreduce_tuning(*r.comm[rank]).shipped_native_profile);
+    for (int rank : {0, 1}) INV(!boltccl::detail::debug_allreduce_tuning(*r.comm[rank]).shipped_native_profile);
     r.both([](Communicator &com, int) { INV(wait_ok(com.barrier())); });
 }
 
@@ -1127,7 +1129,7 @@ void test_default_profile_selection_matrix()
     expect_tcp_both(none, D);
     expect_tcp_both(D, noopen);
     expect_tcp_both(noopen, D);
-    NativeSetup tcp_only;                                              // TBCCL_TRANSPORT=tcp on one rank: the explicit override; the other rank's default quietly agrees
+    NativeSetup tcp_only;                                              // BOLTCCL_TRANSPORT=tcp on one rank: the explicit override; the other rank's default quietly agrees
     expect_tcp_both(D, tcp_only);
     expect_tcp_both(tcp_only, D);
     dev.fail_connect = true;                                          // a failure at the connect/READY stage is still initial selection
@@ -1173,7 +1175,7 @@ void test_default_profile_more_than_two_ranks_stays_on_tcp()
 {
     MockDevice dev;
     const auto D = profile_setup(dev, 160);
-    tbccl::CommunicatorOptions o;
+    boltccl::CommunicatorOptions o;
     o.rank = 0;
     const std::uint16_t port = next_port();
     next_port(); // a three-rank directory spans six ports: keep the next test's block clear
@@ -1212,7 +1214,7 @@ void test_default_profile_failure_after_start_never_switches()
     bool rejected = false;
     try
     {
-        tbccl::Work w = r.comm[0]->broadcast(view(v), 0);
+        boltccl::Work w = r.comm[0]->broadcast(view(v), 0);
         w.wait();
         rejected = w.has_error();
     }
@@ -1226,7 +1228,7 @@ void test_default_profile_failure_after_start_never_switches()
 void test_default_profile_allreduce_defaults_are_scoped_to_the_shipped_profile()
 {
     MockDevice dev;
-    const char *names[] = {"TBCCL_ALLREDUCE_PIPELINE_BYTES", "TBCCL_ALLREDUCE_RECV_AHEAD", "TBCCL_ALLREDUCE_SEND_AHEAD"};
+    const char *names[] = {"BOLTCCL_ALLREDUCE_PIPELINE_BYTES", "BOLTCCL_ALLREDUCE_RECV_AHEAD", "BOLTCCL_ALLREDUCE_SEND_AHEAD"};
     for (const char *n : names) unsetenv(n);
     {
         Ranks r(profile_setup(dev, 160), profile_setup(dev, 160));
@@ -1235,7 +1237,7 @@ void test_default_profile_allreduce_defaults_are_scoped_to_the_shipped_profile()
         if (r.ok())
             for (int rank : {0, 1})
             {
-                const auto t = tbccl::detail::debug_allreduce_tuning(*r.comm[rank]);
+                const auto t = boltccl::detail::debug_allreduce_tuning(*r.comm[rank]);
                 INV(t.shipped_native_profile && t.pipeline_bytes == 2097152 && t.recv_ahead == 1 && t.send_ahead);
             }
     }
@@ -1246,7 +1248,7 @@ void test_default_profile_allreduce_defaults_are_scoped_to_the_shipped_profile()
         if (!t.ok()) std::fprintf(stderr, "tcp pair: [%s] [%s]\n", t.error[0].c_str(), t.error[1].c_str());
         if (t.ok())
         {
-            const auto d = tbccl::detail::debug_allreduce_tuning(*t.comm[0]);
+            const auto d = boltccl::detail::debug_allreduce_tuning(*t.comm[0]);
             INV(!d.shipped_native_profile && d.pipeline_bytes == 0 && d.recv_ahead == 0 && !d.send_ahead);
         }
         const auto N16 = setup_ring(TransportMode::Native, dev, 160, 16384);
@@ -1254,7 +1256,7 @@ void test_default_profile_allreduce_defaults_are_scoped_to_the_shipped_profile()
         INV(n.ok());
         if (n.ok())
         {
-            const auto d = tbccl::detail::debug_allreduce_tuning(*n.comm[0]);
+            const auto d = boltccl::detail::debug_allreduce_tuning(*n.comm[0]);
             INV(!d.shipped_native_profile && d.pipeline_bytes == 0 && d.recv_ahead == 0 && !d.send_ahead);
         }
     }
@@ -1265,16 +1267,16 @@ void test_default_profile_allreduce_defaults_are_scoped_to_the_shipped_profile()
 void test_default_profile_environment_parser()
 {
     namespace fs = std::filesystem;
-    const fs::path root = fs::temp_directory_path() / ("tbccl-sysfs-" + std::to_string(getpid()));
+    const fs::path root = fs::temp_directory_path() / ("boltccl-sysfs-" + std::to_string(getpid()));
     const fs::path empty = root / "empty", one = root / "one";
     fs::create_directories(empty);
     fs::create_directories(one / "tbrdma0");
-    const char *vars[] = {"TBCCL_TRANSPORT", "TBCCL_VERBS_SLOT_BYTES", "TBCCL_VERBS_IDLE_POLICY", "TBCCL_NATIVE_MULTI", "TBCCL_VERBS_LINK_CPUS", "TBCCL_VERBS_COALESCE_FRAMED_MAX"};
+    const char *vars[] = {"BOLTCCL_TRANSPORT", "BOLTCCL_VERBS_SLOT_BYTES", "BOLTCCL_VERBS_IDLE_POLICY", "BOLTCCL_NATIVE_MULTI", "BOLTCCL_VERBS_LINK_CPUS", "BOLTCCL_VERBS_COALESCE_FRAMED_MAX"};
     for (const char *v : vars) unsetenv(v);
     auto parse = [&](const fs::path &sysfs) {
-        tbccl::detail::verbs::g_rdma_sysfs_root_override = sysfs.c_str();
+        boltccl::detail::verbs::g_rdma_sysfs_root_override = sysfs.c_str();
         NativeSetup s = native_setup_from_environment();
-        tbccl::detail::verbs::g_rdma_sysfs_root_override = nullptr;
+        boltccl::detail::verbs::g_rdma_sysfs_root_override = nullptr;
         return s;
     };
     {   // no RDMA device directory: TCP, and the RDMA stack is never touched
@@ -1288,11 +1290,11 @@ void test_default_profile_environment_parser()
         fs::create_directories(other / "mlx5_0");
         const NativeSetup o = parse(other);
         INV(o.mode == TransportMode::Tcp && !o.profile_default && o.factory == nullptr);
-        tbccl::detail::verbs::g_rdma_sysfs_root_override = other.c_str();
-        INV(!tbccl::detail::verbs::thunderbolt_rdma_device_published());
-        tbccl::detail::verbs::g_rdma_sysfs_root_override = one.c_str();
-        INV(tbccl::detail::verbs::thunderbolt_rdma_device_published());
-        tbccl::detail::verbs::g_rdma_sysfs_root_override = nullptr;
+        boltccl::detail::verbs::g_rdma_sysfs_root_override = other.c_str();
+        INV(!boltccl::detail::verbs::thunderbolt_rdma_device_published());
+        boltccl::detail::verbs::g_rdma_sysfs_root_override = one.c_str();
+        INV(boltccl::detail::verbs::thunderbolt_rdma_device_published());
+        boltccl::detail::verbs::g_rdma_sysfs_root_override = nullptr;
         const fs::path both = root / "both";
         fs::create_directories(both / "mlx5_0"); fs::create_directories(both / "tbrdma0");
         const NativeSetup b = parse(both);
@@ -1313,46 +1315,46 @@ void test_default_profile_environment_parser()
 #else
         INV(d.link.coalesce_framed_max == 0);                                  // the Apple rank does not coalesce initially
 #endif
-        setenv("TBCCL_VERBS_COALESCE_FRAMED_MAX", "0", 1);                     // an explicit value wins, including 0
+        setenv("BOLTCCL_VERBS_COALESCE_FRAMED_MAX", "0", 1);                     // an explicit value wins, including 0
         INV(parse(one).link.coalesce_framed_max == 0);
-        setenv("TBCCL_VERBS_COALESCE_FRAMED_MAX", "128", 1);
+        setenv("BOLTCCL_VERBS_COALESCE_FRAMED_MAX", "128", 1);
         INV(parse(one).link.coalesce_framed_max == 128);
-        unsetenv("TBCCL_VERBS_COALESCE_FRAMED_MAX");
-        setenv("TBCCL_VERBS_SLOT_BYTES", "4096", 1);                           // an explicit slot size is never "defaulted"
+        unsetenv("BOLTCCL_VERBS_COALESCE_FRAMED_MAX");
+        setenv("BOLTCCL_VERBS_SLOT_BYTES", "4096", 1);                           // an explicit slot size is never "defaulted"
         const NativeSetup e4 = parse(one);
         INV(e4.profile_default && !e4.slot_bytes_defaulted && e4.link.slot_bytes == 4096);
         INV(e4.link.coalesce_framed_max == 0);                                 // not the qualified 16 KiB configuration: no default coalescing
-        setenv("TBCCL_VERBS_SLOT_BYTES", "16384", 1);
+        setenv("BOLTCCL_VERBS_SLOT_BYTES", "16384", 1);
         const NativeSetup e16 = parse(one);
         INV(e16.profile_default && !e16.slot_bytes_defaulted && e16.link.slot_bytes == 16384);
 #if defined(__linux__)
         INV(e16.link.coalesce_framed_max == 256);                              // the same configuration, asked for explicitly
 #endif
-        unsetenv("TBCCL_VERBS_SLOT_BYTES");
-        setenv("TBCCL_VERBS_IDLE_POLICY", "0", 1);                             // an explicit idle policy wins
+        unsetenv("BOLTCCL_VERBS_SLOT_BYTES");
+        setenv("BOLTCCL_VERBS_IDLE_POLICY", "0", 1);                             // an explicit idle policy wins
         INV(parse(one).link.idle_policy == LinkConfig::IdlePolicy::Timed);
-        unsetenv("TBCCL_VERBS_IDLE_POLICY");
-        setenv("TBCCL_NATIVE_MULTI", "1", 1);                                  // the hub cannot use events: the profile does not choose them there
+        unsetenv("BOLTCCL_VERBS_IDLE_POLICY");
+        setenv("BOLTCCL_NATIVE_MULTI", "1", 1);                                  // the hub cannot use events: the profile does not choose them there
         const NativeSetup hub = parse(one);
         INV(hub.multi && hub.link.idle_policy == LinkConfig::IdlePolicy::Timed);
         INV(hub.link.coalesce_framed_max == 0);                                // the hub is not part of the coalescing evidence
-        unsetenv("TBCCL_NATIVE_MULTI");
-        setenv("TBCCL_TRANSPORT", "tcp", 1);                                   // the explicit override
+        unsetenv("BOLTCCL_NATIVE_MULTI");
+        setenv("BOLTCCL_TRANSPORT", "tcp", 1);                                   // the explicit override
         const NativeSetup t = parse(one);
         INV(t.mode == TransportMode::Tcp && !t.profile_default && t.factory == nullptr);
-        setenv("TBCCL_TRANSPORT", "auto", 1);                                  // explicit auto without a slot size is the same shipped profile as the unset transport
+        setenv("BOLTCCL_TRANSPORT", "auto", 1);                                  // explicit auto without a slot size is the same shipped profile as the unset transport
         const NativeSetup a = parse(one);
         INV(a.mode == TransportMode::Auto && a.profile_default && !a.profile_implicit && a.slot_bytes_defaulted && a.link.slot_bytes == 16384);
         INV(a.link.idle_policy == LinkConfig::IdlePolicy::Events);
         INV(a.factory != nullptr);                                             // not gated by the sysfs check: an explicit request
-        setenv("TBCCL_VERBS_SLOT_BYTES", "4096", 1);                           // explicit auto with an explicit slot size: the explicit semantics (not the shipped profile)
+        setenv("BOLTCCL_VERBS_SLOT_BYTES", "4096", 1);                           // explicit auto with an explicit slot size: the explicit semantics (not the shipped profile)
         const NativeSetup a4 = parse(one);
         INV(a4.mode == TransportMode::Auto && !a4.slot_bytes_defaulted && a4.link.slot_bytes == 4096);
-        unsetenv("TBCCL_VERBS_SLOT_BYTES");
-        setenv("TBCCL_TRANSPORT", "native", 1);
+        unsetenv("BOLTCCL_VERBS_SLOT_BYTES");
+        setenv("BOLTCCL_TRANSPORT", "native", 1);
         const NativeSetup n = parse(one);
         INV(n.mode == TransportMode::Native && !n.profile_default && n.link.slot_bytes == 4096 && n.link.coalesce_framed_max == 0);
-        setenv("TBCCL_VERBS_SLOT_BYTES", "16384", 1);                           // explicit native at 16 KiB: the coalescing default applies on Linux too (explicit native stays fail-closed, never TCP)
+        setenv("BOLTCCL_VERBS_SLOT_BYTES", "16384", 1);                           // explicit native at 16 KiB: the coalescing default applies on Linux too (explicit native stays fail-closed, never TCP)
         const NativeSetup n16 = parse(one);
         INV(n16.mode == TransportMode::Native && !n16.profile_default && n16.link.slot_bytes == 16384);
 #if defined(__linux__)
@@ -1360,16 +1362,16 @@ void test_default_profile_environment_parser()
 #else
         INV(n16.link.coalesce_framed_max == 0);                                // the Apple rank never coalesces by default
 #endif
-        setenv("TBCCL_VERBS_COALESCE_FRAMED_MAX", "0", 1);                     // switching it off for diagnosis is honoured, and is visible in the link report
+        setenv("BOLTCCL_VERBS_COALESCE_FRAMED_MAX", "0", 1);                     // switching it off for diagnosis is honoured, and is visible in the link report
         INV(parse(one).link.coalesce_framed_max == 0);
-        unsetenv("TBCCL_VERBS_COALESCE_FRAMED_MAX");
-        setenv("TBCCL_NATIVE_MULTI", "1", 1);                                  // hub: unchanged, uncoalesced
+        unsetenv("BOLTCCL_VERBS_COALESCE_FRAMED_MAX");
+        setenv("BOLTCCL_NATIVE_MULTI", "1", 1);                                  // hub: unchanged, uncoalesced
         INV(parse(one).link.coalesce_framed_max == 0);
-        unsetenv("TBCCL_NATIVE_MULTI");
-        setenv("TBCCL_VERBS_SLOT_BYTES", "65536", 1);                          // another slot size: unchanged
+        unsetenv("BOLTCCL_NATIVE_MULTI");
+        setenv("BOLTCCL_VERBS_SLOT_BYTES", "65536", 1);                          // another slot size: unchanged
         INV(parse(one).link.coalesce_framed_max == 0);
-        unsetenv("TBCCL_VERBS_SLOT_BYTES");
-        unsetenv("TBCCL_TRANSPORT");
+        unsetenv("BOLTCCL_VERBS_SLOT_BYTES");
+        unsetenv("BOLTCCL_TRANSPORT");
     }
     fs::remove_all(root);
 }
@@ -1390,7 +1392,7 @@ void test_default_profile_coalescing_is_one_sided_and_exact()
     INV(r.ok());
         if (!r.ok()) return;
         INV(r.native(0) && r.native(1));
-        const auto l0 = tbccl::detail::debug_native_link(*r.comm[0], 1), l1 = tbccl::detail::debug_native_link(*r.comm[1], 0);
+        const auto l0 = boltccl::detail::debug_native_link(*r.comm[0], 1), l1 = boltccl::detail::debug_native_link(*r.comm[1], 0);
         INV(l0 && l1 && l0->coalesce_framed_limit() == 256 && l1->coalesce_framed_limit() == 0);
         auto exchange = [&](std::size_t n, int count) {
             const auto s0 = l0->stats(), s1 = l1->stats();
@@ -1439,10 +1441,10 @@ void test_default_profile_against_an_old_bootstrap_version()
     for (const Case &c : cases)
     {
         MockDevice dev;
-        auto listener = tbccl::tcp_listen("127.0.0.1", 0, {});
-        std::unique_ptr<tbccl::Connection> other;
+        auto listener = boltccl::tcp_listen("127.0.0.1", 0, {});
+        std::unique_ptr<boltccl::Connection> other;
         std::thread t([&] {
-            other = tbccl::tcp_connect("127.0.0.1", listener->local_port(), {});
+            other = boltccl::tcp_connect("127.0.0.1", listener->local_port(), {});
             try
             {
                 BootstrapRecord old = sample_record();

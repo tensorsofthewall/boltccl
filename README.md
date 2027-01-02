@@ -9,11 +9,11 @@
 
 BoltCCL (Thunderbolt Collective Communication Library) is a C++17 runtime with a stable C ABI that moves tensors between machines that differ in operating system and memory type, for example a Linux host with an NVIDIA GPU and a Mac with Apple silicon, over TCP, including a direct Thunderbolt 4 link.
 
-> **Status:** **0.8.0** (experimental). **C ABI 1**, **wire protocol 4**. Wire protocol 4 does not interoperate with wire protocol 3.
+> **Status:** **0.9.0** (experimental). **C ABI 2**, **wire protocol 4**. Wire protocol 4 does not interoperate with wire protocol 3.
 
-> **BoltCCL was formerly TBCCL.** The project, repository and documentation are renamed; the C and C++ APIs, the `tbccl` namespace, `libtbccl`, the `TBCCL_*` environment variables, the wire protocol and the ABI are unchanged. See [formerly TBCCL](docs/project/formerly-tbccl.md).
+> **BoltCCL was formerly TBCCL.** The 0.9.0 release completes the rename: headers, namespace, C symbols (C ABI 2), libraries, CMake package, environment variables and adapter packages now use the BoltCCL names, with no aliases. The wire protocol is unchanged. See [formerly TBCCL](docs/project/formerly-tbccl.md).
 >
-> **Native transport (experimental).** TCP over IPv4 is the ordinary transport everywhere. On a host where the Thunderbolt-RDMA driver has been deliberately installed and activated, 0.8.0 prefers an experimental native Verbs transport for two ranks when both ranks can run it, and otherwise uses TCP; `TBCCL_TRANSPORT=tcp` forces TCP. It has **known open integrity issues** and was qualified only on one hardware pair: read the [native Verbs guide](docs/guides/native-verbs.md) and the [validation page](docs/validation/0.8.0.md). Bootstrap version 2 does not negotiate native with 0.7.x (TCP still interoperates).
+> **Native transport (experimental).** TCP over IPv4 is the ordinary transport everywhere. On a host where the Thunderbolt-RDMA driver has been deliberately installed and activated, 0.9.0 prefers an experimental native Verbs transport for two ranks when both ranks can run it, and otherwise uses TCP; `BOLTCCL_TRANSPORT=tcp` forces TCP. It has **known open integrity issues** and was qualified only on one hardware pair: read the [native Verbs guide](docs/guides/native-verbs.md) and the [validation page](docs/validation/0.9.0.md). Bootstrap version 2 does not negotiate native with 0.7.x (TCP still interoperates).
 
 ## Why it exists
 
@@ -25,16 +25,16 @@ It is **not** an NCCL replacement, it is not an RDMA driver (TCP is the ordinary
 
 | I want to... | Use | Documentation |
 |---|---|---|
-| call BoltCCL directly from C or C++ | **tbccl** (this repository) | [tbccl docs](https://boltccl.tensorsofthewall.com/en/latest/) |
+| call BoltCCL directly from C or C++ | **boltccl** (this repository) | [boltccl docs](https://boltccl.tensorsofthewall.com/en/latest/) |
 | run PyTorch `torch.distributed` (DDP, collectives) across machines | [torch-boltccl](https://github.com/tensorsofthewall/torch-boltccl) | [torch-boltccl docs](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/) |
 | run a vLLM pipeline across a CUDA node and a Mac | [vllm-boltccl](https://github.com/tensorsofthewall/vllm-boltccl) | [vllm-boltccl docs](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/) |
 | run an exo pipeline across a Mac and a Linux CUDA host | [exo-boltccl](https://github.com/tensorsofthewall/exo-boltccl) | [exo-boltccl docs](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/) |
 
-The three adapters are independent of each other. Each one carries (or links) its own copy of libtbccl, and none of them needs another adapter.
+The three adapters are independent of each other. Each one carries (or links) its own copy of libboltccl, and none of them needs another adapter.
 
 ```text
  PyTorch ---- torch-boltccl ----+
- vLLM ------- vllm-boltccl -----+---> libtbccl ---> TCP (Thunderbolt 4 or any IP network)
+ vLLM ------- vllm-boltccl -----+---> libboltccl ---> TCP (Thunderbolt 4 or any IP network)
  exo --------- exo-boltccl -----+
 ```
 
@@ -63,21 +63,21 @@ The current stable versions and framework pins of all four projects are on the [
 
 ## Installation
 
-**If you only want PyTorch, vLLM or exo integration, install the corresponding adapter instead; its wheel already contains libtbccl and you do not install anything from this page** ([torch-boltccl](https://github.com/tensorsofthewall/torch-boltccl#installation), [vllm-boltccl](https://github.com/tensorsofthewall/vllm-boltccl#installation), [exo-boltccl](https://github.com/tensorsofthewall/exo-boltccl#installation)). The rest of this section is for programs written directly against BoltCCL's C or C++ API.
+**If you only want PyTorch, vLLM or exo integration, install the corresponding adapter instead; its wheel already contains libboltccl and you do not install anything from this page** ([torch-boltccl](https://github.com/tensorsofthewall/torch-boltccl#installation), [vllm-boltccl](https://github.com/tensorsofthewall/vllm-boltccl#installation), [exo-boltccl](https://github.com/tensorsofthewall/exo-boltccl#installation)). The rest of this section is for programs written directly against BoltCCL's C or C++ API.
 
 Download a prebuilt archive, verify it and check the runtime, in an empty directory:
 
 ```sh
-# Linux x86-64 (use tbccl-0.8.0-linux-x86_64-cuda13.tar.gz for CUDA buffers):
-mkdir tbccl-quickstart && cd tbccl-quickstart
-BASE=https://github.com/tensorsofthewall/boltccl/releases/download/v0.8.0
-curl -fsSLO $BASE/tbccl-0.8.0-linux-x86_64.tar.gz -fsSLO $BASE/SHA256SUMS
+# Linux x86-64 (use boltccl-0.9.0-linux-x86_64-cuda13.tar.gz for CUDA buffers):
+mkdir boltccl-quickstart && cd boltccl-quickstart
+BASE=https://github.com/tensorsofthewall/boltccl/releases/download/v0.9.0
+curl -fsSLO $BASE/boltccl-0.9.0-linux-x86_64.tar.gz -fsSLO $BASE/SHA256SUMS
 sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf tbccl-0.8.0-linux-x86_64.tar.gz
-./tbccl-0.8.0-linux-x86_64/bin/tbccl-info
+tar -xzf boltccl-0.9.0-linux-x86_64.tar.gz
+./boltccl-0.9.0-linux-x86_64/bin/boltccl-info
 ```
 
-On macOS (Apple silicon) use the archive `tbccl-0.8.0-macos-arm64.tar.gz` and `shasum -a 256 -c SHA256SUMS --ignore-missing`. Then use it from CMake (`find_package(TBCCL CONFIG REQUIRED)`, target `TBCCL::tbccl_c` for C or `TBCCL::tbccl` for C++, with `-DCMAKE_PREFIX_PATH=<extracted directory>`) or through pkg-config. [Installing](docs/getting-started/install.md) has the macOS commands, a complete minimal CMake consumer, pkg-config use, and building from source (developers only).
+On macOS (Apple silicon) use the archive `boltccl-0.9.0-macos-arm64.tar.gz` and `shasum -a 256 -c SHA256SUMS --ignore-missing`. Then use it from CMake (`find_package(BoltCCL CONFIG REQUIRED)`, target `BoltCCL::boltccl_c` for C or `BoltCCL::boltccl` for C++, with `-DCMAKE_PREFIX_PATH=<extracted directory>`) or through pkg-config. [Installing](docs/getting-started/install.md) has the macOS commands, a complete minimal CMake consumer, pkg-config use, and building from source (developers only).
 
 ## Minimal example
 
@@ -85,13 +85,13 @@ On macOS (Apple silicon) use the archive `tbccl-0.8.0-macos-arm64.tar.gz` and `s
 
 ```c
 #include <stdio.h>
-#include <tbccl/tbccl.h>
-#include <tbccl/version.h>
+#include <boltccl/boltccl.h>
+#include <boltccl/version.h>
 
 int main(void) {
     unsigned abi = 0;
-    tbcclGetAbiVersion(&abi);
-    printf("TBCCL %s, C ABI %u\n", TBCCL_VERSION_STRING, abi);
+    boltcclGetAbiVersion(&abi);
+    printf("BoltCCL %s, C ABI %u\n", BOLTCCL_VERSION_STRING, abi);
     return 0;
 }
 ```
@@ -116,7 +116,7 @@ TCP over IPv4, plus the experimental two-rank native transport on one tested har
 
 ## License
 
-tbccl is licensed under the Apache License, Version 2.0 (see `LICENSE`). Copyright 2026 Sandesh Bharadwaj.
+boltccl is licensed under the Apache License, Version 2.0 (see `LICENSE`). Copyright 2026 Sandesh Bharadwaj.
 
 ## Independence
 

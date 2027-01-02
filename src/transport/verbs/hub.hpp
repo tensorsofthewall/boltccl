@@ -21,7 +21,7 @@
 #include "hub_wire.hpp"
 #include "peer_session.hpp"
 
-#include <tbccl/rank_directory.hpp>
+#include <boltccl/rank_directory.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -34,7 +34,7 @@
 #include <thread>
 #include <vector>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 
 class NativeHub;
@@ -229,8 +229,8 @@ private:
 };
 
 // The hub path of a communicator's native bootstrap, run on its native-bootstrap connection when both ranks advertised the marker. Returns
-// the lease, or null for a coordinated TCP fallback (with `declined`) when both ranks are in auto mode; otherwise it throws tbccl::Error.
+// the lease, or null for a coordinated TCP fallback (with `declined`) when both ranks are in auto mode; otherwise it throws boltccl::Error.
 std::unique_ptr<NativeLease> attach_hub(Connection &connection, const BootstrapContext &context, const NativeSetup &setup, std::string &declined,
                                         HubClock::time_point deadline);
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

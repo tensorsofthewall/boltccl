@@ -4,11 +4,11 @@ This runs the native benchmarks on one machine, on loopback. It needs a C++ tool
 
 ## Get the suite
 
-The Python benchmark suite is **not** inside the native release archives (`tbccl-<version>-<platform>.tar.gz`, which hold the library, headers, CMake packages and `tbccl-info`). It is part of the source of each release: download the source archive of the release tag, or check the tag out, and run it from that directory. Use the tag of the release you are measuring.
+The Python benchmark suite is **not** inside the native release archives (`boltccl-<version>-<platform>.tar.gz`, which hold the library, headers, CMake packages and `boltccl-info`). It is part of the source of each release: download the source archive of the release tag, or check the tag out, and run it from that directory. Use the tag of the release you are measuring.
 
 ```sh
-curl -fsSL https://github.com/tensorsofthewall/boltccl/archive/refs/tags/v0.8.0.tar.gz | tar -xz
-cd tbccl-0.8.0
+curl -fsSL https://github.com/tensorsofthewall/boltccl/archive/refs/tags/v0.9.0.tar.gz | tar -xz
+cd boltccl-0.9.0
 ```
 
 (`git clone --branch v0.7.0 https://github.com/tensorsofthewall/boltccl` gives the same files.) Nothing else is downloaded. The framework providers are obtained the same way from the matching tags of their repositories; see [framework benchmarks](frameworks.md).
@@ -51,12 +51,12 @@ A few things to know before you read a number:
 
 | Profile | Runs | Needs |
 |---|---|---|
-| `quick` | every native benchmark on loopback, small counts | a TBCCL build |
+| `quick` | every native benchmark on loopback, small counts | a BoltCCL build |
 | `native` | native TCP, latency, transfers and a collective between two hosts | a build on both hosts and a link; physical |
 | `device` | CUDA-pinned and Metal-shared memory between two hosts | CUDA on one, Metal on the other; physical |
-| `pytorch` | PyTorch over torch-tbccl on loopback | a PyTorch environment and the torch-tbccl provider |
-| `vllm` | vLLM pipeline latency between two hosts | vLLM, vllm-tbccl, a local model; physical |
-| `exo` | Exo `MlxRing` against `MlxTbccl` between two hosts | Exo with exo-tbccl, a local model; physical |
+| `pytorch` | PyTorch over torch-boltccl on loopback | a PyTorch environment and the torch-boltccl provider |
+| `vllm` | vLLM pipeline latency between two hosts | vLLM, vllm-boltccl, a local model; physical |
+| `exo` | Exo `MlxRing` against `MlxBoltccl` between two hosts | Exo with exo-boltccl, a local model; physical |
 | `custom` | a commented template for your own workloads | |
 
 A profile holds only `<PLACEHOLDER>` values and the names of benchmarks. Copy it, fill it in (or keep your real values in an overlay file), and `run --dry-run` first. The framework profiles use the [providers](frameworks.md) of the framework you configure; if it is missing the suite says so and the native benchmarks still run.

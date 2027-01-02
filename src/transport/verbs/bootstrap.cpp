@@ -3,11 +3,11 @@
 #include "peer_session.hpp"
 #include "ring_admission.hpp"
 
-#include <tbccl/error.hpp>
+#include <boltccl/error.hpp>
 
 #include <cstring>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 namespace
 {
@@ -94,7 +94,7 @@ std::unique_ptr<NativePeerSession> negotiate_native(
 {
     const std::string who = "rank " + std::to_string(context.peer);
     auto hard = [&who](const std::string &stage, const std::string &why) {
-        return tbccl::Error(tbccl::ErrorCode::TransportError, "transport_error: native bootstrap with " + who + " failed at " + stage + ": " + why);
+        return boltccl::Error(boltccl::ErrorCode::TransportError, "transport_error: native bootstrap with " + who + " failed at " + stage + ": " + why);
     };
     auto exchange = [&](const BootstrapRecord &mine) {
         std::uint8_t out[kBootstrapRecordBytes], in[kBootstrapRecordBytes];
@@ -165,9 +165,9 @@ std::unique_ptr<NativePeerSession> negotiate_native(
         // A slot size that came from the shipped default profile (the record's flag) is not a deliberate request: when it cannot be met, both ranks leave for TCP at initial selection.
         const bool multi_frame = (mine.link.slot_bytes > kRxRingFrameBytes && !mine.slot_defaulted) || (theirs.link.slot_bytes > kRxRingFrameBytes && !theirs.slot_defaulted);
         if (!both_auto || multi_frame)
-            throw tbccl::Error(tbccl::ErrorCode::Unsupported, "unsupported: native transport with " + who + " is not possible: " + why +
-                (multi_frame ? " [a slot size above 4096 (TBCCL_VERBS_SLOT_BYTES) requires native and a receive ring that holds its window: load the Linux driver with rx_ring=160 and run both ranks"
-                               " with the same slot size on this build, or unset TBCCL_VERBS_SLOT_BYTES to use 4096-byte slots; TCP is never substituted for a configured slot size]"
+            throw boltccl::Error(boltccl::ErrorCode::Unsupported, "unsupported: native transport with " + who + " is not possible: " + why +
+                (multi_frame ? " [a slot size above 4096 (BOLTCCL_VERBS_SLOT_BYTES) requires native and a receive ring that holds its window: load the Linux driver with rx_ring=160 and run both ranks"
+                               " with the same slot size on this build, or unset BOLTCCL_VERBS_SLOT_BYTES to use 4096-byte slots; TCP is never substituted for a configured slot size]"
                              : ""));
         declined = why;
         return nullptr;
@@ -219,4 +219,4 @@ std::unique_ptr<NativePeerSession> negotiate_native(
     return std::make_unique<NativePeerSession>(std::move(endpoint), std::move(link));
 }
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

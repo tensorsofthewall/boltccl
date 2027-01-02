@@ -324,9 +324,9 @@ static void test_send_framed_payload_post_failure_is_lease_scoped()
     {
         tx.send_framed(header, sizeof header, payload.data(), payload.size()); // header fits (the queue is full with it), the payload does not
     }
-    catch (const tbccl::Error &e)
+    catch (const boltccl::Error &e)
     {
-        threw = e.code() == tbccl::ErrorCode::ResourceExhausted || e.code() == tbccl::ErrorCode::TransportError;
+        threw = e.code() == boltccl::ErrorCode::ResourceExhausted || e.code() == boltccl::ErrorCode::TransportError;
     }
     INV(threw);
     INV(r.a->channel_info(0).local_closed); // the lease's channel was closed (aborted) by the failure; the link was not failed

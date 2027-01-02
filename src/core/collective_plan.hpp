@@ -2,13 +2,13 @@
 
 // The internal collective planner. Communicator::all_reduce()/broadcast()/all_gather()/barrier() keep their the N-rank runtime work semantics; BEHIND them rank 0
 // maps {collective kind, world size, payload bytes, datatype, op} to a CollectivePlan, and the verdict carries the chosen algorithm id to every rank, so all
-// ranks execute exactly the same plan regardless of rank-local environment. Private to libtbccl: nothing here is public API, and it contains no framework,
+// ranks execute exactly the same plan regardless of rank-local environment. Private to libboltccl: nothing here is public API, and it contains no framework,
 // model or device knowledge.
 //
 // world_size 1 is Local and world_size 2 is the N2FastPath (the framework-independent runtime-50 specialised engine, never routed through the generic algorithms). For world_size > 2
 // the N-rank runtime root-based algorithms stay available as `Reference` (correctness fallback, oracle, benchmark baseline).
 //
-// A rank may carry a debug override (TBCCL_BARRIER_ALGORITHM / TBCCL_BROADCAST_ALGORITHM / TBCCL_ALLGATHER_ALGORITHM / TBCCL_ALLREDUCE_ALGORITHM =
+// A rank may carry a debug override (BOLTCCL_BARRIER_ALGORITHM / BOLTCCL_BROADCAST_ALGORITHM / BOLTCCL_ALLGATHER_ALGORITHM / BOLTCCL_ALLREDUCE_ALGORITHM =
 // reference | tree | recursive | ring | dissemination). Overrides exist to A/B algorithms and force regression paths, are not a stable interface, and are
 // part of the collective descriptor: ranks that carry different overrides are a collective mismatch, never a silent disagreement.
 
@@ -18,7 +18,7 @@
 #include <cstdint>
 #include <string>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 enum class CommAlgorithm : std::uint32_t
@@ -50,7 +50,7 @@ struct PlannerThresholds
     // all_reduce latency algorithm: recursive doubling for power-of-two worlds up to this size (it beat the tree at N=4 by 5-25% between 256 B and 128 KiB and lost to it at
     // N=8 by 7-13%), the binomial tree otherwise.
     std::size_t recursive_doubling_max_world = 4;
-    // barrier: dissemination from this world size on. At N <= 8 (the largest world TBCCL accepts) the control-plane gather/release (the N-rank runtime reference, now
+    // barrier: dissemination from this world size on. At N <= 8 (the largest world BoltCCL accepts) the control-plane gather/release (the N-rank runtime reference, now
     // only two control hops) measured FASTER than the log N data rounds of the dissemination barrier (1.3-2.2x), so it is not selected by default below this size.
     std::size_t barrier_dissemination_min_world = 9;
 };
@@ -65,7 +65,7 @@ struct PlannerOverrides
     CommAlgorithm for_kind(CollectiveKind kind) const noexcept;
 };
 
-// Reads the four TBCCL_*_ALGORITHM variables. An unrecognized value throws std::runtime_error("invalid_argument: ...") so a typo cannot silently select the default.
+// Reads the four BOLTCCL_*_ALGORITHM variables. An unrecognized value throws std::runtime_error("invalid_argument: ...") so a typo cannot silently select the default.
 PlannerOverrides planner_overrides_from_environment();
 
 // True if `algorithm` can run `kind` at `world_size` (e.g. recursive doubling needs a power-of-two world; the tree/ring/dissemination/reference algorithms need
@@ -77,4 +77,4 @@ bool algorithm_supported(CollectiveKind kind, CommAlgorithm algorithm, std::size
 CollectivePlan plan_collective(
     CollectiveKind kind, std::size_t world_size, std::size_t bytes, CommAlgorithm forced, const PlannerThresholds &thresholds);
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

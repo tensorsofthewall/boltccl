@@ -1,7 +1,7 @@
 {
   "note": "Content pins of the provider entry points the compatibility test was written against. Each is a hash of the file, not a branch or a commit, so the test never depends on the moving head of another repository. Regenerate with .local tooling when a provider changes.",
   "providers": {
-    "exo-tbccl": {
+    "exo-boltccl": {
       "entry_point_sha256": {
         "client": "08c61d83a2a5951b32708f256bc50e44990ce9648b0d2a132cf0359d34175b69",
         "sampler": "44bedff3a50f2015b183f1679110d839ad8c7919626851a090bf23d574603ea5",
@@ -10,7 +10,7 @@
       "provider_protocol_version": 1,
       "provider_py_sha256": "b95514041509571e97636f3907bfc210bfb34bca313e249bf4919a24a1327adb"
     },
-    "torch-tbccl": {
+    "torch-boltccl": {
       "entry_point_sha256": {
         "communication": "51c468e9845821e3cd08cd13108fe873ad0a50cdfa69cd19c41e0cf93435829d",
         "ddp": "ccd3f9445511ac7340dc8a725280d4bf6898f6fe49cd5723f984c40c539dcadf"
@@ -18,7 +18,7 @@
       "provider_protocol_version": 1,
       "provider_py_sha256": "e0e3d35bc6de105d8bc60f7090ea0e1cbd6e81c4183be309a4420610d0e3e049"
     },
-    "vllm-tbccl": {
+    "vllm-boltccl": {
       "entry_point_sha256": {
         "client": "c1e586d747c9b093cfa091b89d5f093535d57261326b0b7c51df9aa1c1cba848",
         "fault": "2c51299227c4c7a99ecbb448ececa6655b91e0876b4bf9dc70b5b042403cd887",

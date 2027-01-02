@@ -12,9 +12,9 @@
 
 #include "wire_protocol.hpp"
 
-#include <tbccl/communicator.hpp>
-#include <tbccl/peer_capabilities.hpp>
-#include <tbccl/tcp.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/peer_capabilities.hpp>
+#include <boltccl/tcp.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -28,9 +28,9 @@
 #include <random>
 
 using namespace mesh_test;
-using tbccl::BufferView;
-using tbccl::DataType;
-using tbccl::MemoryKind;
+using boltccl::BufferView;
+using boltccl::DataType;
+using boltccl::MemoryKind;
 using Bytes = std::vector<std::uint8_t>;
 
 namespace
@@ -45,8 +45,8 @@ Bytes pattern(std::size_t from, std::size_t tag, std::size_t n)
     return v;
 }
 
-tbccl::Work isend(tbccl::Communicator &c, Bytes &v, std::size_t peer) { return c.send(view(v), v.size(), DataType::UInt8, peer); }
-tbccl::Work irecv(tbccl::Communicator &c, Bytes &v, std::size_t peer) { return c.recv(view(v), v.size(), DataType::UInt8, peer); }
+boltccl::Work isend(boltccl::Communicator &c, Bytes &v, std::size_t peer) { return c.send(view(v), v.size(), DataType::UInt8, peer); }
+boltccl::Work irecv(boltccl::Communicator &c, Bytes &v, std::size_t peer) { return c.recv(view(v), v.size(), DataType::UInt8, peer); }
 
 // An int32 SUM all_reduce over `n` bytes; ranks contribute distinct values.
 struct Reduce
@@ -56,7 +56,7 @@ struct Reduce
     {
         for (std::size_t i = 0; i < data.size(); ++i) data[i] = static_cast<std::int32_t>(i * 3 + rank * 100003 + salt * 7919 + 17);
     }
-    tbccl::Work post(tbccl::Communicator &c) { return c.all_reduce(BufferView{MemoryKind::Host, data.data(), data.size() * 4, 0}, BufferView{MemoryKind::Host, data.data(), data.size() * 4, 0}, data.size(), DataType::Int32, tbccl::ReduceOp::Sum); }
+    boltccl::Work post(boltccl::Communicator &c) { return c.all_reduce(BufferView{MemoryKind::Host, data.data(), data.size() * 4, 0}, BufferView{MemoryKind::Host, data.data(), data.size() * 4, 0}, data.size(), DataType::Int32, boltccl::ReduceOp::Sum); }
     void check(std::size_t world, std::size_t salt = 0) const
     {
         for (std::size_t i = 0; i < data.size(); ++i)
@@ -68,7 +68,7 @@ struct Reduce
     }
 };
 
-void wait_all(std::vector<tbccl::Work> &works, const std::string &what, std::chrono::seconds limit = std::chrono::seconds(30))
+void wait_all(std::vector<boltccl::Work> &works, const std::string &what, std::chrono::seconds limit = std::chrono::seconds(30))
 {
     const auto deadline = std::chrono::steady_clock::now() + limit;
     for (std::size_t i = 0; i < works.size(); ++i)
@@ -86,7 +86,7 @@ bool coll_first_for(std::size_t rank, bool variant) { return ((rank % 2 == 0) ==
 
 void run_mix(std::size_t world, const std::string &kind, bool variant, std::size_t bytes)
 {
-    run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+    run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
         const bool cf = coll_first_for(rank, variant);
         Reduce red(rank, bytes);
         Bytes bc = rank == 0 ? pattern(0, 5, bytes) : Bytes(bytes, 0xEE);
@@ -123,7 +123,7 @@ void run_mix(std::size_t world, const std::string &kind, bool variant, std::size
         for (std::size_t p : send_to) tx.push_back(pattern(rank, 20 + p, bytes));
         for (std::size_t i = 0; i < recv_from.size(); ++i) rx.emplace_back(bytes, 0xEE);
 
-        std::vector<tbccl::Work> works;
+        std::vector<boltccl::Work> works;
         const std::string family = kind.substr(kind.find('/') + 1); // "AR" | "AG" | "BC" ; kind is "<p2p pattern>/<family>"
         auto post_c = [&] {
             if (family == "AR") works.push_back(red.post(comm));
@@ -175,7 +175,7 @@ void test_threads(std::size_t world)
     constexpr int kOps = 40;
     for (int start_order = 0; start_order < 2; ++start_order)
     {
-        run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<Reduce> reds;
             for (int i = 0; i < kOps; ++i) reds.emplace_back(rank, 4096, static_cast<std::size_t>(i));
             const bool has_pair = rank < 2;
@@ -189,7 +189,7 @@ void test_threads(std::size_t world)
             auto collectives = [&] {
                 try
                 {
-                    std::vector<tbccl::Work> w;
+                    std::vector<boltccl::Work> w;
                     for (int i = 0; i < kOps; ++i) w.push_back(reds[static_cast<std::size_t>(i)].post(comm));
                     wait_all(w, "collective thread");
                     for (int i = 0; i < kOps; ++i) reds[static_cast<std::size_t>(i)].check(world, static_cast<std::size_t>(i));
@@ -204,7 +204,7 @@ void test_threads(std::size_t world)
                 {
                     if (!has_pair) return;
                     const std::size_t peer = 1 - rank;
-                    std::vector<tbccl::Work> w;
+                    std::vector<boltccl::Work> w;
                     for (int i = 0; i < kOps; ++i)
                     {
                         w.push_back(isend(comm, tx[static_cast<std::size_t>(i)], peer));
@@ -249,7 +249,7 @@ void test_jitter(std::size_t iterations, std::size_t bytes, unsigned base_seed)
         const unsigned seed = base_seed * 1000003u + static_cast<unsigned>(it);
         try
         {
-            run_world(2, [&](std::size_t rank, tbccl::Communicator &comm) {
+            run_world(2, [&](std::size_t rank, boltccl::Communicator &comm) {
                 std::mt19937 rng(seed * 31u + static_cast<unsigned>(rank));
                 Reduce red(rank, bytes, it);
                 Bytes tx = pattern(rank, 70 + it % 5, bytes), rx(bytes, 0xEE), bc = rank == 0 ? pattern(0, 71, bytes) : Bytes(bytes, 0xEE);
@@ -265,7 +265,7 @@ void test_jitter(std::size_t iterations, std::size_t bytes, unsigned base_seed)
                     order.push_back(from.front());
                     from.erase(from.begin());
                 }
-                std::vector<tbccl::Work> works;
+                std::vector<boltccl::Work> works;
                 for (int op : order)
                 {
                     if (op == 0) works.push_back(red.post(comm));
@@ -305,7 +305,7 @@ void test_collective_mismatch_with_p2p_in_flight()
             Reduce red(rank, 4096);
             Bytes bc(4096, 0xEE);
             Bytes tx = pattern(rank, 3, 64 << 10), rx(64 << 10, 0xEE);
-            std::vector<tbccl::Work> w;
+            std::vector<boltccl::Work> w;
             if (rank < 2)
             {
                 w.push_back(isend(comm, tx, 1 - rank));
@@ -337,10 +337,10 @@ void test_p2p_size_mismatch_with_collective_active()
             auto &comm = *results[rank].comm;
             Reduce red(rank, 1 << 20);
             Bytes tx = pattern(0, 4, 1000), rx(2000, 0xEE);
-            tbccl::Work p = rank == 0 ? isend(comm, tx, 1) : irecv(comm, rx, 0); // rank 1 posts a receive twice as large as the message
+            boltccl::Work p = rank == 0 ? isend(comm, tx, 1) : irecv(comm, rx, 0); // rank 1 posts a receive twice as large as the message
             // Once the P2P failure has poisoned the communicator, a further submission is rejected synchronously (the documented "failed state" error) instead of
             // returning a failed Work; which of the two happens depends on timing.
-            std::optional<tbccl::Work> c;
+            std::optional<boltccl::Work> c;
             try
             {
                 c = red.post(comm);
@@ -410,7 +410,7 @@ void test_peer_death(std::size_t world)
 {
     // The last rank dies without a Goodbye (its sockets are closed by the kernel) while the others have a collective AND a P2P Work outstanding.
     const std::size_t dead = world - 1;
-    const auto status = run_forked(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+    const auto status = run_forked(world, [&](std::size_t rank, boltccl::Communicator &comm) {
         Bytes rx(1 << 20, 0xEE), tx = pattern(rank, 8, 1 << 20);
         Reduce red(rank, 1 << 20);
         if (rank == dead)
@@ -419,7 +419,7 @@ void test_peer_death(std::size_t world)
             _exit(9);
         }
         // survivors: a collective with the doomed rank, and a receive from it (world 2) or from each other (world 3)
-        std::vector<tbccl::Work> w;
+        std::vector<boltccl::Work> w;
         w.push_back(red.post(comm));
         w.push_back(world == 2 ? irecv(comm, rx, dead) : irecv(comm, rx, 1 - rank));
         if (world > 2) w.push_back(isend(comm, tx, 1 - rank)); // the survivors also exchange with each other
@@ -462,10 +462,10 @@ int settled_thread_count(int limit)
 
 void mixed_cycle()
 {
-    run_world(2, [&](std::size_t rank, tbccl::Communicator &comm) {
+    run_world(2, [&](std::size_t rank, boltccl::Communicator &comm) {
         Reduce red(rank, 1 << 16);
         Bytes tx = pattern(rank, 2, 1 << 16), rx(1 << 16, 0xEE);
-        std::vector<tbccl::Work> w;
+        std::vector<boltccl::Work> w;
         if (rank == 0)
         {
             w.push_back(red.post(comm));
@@ -503,22 +503,22 @@ void test_lifecycle()
 
 struct FakePeer
 {
-    std::vector<std::unique_ptr<tbccl::Connection>> keep;
+    std::vector<std::unique_ptr<boltccl::Connection>> keep;
 };
 
 // A hand-driven rank 1 against a real rank 0: control + capabilities, then the two data roles in the order given (or only some of them).
 // Returns rank 0's create() error ("" on success).
-std::string bootstrap_against_fake_peer(const std::vector<tbccl::detail::ConnectionRole> &roles, std::chrono::milliseconds timeout, std::uint32_t wire_version = tbccl::kWireProtocolVersion)
+std::string bootstrap_against_fake_peer(const std::vector<boltccl::detail::ConnectionRole> &roles, std::chrono::milliseconds timeout, std::uint32_t wire_version = boltccl::kWireProtocolVersion)
 {
-    auto listeners = tbccl::CommunicatorListeners::bind("127.0.0.1");
-    tbccl::RankDirectory dir;
+    auto listeners = boltccl::CommunicatorListeners::bind("127.0.0.1");
+    boltccl::RankDirectory dir;
     dir.entries.push_back({0, listeners->control(), listeners->data()});
     dir.entries.push_back({1, {}, {}});
-    const auto id = tbccl::CommunicatorId::generate();
+    const auto id = boltccl::CommunicatorId::generate();
     std::string error, peer_error;
-    std::unique_ptr<tbccl::Communicator> comm;
+    std::unique_ptr<boltccl::Communicator> comm;
     std::thread rank0([&] {
-        tbccl::CommunicatorOptions o;
+        boltccl::CommunicatorOptions o;
         o.rank = 0;
         o.world_size = 2;
         o.communicator_id = id;
@@ -527,7 +527,7 @@ std::string bootstrap_against_fake_peer(const std::vector<tbccl::detail::Connect
         o.bootstrap_timeout = timeout;
         try
         {
-            comm = tbccl::Communicator::create(o);
+            comm = boltccl::Communicator::create(o);
         }
         catch (const std::exception &e)
         {
@@ -537,8 +537,8 @@ std::string bootstrap_against_fake_peer(const std::vector<tbccl::detail::Connect
     FakePeer peer;
     try
     {
-        auto hello_for = [&](tbccl::detail::ConnectionRole role) {
-            tbccl::detail::Hello h;
+        auto hello_for = [&](boltccl::detail::ConnectionRole role) {
+            boltccl::detail::Hello h;
             h.wire_version = wire_version;
             h.communicator_id = id;
             h.rank = 1;
@@ -546,16 +546,16 @@ std::string bootstrap_against_fake_peer(const std::vector<tbccl::detail::Connect
             h.role = role;
             return h;
         };
-        auto dial = [&](const tbccl::Endpoint &ep, tbccl::detail::ConnectionRole role) {
-            auto c = tbccl::tcp_connect(ep.host, ep.port, {});
+        auto dial = [&](const boltccl::Endpoint &ep, boltccl::detail::ConnectionRole role) {
+            auto c = boltccl::tcp_connect(ep.host, ep.port, {});
             c->set_io_timeout(std::chrono::seconds(5));
-            tbccl::detail::dial_handshake(*c, hello_for(role), 0);
+            boltccl::detail::dial_handshake(*c, hello_for(role), 0);
             return c;
         };
-        auto control = dial(dir.entries[0].control, tbccl::detail::ConnectionRole::Control);
+        auto control = dial(dir.entries[0].control, boltccl::detail::ConnectionRole::Control);
         peer.keep.push_back(std::move(control));
         for (auto role : roles) peer.keep.push_back(dial(dir.entries[0].data, role)); // rank 0 accepts the data connections before the capability exchange
-        (void)tbccl::exchange_capabilities(*peer.keep.front(), tbccl::local_capabilities());
+        (void)boltccl::exchange_capabilities(*peer.keep.front(), boltccl::local_capabilities());
     }
     catch (const std::exception &e)
     {
@@ -568,7 +568,7 @@ std::string bootstrap_against_fake_peer(const std::vector<tbccl::detail::Connect
 
 void test_handshake_roles()
 {
-    using tbccl::detail::ConnectionRole;
+    using boltccl::detail::ConnectionRole;
     // either arrival order of the two data roles builds the communicator
     expect(bootstrap_against_fake_peer({ConnectionRole::Data, ConnectionRole::CollectiveData}, std::chrono::seconds(10)).empty(), "data then collective-data");
     expect(bootstrap_against_fake_peer({ConnectionRole::CollectiveData, ConnectionRole::Data}, std::chrono::seconds(10)).empty(), "collective-data then data");
@@ -590,32 +590,32 @@ void test_handshake_roles()
 void test_new_dialer_rejected_by_old_listener()
 {
     // "old" listener: a raw socket that answers the new dialer's Hello with a wire-3 HelloAck rejecting the version (what a wire-3 build sends).
-    auto listener = tbccl::tcp_listen("127.0.0.1", 0, {});
+    auto listener = boltccl::tcp_listen("127.0.0.1", 0, {});
     const std::uint16_t port = listener->local_port();
     std::thread old([&] {
         auto c = listener->accept_for(std::chrono::seconds(5));
         if (!c) return;
-        std::uint8_t hello[tbccl::detail::kHelloWireSize];
+        std::uint8_t hello[boltccl::detail::kHelloWireSize];
         c->recv(hello, sizeof(hello));
-        std::uint8_t reply[tbccl::detail::kHelloWireSize];
+        std::uint8_t reply[boltccl::detail::kHelloWireSize];
         std::memcpy(reply, hello, sizeof(reply));
-        tbccl::detail::put_u32(reply + 4, 3);  // wire version 3
-        tbccl::detail::put_u32(reply + 8, 2);  // HelloAck
-        tbccl::detail::put_u32(reply + 40, 1); // BadVersion
-        tbccl::detail::put_text(reply + 44, 64, "wire protocol 4 != 3");
+        boltccl::detail::put_u32(reply + 4, 3);  // wire version 3
+        boltccl::detail::put_u32(reply + 8, 2);  // HelloAck
+        boltccl::detail::put_u32(reply + 40, 1); // BadVersion
+        boltccl::detail::put_text(reply + 44, 64, "wire protocol 4 != 3");
         c->send(reply, sizeof(reply));
     });
-    auto c = tbccl::tcp_connect("127.0.0.1", port, {});
+    auto c = boltccl::tcp_connect("127.0.0.1", port, {});
     c->set_io_timeout(std::chrono::seconds(5));
-    tbccl::detail::Hello h;
-    h.communicator_id = tbccl::CommunicatorId::generate();
+    boltccl::detail::Hello h;
+    h.communicator_id = boltccl::CommunicatorId::generate();
     h.rank = 1;
     h.world_size = 2;
-    h.role = tbccl::detail::ConnectionRole::Control;
+    h.role = boltccl::detail::ConnectionRole::Control;
     std::string error;
     try
     {
-        tbccl::detail::dial_handshake(*c, h, 0);
+        boltccl::detail::dial_handshake(*c, h, 0);
     }
     catch (const std::exception &e)
     {
@@ -623,7 +623,7 @@ void test_new_dialer_rejected_by_old_listener()
     }
     old.join();
     expect(contains(error, "protocol_mismatch") && contains(error, "wire protocol"), "a wire-4 dialer against a wire-3 listener: " + error);
-    expect(tbccl::kWireProtocolVersion == 4, "kWireProtocolVersion is expected to be 4");
+    expect(boltccl::kWireProtocolVersion == 4, "kWireProtocolVersion is expected to be 4");
     std::cout << "[PASS] wire-4 dialer against a wire-3 listener: " << error.substr(0, 80) << "\n";
 }
 

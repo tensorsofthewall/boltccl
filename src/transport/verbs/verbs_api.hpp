@@ -10,7 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 
 // Frame size of the UC provider: a receive buffer only accepts messages of the same ceil(len / kFrameBytes) bucket.
@@ -86,4 +86,4 @@ public:
     virtual int unregister_region(void *base) = 0;
 };
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

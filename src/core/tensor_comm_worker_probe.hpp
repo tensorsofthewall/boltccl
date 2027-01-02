@@ -7,7 +7,7 @@
 
 #include <atomic>
 
-namespace tbccl
+namespace boltccl
 {
 namespace detail
 {
@@ -29,4 +29,4 @@ inline void pipeline_failure_probe(const char *stage, const char *step)
 }
 
 } // namespace detail
-} // namespace tbccl
+} // namespace boltccl

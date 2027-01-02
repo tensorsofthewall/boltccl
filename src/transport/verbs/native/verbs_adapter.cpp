@@ -12,7 +12,7 @@
 #include <fstream>
 #include <vector>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 namespace
 {
@@ -57,12 +57,12 @@ public:
         if (qp_ != nullptr && (qp_state_ == QpState::Rtr || qp_state_ == QpState::Rts)) (void)transition_to_error("endpoint destroyed", /*final_try=*/true, error_);
         if (qp_ != nullptr && v_.destroy_qp(qp_) != 0)
         {
-            std::fprintf(stderr, "tbccl: the Verbs queue pair could not be destroyed; its resources and memory stay allocated\n");
+            std::fprintf(stderr, "boltccl: the Verbs queue pair could not be destroyed; its resources and memory stay allocated\n");
             return;
         }
         if (!regions_.empty())
         {
-            std::fprintf(stderr, "tbccl: %zu memory region(s) could not be released safely and stay registered until the process exits\n", regions_.size());
+            std::fprintf(stderr, "boltccl: %zu memory region(s) could not be released safely and stay registered until the process exits\n", regions_.size());
             return;
         }
         // Every event that was reported must be acknowledged before the queue is destroyed (destroying it waits for them): drain the channel without blocking.
@@ -326,7 +326,7 @@ public:
         if (!arm_failure_reported_)
         {
             arm_failure_reported_ = true;
-            std::fprintf(stderr, "tbccl: ibv_req_notify_cq failed: return value %d, errno %d (%s); completion events are not usable on this endpoint\n", rc, err,
+            std::fprintf(stderr, "boltccl: ibv_req_notify_cq failed: return value %d, errno %d (%s); completion events are not usable on this endpoint\n", rc, err,
                 std::strerror(code));
         }
         return code;
@@ -413,13 +413,13 @@ private:
         {
             // After a completion error (or on a revoked device) a refusal is expected and says nothing about the link: recorded in the close report, noted once, no link-loss warning.
             err_reported_ = true;
-            std::fprintf(stderr, "tbccl: note: the native queue pair was already in an error state and the ERROR transition (%s) returned %s (error %d); nothing further is done\n", when, std::strerror(err), err);
+            std::fprintf(stderr, "boltccl: note: the native queue pair was already in an error state and the ERROR transition (%s) returned %s (error %d); nothing further is done\n", when, std::strerror(err), err);
         }
         else if (!err_reported_)
         {
             err_reported_ = true;
             std::fprintf(stderr,
-                "tbccl: WARNING: the native queue pair could not be moved to ERROR (%s) before it was released: %s (error %d). A queue pair that ends without this transition has been seen to be "
+                "boltccl: WARNING: the native queue pair could not be moved to ERROR (%s) before it was released: %s (error %d). A queue pair that ends without this transition has been seen to be "
                 "followed by the Apple host dropping the Thunderbolt link (observed in a controlled test, cause not established). If the link is lost, stop every native application on both hosts "
                 "and follow \"Recovery\" in docs/guides/native-verbs.md (a cold power cycle of the Linux host may be needed).\n",
                 when, std::strerror(err), err);
@@ -470,9 +470,9 @@ private:
             if (context_ == nullptr) error = failed("ibv_open_device", errno);
         }
         else if (count == 0)
-            error = std::string(kNoDeviceReason) + " (the administrator must arm the Thunderbolt path and attach the device; TBCCL never does that)";
+            error = std::string(kNoDeviceReason) + " (the administrator must arm the Thunderbolt path and attach the device; BoltCCL never does that)";
         else if (name.empty())
-            error = "several Verbs devices (" + names + "): set TBCCL_VERBS_DEVICE";
+            error = "several Verbs devices (" + names + "): set BOLTCCL_VERBS_DEVICE";
         else
             error = "Verbs device '" + name + "' not found (present: " + names + ")";
         v_.free_device_list(list);
@@ -565,4 +565,4 @@ const VerbsCalls &system_verbs_calls()
 
 std::shared_ptr<NativeFactory> make_verbs_factory(const VerbsCalls &calls) { return std::make_shared<VerbsFactory>(calls); }
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

@@ -3,8 +3,8 @@
 // operation (may allocate/grow staging) then --warm WARM operations. If the cuda_alloc_interpose shim is
 // preloaded, per-phase cudaMallocHost/cudaFreeHost/cudaMalloc/cudaFree counts are printed too. Never
 // averages cold with warm.
-#include <tbccl/communicator.hpp>
-#include <tbccl/cuda_support.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/cuda_support.hpp>
 
 #include <cuda_runtime.h>
 #include <arpa/inet.h>
@@ -50,30 +50,30 @@ int main(int argc, char **argv)
         if (!std::strcmp(argv[i], "--sizes")) { sizes.clear(); for (char *t = std::strtok(argv[++i], ","); t; t = std::strtok(nullptr, ",")) sizes.push_back(std::strtoul(t, nullptr, 10)); }
         else if (!std::strcmp(argv[i], "--warm")) warm = std::atoi(argv[++i]);
     }
-    auto snap = reinterpret_cast<SnapFn>(dlsym(RTLD_DEFAULT, "tbccl_interpose_snapshot"));
-    tbccl::register_cuda_support();
+    auto snap = reinterpret_cast<SnapFn>(dlsym(RTLD_DEFAULT, "boltccl_interpose_snapshot"));
+    boltccl::register_cuda_support();
     std::uint16_t port = 31000;
     while (!(port_free(port) && port_free(port + 1) && port_free(port + 1000) && port_free(port + 1001))) port += 4;
 
     const std::size_t max_bytes = *std::max_element(sizes.begin(), sizes.end()) << 20;
     const std::size_t ops_per_size = 1 + warm;
-    tbccl::CommunicatorOptions o0;
+    boltccl::CommunicatorOptions o0;
     o0.rank = 0;
     o0.peers = {{"127.0.0.1", port}, {"127.0.0.1", static_cast<std::uint16_t>(port + 1)}};
-    tbccl::CommunicatorOptions o1 = o0;
+    boltccl::CommunicatorOptions o1 = o0;
     o1.rank = 1;
 
     std::exception_ptr e1;
     std::thread peer([&] {
         try
         {
-            auto c = tbccl::Communicator::create(o1);
+            auto c = boltccl::Communicator::create(o1);
             std::vector<float> h(max_bytes / 4, 1.0f);
             for (std::size_t mib : sizes)
                 for (std::size_t k = 0; k < ops_per_size; ++k)
                 {
                     std::fill(h.begin(), h.begin() + (mib << 20) / 4, 1.0f);
-                    auto w = c->all_reduce({tbccl::MemoryKind::Host, h.data(), (mib << 20), -1}, {tbccl::MemoryKind::Host, h.data(), (mib << 20), -1}, (mib << 20) / 4, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+                    auto w = c->all_reduce({boltccl::MemoryKind::Host, h.data(), (mib << 20), -1}, {boltccl::MemoryKind::Host, h.data(), (mib << 20), -1}, (mib << 20) / 4, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
                     w.wait();
                 }
         }
@@ -83,12 +83,12 @@ int main(int argc, char **argv)
     int rc = 0;
     try
     {
-        auto c = tbccl::Communicator::create(o0);
+        auto c = boltccl::Communicator::create(o0);
         cudaStream_t s;
         cu(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
         void *d;
         cu(cudaMalloc(&d, max_bytes), "malloc");
-        tbccl::ExecutionContext ctx{tbccl::ExecutionContextKind::CudaStream, s};
+        boltccl::ExecutionContext ctx{boltccl::ExecutionContextKind::CudaStream, s};
         std::printf("%6s | %-5s %9s %9s %9s | counts per phase: mallocHost freeHost malloc free\n", "MiB", "phase", "submit_us", "rest_us", "total_us");
         for (std::size_t mib : sizes)
         {
@@ -102,7 +102,7 @@ int main(int argc, char **argv)
                 cu(cudaStreamSynchronize(s), "fillsync");
                 if (k == 0 && snap) snap(before);
                 auto t0 = clk::now();
-                auto w = c->all_reduce({tbccl::MemoryKind::Cuda, d, bytes, 0}, {tbccl::MemoryKind::Cuda, d, bytes, 0}, count, tbccl::DataType::Float32, tbccl::ReduceOp::Sum, ctx);
+                auto w = c->all_reduce({boltccl::MemoryKind::Cuda, d, bytes, 0}, {boltccl::MemoryKind::Cuda, d, bytes, 0}, count, boltccl::DataType::Float32, boltccl::ReduceOp::Sum, ctx);
                 auto t1 = clk::now();
                 w.wait();
                 auto t2 = clk::now();

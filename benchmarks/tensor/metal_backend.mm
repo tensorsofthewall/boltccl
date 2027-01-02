@@ -1,6 +1,6 @@
 #include "metal_backend.hpp"
 
-#include <tbccl/world.hpp>
+#include <boltccl/world.hpp>
 
 #import <Metal/Metal.h>
 #import <Foundation/Foundation.h>
@@ -16,7 +16,7 @@
 // retained on assignment, released in the (implicit) destructor. No
 // manual retain/release is needed or used in this file.
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
 namespace
@@ -429,13 +429,13 @@ kernel void fill_pattern(device uchar *data [[buffer(0)]],\n\
                                      : destination_device_.contents;
         }
 
-        void host_send_data(tbccl::World &world, std::size_t peer) override
+        void host_send_data(boltccl::World &world, std::size_t peer) override
         {
             require_allocated("host_send_data");
             world.send(peer, source_staging_data(), capacity_);
         }
 
-        void host_recv_data(tbccl::World &world, std::size_t peer) override
+        void host_recv_data(boltccl::World &world, std::size_t peer) override
         {
             require_allocated("host_recv_data");
             world.recv(peer, destination_staging_data(), capacity_);
@@ -536,4 +536,4 @@ std::unique_ptr<TensorBackend> make_metal_backend(BackendKind kind)
     return std::make_unique<MetalBackend>(kind);
 }
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

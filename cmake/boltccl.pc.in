@@ -1,0 +1,10 @@
+prefix=${pcfiledir}/../..
+libdir=${prefix}/@CMAKE_INSTALL_LIBDIR@
+includedir=${prefix}/include
+
+Name: boltccl
+Description: Thunderbolt Collective Communication Library (static C++ runtime and stable C ABI)
+Version: @PROJECT_VERSION@
+Cflags: -I${includedir}
+Libs: -L${libdir} -lboltccl_c @BOLTCCL_PC_CUDA_LIBS@-lboltccl
+Libs.private: -lpthread@BOLTCCL_PC_VERBS_LIBS@

@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 namespace
 {
@@ -93,4 +93,4 @@ namespace
         });
     }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

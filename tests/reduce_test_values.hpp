@@ -3,7 +3,7 @@
 // Shared by the two-rank all_reduce tests: per-rank input values and their exact sums for every supported datatype, written and compared as raw element bytes.
 // Small integers are exact in every supported floating-point type (Float16 and BFloat16 included), so the expected sums are exact: every element is compared bit for bit.
 
-#include <tbccl/reduction.hpp>
+#include <boltccl/reduction.hpp>
 
 #include <cstdint>
 #include <cstring>
@@ -12,7 +12,7 @@
 
 namespace redtest
 {
-using tbccl::DataType;
+using boltccl::DataType;
 
 inline std::uint16_t to_half(unsigned v)
 {

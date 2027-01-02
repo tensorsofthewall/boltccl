@@ -7,9 +7,9 @@ BoltCCL is a C++17 collective-communication runtime with a stable C ABI. It move
 ```
 consumers (out of tree): torch-boltccl, vllm-boltccl, exo-boltccl, applications
         |
-C ABI v1    include/tbccl/tbccl.h, target TBCCL::tbccl_c (C11, no CUDA/Metal/C++ in the header)
+C ABI v2    include/boltccl/boltccl.h, target BoltCCL::boltccl_c (C11, no CUDA/Metal/C++ in the header)
         |
-core library    include/tbccl/*.hpp, target TBCCL::tbccl
+core library    include/boltccl/*.hpp, target BoltCCL::boltccl
    Communicator, Work, BufferView, errors
    N-rank control plane, lazily opened data connections
    collective planner and algorithms
@@ -17,14 +17,14 @@ core library    include/tbccl/*.hpp, target TBCCL::tbccl
    Transport interface, TcpTransport
         |
 optional device components
-   CUDA memory provider (TBCCL::tbccl_cuda)       Metal-shared buffers need no extra component
+   CUDA memory provider (BoltCCL::boltccl_cuda)       Metal-shared buffers need no extra component
 ```
 
 The outer layers depend on the inner ones, never the reverse.
 
 ## What stays out of the core
 
-The headers and sources of the core (`include/tbccl/`, `src/core/`, `src/transport/`, `src/collectives/`, `src/c_api/`) have no dependency on CUDA, Metal, Objective-C or any ML framework. Device-specific code is optional and enabled at build time (`TBCCL_ENABLE_CUDA`, `TBCCL_ENABLE_METAL`). The C shim only calls a framework-neutral registration hook for CUDA; it never includes a CUDA header.
+The headers and sources of the core (`include/boltccl/`, `src/core/`, `src/transport/`, `src/collectives/`, `src/c_api/`) have no dependency on CUDA, Metal, Objective-C or any ML framework. Device-specific code is optional and enabled at build time (`BOLTCCL_ENABLE_CUDA`, `BOLTCCL_ENABLE_METAL`). The C shim only calls a framework-neutral registration hook for CUDA; it never includes a CUDA header.
 
 Framework integrations are separate projects that link an installed BoltCCL package and are independent of each other: [torch-boltccl](https://github.com/tensorsofthewall/torch-boltccl) (a PyTorch `torch.distributed` backend), [vllm-boltccl](https://github.com/tensorsofthewall/vllm-boltccl) (a vLLM platform plugin with its own bundled backend over the C ABI) and [exo-boltccl](https://github.com/tensorsofthewall/exo-boltccl) (an exo pipeline data plane over the C ABI). None of them depends on another; see the [ecosystem overview](../project/ecosystem.md). If a consumer seems to need a framework-specific feature, the right change is a missing generic primitive in BoltCCL, never a framework concept in the core (see {doc}`../adr/0001-framework-neutral-core`).
 
@@ -43,8 +43,8 @@ Receives run the same path in reverse. There is no direct CUDA-to-Metal DMA: a C
 
 ## Public interfaces
 
-- **C++ API** (`TBCCL::tbccl`): `Communicator`, `Work`, `BufferView`, `CommunicatorOptions`, structured errors. It is a source-level API, not an ABI promise. See the [C++ API overview](../reference/cpp-api-overview.md).
-- **C ABI v1** (`TBCCL::tbccl_c`): the stable interface for other languages and for consumers that must not depend on the C++ ABI. See [C ABI v1](../reference/c-abi.md).
+- **C++ API** (`BoltCCL::boltccl`): `Communicator`, `Work`, `BufferView`, `CommunicatorOptions`, structured errors. It is a source-level API, not an ABI promise. See the [C++ API overview](../reference/cpp-api-overview.md).
+- **C ABI v2** (`BoltCCL::boltccl_c`): the stable interface for other languages and for consumers that must not depend on the C++ ABI. See [C ABI v2](../reference/c-abi.md).
 
 The package also contains a legacy synchronous two-rank `World` API used by benchmarks. New code uses `Communicator`. The supported surface is defined in the [public API boundary](../reference/api-boundary.md).
 

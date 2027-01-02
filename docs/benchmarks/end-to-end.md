@@ -7,7 +7,7 @@ communicator_probe --rank R --peers A0:P0,A1:P1 --ops OPS --sizes BYTES [--mem h
   [--iters N] [--budget-mib N] [--expect-transport tcp|native] [--samples PATH] [--timeout-s N]
 ```
 
-Rank 0 listens on `P0` and `P0+1000`. The transport is chosen by `TBCCL_TRANSPORT`; `--expect-transport` makes the run fail if another one was selected. Each rank prints one JSON object per line.
+Rank 0 listens on `P0` and `P0+1000`. The transport is chosen by `BOLTCCL_TRANSPORT`; `--expect-transport` makes the run fail if another one was selected. Each rank prints one JSON object per line.
 
 ## Timing boundaries
 
@@ -36,4 +36,4 @@ With `--budget-mib`, a point moves about that many MiB each way (at least 5 batc
 
 `cpu_s_per_gib` and `cpu_cores` are process CPU time over the timed loop, including the transport's polling thread. `maxrss_kb` is in KiB on Linux and bytes on macOS. With the native adapter, `link` holds the change in credit stalls, messages and data bytes over the timed loop, and the high-water marks of posted and in-flight work requests since the process started. With CUDA, `pinned_peak` and `device_scratch` are peaks since the process started.
 
-For copy and stage timelines set `TBCCL_ASYNC_TIMING=1` or `TBCCL_ALLREDUCE_TIMING=1`. These print per chunk and disturb timing: use them in separate profiling runs only.
+For copy and stage timelines set `BOLTCCL_ASYNC_TIMING=1` or `BOLTCCL_ALLREDUCE_TIMING=1`. These print per chunk and disturb timing: use them in separate profiling runs only.

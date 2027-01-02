@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate release/ecosystem.json, the canonical statement of the current stable TBCCL ecosystem.
+"""Validate release/ecosystem.json, the canonical statement of the current stable BoltCCL ecosystem.
 
     check_ecosystem_manifest.py            offline: structure, versions, tags, ABI and wire protocol, pin formats, agreement with compatibility.json and the docs table
     check_ecosystem_manifest.py --online   additionally: every recorded tag exists and resolves to the recorded commit, and every stable GitHub Release exists
@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import maint_common as mc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-PROJECTS = ("tbccl", "torch_tbccl", "vllm_tbccl", "exo_tbccl")
+PROJECTS = ("boltccl", "torch_boltccl", "vllm_boltccl", "exo_boltccl")
 TABLE_BEGIN, TABLE_END = "<!-- ecosystem-table:begin -->", "<!-- ecosystem-table:end -->"
 
 
@@ -25,7 +25,7 @@ def render_table(eco):
     rows = [
         "| Project | Current stable | Tag | Commit | Pins |",
         "|---|---|---|---|---|",
-        f"| tbccl | {t['version']} | `{t['tag']}` | `{t['commit'][:12]}` | C ABI {eco['c_abi']}, wire protocol {eco['wire_protocol']} |",
+        f"| boltccl | {t['version']} | `{t['tag']}` | `{t['commit'][:12]}` | C ABI {eco['c_abi']}, wire protocol {eco['wire_protocol']} |",
         f"| torch-boltccl | {tt['version']} | `{tt['tag']}` | `{tt['commit'][:12]}` | PyTorch {tt['torch']}.x |",
         f"| vllm-boltccl | {v['version']} | `{v['tag']}` | `{v['commit'][:12]}` | vLLM {v['vllm']}; `{v['metal_repo']}@{v['metal_tag']}` (`{v['metal_sha'][:12]}`) |",
         f"| exo-boltccl | {e['version']} | `{e['tag']}` | `{e['commit'][:12]}` | `{e['exo_repo']}@{e['exo_tag']}` (`{e['exo_sha'][:12]}`) |",
@@ -55,8 +55,8 @@ def check_offline(eco, rep, root=ROOT):
         if not mc.REPO_NAME.match(str(p.get("repo", ""))):
             rep.add(mc.INTEGRITY, f"{name}: repo {p.get('repo')!r} is not owner/name")
     for who, repo_key, tag_key, sha_key, base_key in (
-        ("vllm_tbccl", "metal_repo", "metal_tag", "metal_sha", "metal_upstream_base"),
-        ("exo_tbccl", "exo_repo", "exo_tag", "exo_sha", "exo_upstream_base"),
+        ("vllm_boltccl", "metal_repo", "metal_tag", "metal_sha", "metal_upstream_base"),
+        ("exo_boltccl", "exo_repo", "exo_tag", "exo_sha", "exo_upstream_base"),
     ):
         p = eco.get(who, {})
         for key in (repo_key, tag_key, sha_key, base_key):
@@ -71,9 +71,10 @@ def check_offline(eco, rep, root=ROOT):
             rep.add(mc.INTEGRITY, f"{who}: {tag_key} {p[tag_key]!r} is a moving ref; stable releases pin immutable tags")
     manifest = mc.load_json(root / "compatibility.json")
     pkg = manifest["package"]
-    if pkg["public_version"] != eco["tbccl"]["version"] and pkg.get("released"):
-        rep.add(mc.INTEGRITY, f"compatibility.json public_version {pkg['public_version']} differs from the ecosystem's tbccl {eco['tbccl']['version']}")
-    if manifest["c_abi"]["version"] != eco.get("c_abi") or manifest["wire_protocol"]["version"] != eco.get("wire_protocol"):
+    if pkg["public_version"] != eco["boltccl"]["version"] and pkg.get("released"):
+        rep.add(mc.INTEGRITY, f"compatibility.json public_version {pkg['public_version']} differs from the ecosystem's boltccl {eco['boltccl']['version']}")
+    # An unreleased candidate may carry new interface versions; the ecosystem file describes what is released, so the two must agree only once the manifest says released.
+    if pkg.get("released") and (manifest["c_abi"]["version"] != eco.get("c_abi") or manifest["wire_protocol"]["version"] != eco.get("wire_protocol")):
         rep.add(mc.INTEGRITY, "compatibility.json ABI or wire protocol differs from the ecosystem file")
     page = root / "docs" / "project" / "ecosystem.md"
     if page.exists() and not any(code != mc.OK for code, _ in rep.items):
@@ -88,8 +89,8 @@ def check_offline(eco, rep, root=ROOT):
 
 def check_online(eco, rep):
     pairs = [(eco[p]["repo"], eco[p]["tag"], eco[p]["commit"]) for p in PROJECTS]
-    pairs.append((eco["vllm_tbccl"]["metal_repo"], eco["vllm_tbccl"]["metal_tag"], eco["vllm_tbccl"]["metal_sha"]))
-    pairs.append((eco["exo_tbccl"]["exo_repo"], eco["exo_tbccl"]["exo_tag"], eco["exo_tbccl"]["exo_sha"]))
+    pairs.append((eco["vllm_boltccl"]["metal_repo"], eco["vllm_boltccl"]["metal_tag"], eco["vllm_boltccl"]["metal_sha"]))
+    pairs.append((eco["exo_boltccl"]["exo_repo"], eco["exo_boltccl"]["exo_tag"], eco["exo_boltccl"]["exo_sha"]))
     for repo, tag, sha in pairs:
         try:
             got = mc.ls_remote_tag(repo, tag)

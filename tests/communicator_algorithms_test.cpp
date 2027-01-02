@@ -1,4 +1,4 @@
-// The optimized N>2 collective algorithms, FORCED one at a time (TBCCL_*_ALGORITHM) on Host loopback at world_size 2..8, plus the default selection. Sections
+// The optimized N>2 collective algorithms, FORCED one at a time (BOLTCCL_*_ALGORITHM) on Host loopback at world_size 2..8, plus the default selection. Sections
 // are added commit by commit with the algorithm they test. Every rank is a thread of this process; ports are kernel-assigned.
 
 #include "mesh_test_support.hpp"
@@ -12,10 +12,10 @@
 #include <set>
 
 using namespace mesh_test;
-using tbccl::BufferView;
-using tbccl::DataType;
-using tbccl::MemoryKind;
-using tbccl::ReduceOp;
+using boltccl::BufferView;
+using boltccl::DataType;
+using boltccl::MemoryKind;
+using boltccl::ReduceOp;
 
 namespace
 {
@@ -31,9 +31,9 @@ namespace
         ~ForceEnv() { unsetenv(var.c_str()); }
     };
 
-    std::set<std::size_t> peers(const tbccl::Communicator &c)
+    std::set<std::size_t> peers(const boltccl::Communicator &c)
     {
-        auto v = tbccl::detail::debug_connected_data_peers(c);
+        auto v = boltccl::detail::debug_connected_data_peers(c);
         return std::set<std::size_t>(v.begin(), v.end());
     }
 
@@ -41,9 +41,9 @@ namespace
 
     void test_barrier(std::size_t world, const char *forced)
     {
-        ForceEnv env("TBCCL_BARRIER_ALGORITHM", forced);
+        ForceEnv env("BOLTCCL_BARRIER_ALGORITHM", forced);
         std::atomic<int> entered{0}, early{0};
-        run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             for (int round = 0; round < 30; ++round)
             {
                 std::this_thread::sleep_for(std::chrono::milliseconds(rank * 3 + (round % 3)));
@@ -61,8 +61,8 @@ namespace
 
     void test_dissemination_edges(std::size_t world)
     {
-        ForceEnv env("TBCCL_BARRIER_ALGORITHM", "dissemination");
-        run_world(world, [world](std::size_t rank, tbccl::Communicator &comm) {
+        ForceEnv env("BOLTCCL_BARRIER_ALGORITHM", "dissemination");
+        run_world(world, [world](std::size_t rank, boltccl::Communicator &comm) {
             comm.barrier().wait();
             std::set<std::size_t> want;
             for (std::size_t d = 1; d < world; d <<= 1)
@@ -78,13 +78,13 @@ namespace
     // One rank calls a different collective than the rest: every rank must fail promptly, never hang.
     void test_barrier_mismatch(std::size_t world, std::size_t odd_rank, const char *label)
     {
-        ForceEnv env("TBCCL_BARRIER_ALGORITHM", "dissemination");
+        ForceEnv env("BOLTCCL_BARRIER_ALGORITHM", "dissemination");
         const auto t0 = std::chrono::steady_clock::now();
-        run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::uint8_t> buf(64, 1);
             try
             {
-                tbccl::Work w = rank == odd_rank ? comm.broadcast(view(buf.data(), buf.size()), 0) : comm.barrier();
+                boltccl::Work w = rank == odd_rank ? comm.broadcast(view(buf.data(), buf.size()), 0) : comm.barrier();
                 w.wait();
                 expect(w.has_error(), std::string(label) + ": rank " + std::to_string(rank) + " must fail");
             }
@@ -109,12 +109,12 @@ namespace
 
     void test_tree_broadcast(std::size_t world)
     {
-        ForceEnv env("TBCCL_BROADCAST_ALGORITHM", "tree");
+        ForceEnv env("BOLTCCL_BROADCAST_ALGORITHM", "tree");
         for (std::size_t bytes : {std::size_t{0}, std::size_t{1}, std::size_t{17}, std::size_t{4096}, std::size_t{65536}, std::size_t{1} << 20, (std::size_t{5} << 20) + 3})
         {
             for (std::size_t root = 0; root < world; ++root)
             {
-                run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+                run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
                     auto buf = rank == root ? payload(root + 1, bytes) : std::vector<std::uint8_t>(bytes, 0xEE);
                     auto w = comm.broadcast(view(buf.data(), buf.size()), root);
                     w.wait();
@@ -128,15 +128,15 @@ namespace
 
     void test_tree_broadcast_edges(std::size_t world)
     {
-        ForceEnv env("TBCCL_BROADCAST_ALGORITHM", "tree");
+        ForceEnv env("BOLTCCL_BROADCAST_ALGORITHM", "tree");
         for (std::size_t root : {std::size_t{0}, world - 1})
         {
-            run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+            run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
                 std::vector<std::uint8_t> buf(5000, rank == root ? 3 : 0);
                 comm.broadcast(view(buf.data(), buf.size()), root).wait();
                 std::set<std::size_t> want;
-                for (std::size_t c : tbccl::detail::tree_children(rank, root, world)) want.insert(c);
-                if (rank != root) want.insert(tbccl::detail::tree_parent(rank, root, world));
+                for (std::size_t c : boltccl::detail::tree_children(rank, root, world)) want.insert(c);
+                if (rank != root) want.insert(boltccl::detail::tree_parent(rank, root, world));
                 expect(peers(comm) == want, "tree broadcast uses only parent/children edges (rank " + std::to_string(rank) + ", root " + std::to_string(root) + ")");
             });
         }
@@ -147,12 +147,12 @@ namespace
 
     void test_ring_all_gather(std::size_t world)
     {
-        ForceEnv env("TBCCL_ALLGATHER_ALGORITHM", "ring");
+        ForceEnv env("BOLTCCL_ALLGATHER_ALGORITHM", "ring");
         for (std::size_t bytes : {std::size_t{0}, std::size_t{1}, std::size_t{17}, std::size_t{4093}, std::size_t{65537}, (std::size_t{1} << 20) + 5})
         {
             for (bool aliased : {false, true})
             {
-                run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+                run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
                     auto input = payload(rank + 10, bytes);
                     std::vector<std::vector<std::uint8_t>> out(world, std::vector<std::uint8_t>(bytes, 0xEE));
                     if (aliased) out[rank] = input; // outputs[rank] is the input memory
@@ -171,9 +171,9 @@ namespace
 
     void test_ring_all_gather_edges_and_overlap(std::size_t world)
     {
-        ForceEnv env("TBCCL_ALLGATHER_ALGORITHM", "ring");
+        ForceEnv env("BOLTCCL_ALLGATHER_ALGORITHM", "ring");
         const std::size_t bytes = std::size_t{40} << 20; // far beyond the socket buffers: a send that had to finish before the receive was posted would deadlock the ring
-        run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::uint8_t> in(bytes, static_cast<std::uint8_t>(rank + 1));
             std::vector<std::vector<std::uint8_t>> out(world, std::vector<std::uint8_t>(bytes, 0));
             std::vector<BufferView> outs;
@@ -194,7 +194,7 @@ namespace
         struct Case { std::size_t world; std::size_t bytes; const char *what; };
         auto edges_of = [](const char *collective, std::size_t world, std::size_t bytes) {
             std::vector<std::set<std::size_t>> edges(world);
-            run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+            run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
                 std::vector<std::uint8_t> buf(bytes, 1);
                 const std::size_t count = bytes / 4;
                 std::string c = collective;
@@ -207,7 +207,7 @@ namespace
                     for (auto &o : out) outs.push_back(view(o.data(), bytes));
                     comm.all_gather(view(buf.data(), bytes), outs).wait();
                 }
-                auto v = tbccl::detail::debug_connected_data_peers(comm);
+                auto v = boltccl::detail::debug_connected_data_peers(comm);
                 edges[rank] = std::set<std::size_t>(v.begin(), v.end());
             });
             return edges;
@@ -217,8 +217,8 @@ namespace
         for (std::size_t r = 0; r < 8; ++r)
         {
             std::set<std::size_t> want;
-            for (std::size_t c : tbccl::detail::tree_children(r, 0, 8)) want.insert(c);
-            if (r) want.insert(tbccl::detail::tree_parent(r, 0, 8));
+            for (std::size_t c : boltccl::detail::tree_children(r, 0, 8)) want.insert(c);
+            if (r) want.insert(boltccl::detail::tree_parent(r, 0, 8));
             expect(e[r] == want, "default N=8 4 KiB all_reduce is the binomial tree");
         }
         e = edges_of("all_reduce", 8, 2u << 20);
@@ -234,8 +234,8 @@ namespace
         for (std::size_t r = 0; r < 8; ++r)
         {
             std::set<std::size_t> want;
-            for (std::size_t c : tbccl::detail::tree_children(r, 0, 8)) want.insert(c);
-            if (r) want.insert(tbccl::detail::tree_parent(r, 0, 8));
+            for (std::size_t c : boltccl::detail::tree_children(r, 0, 8)) want.insert(c);
+            if (r) want.insert(boltccl::detail::tree_parent(r, 0, 8));
             expect(e[r] == want, "default broadcast is the binomial tree");
         }
         e = edges_of("all_gather", 8, 4096);
@@ -245,9 +245,9 @@ namespace
 
     void test_abort_during_barrier(std::size_t world)
     {
-        ForceEnv env("TBCCL_BARRIER_ALGORITHM", "dissemination");
+        ForceEnv env("BOLTCCL_BARRIER_ALGORITHM", "dissemination");
         const auto t0 = std::chrono::steady_clock::now();
-        run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             if (rank == world / 2)
             {
                 std::this_thread::sleep_for(std::chrono::milliseconds(200)); // never enters the barrier; aborts instead

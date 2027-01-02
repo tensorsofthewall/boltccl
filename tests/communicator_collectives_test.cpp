@@ -3,7 +3,7 @@
 // all_reduce, capability queries, argument errors). CUDA coverage is in
 // communicator_collectives_cuda_test.cpp.
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include <cstdint>
 #include <cstring>
@@ -24,20 +24,20 @@ void expect(bool condition, const std::string &message)
 
 void run_pair(
     std::uint16_t port,
-    const std::function<void(tbccl::Communicator &)> &rank0_fn,
-    const std::function<void(tbccl::Communicator &)> &rank1_fn)
+    const std::function<void(boltccl::Communicator &)> &rank0_fn,
+    const std::function<void(boltccl::Communicator &)> &rank1_fn)
 {
-    tbccl::CommunicatorOptions opts0;
+    boltccl::CommunicatorOptions opts0;
     opts0.rank = 0;
     opts0.peers = {{"127.0.0.1", port}, {"127.0.0.1", static_cast<std::uint16_t>(port + 1)}};
-    tbccl::CommunicatorOptions opts1 = opts0;
+    boltccl::CommunicatorOptions opts1 = opts0;
     opts1.rank = 1;
 
     std::exception_ptr err0, err1;
     std::thread t1([&] {
         try
         {
-            auto comm1 = tbccl::Communicator::create(opts1);
+            auto comm1 = boltccl::Communicator::create(opts1);
             rank1_fn(*comm1);
         }
         catch (...)
@@ -47,7 +47,7 @@ void run_pair(
     });
     try
     {
-        auto comm0 = tbccl::Communicator::create(opts0);
+        auto comm0 = boltccl::Communicator::create(opts0);
         rank0_fn(*comm0);
     }
     catch (...)
@@ -66,7 +66,7 @@ std::vector<std::uint8_t> pattern(std::size_t bytes, unsigned seed)
     return v;
 }
 
-void wait_ok(tbccl::Work work, const std::string &what)
+void wait_ok(boltccl::Work work, const std::string &what)
 {
     work.wait();
     expect(!work.has_error(), what + ": " + work.error());
@@ -89,21 +89,21 @@ void test_broadcast_roots_and_sizes()
             std::vector<std::vector<std::uint8_t>> got(2);
             run_pair(
                 next_port(),
-                [&](tbccl::Communicator &c) {
+                [&](boltccl::Communicator &c) {
                     for (unsigned round = 0; round < 3; ++round)
                     {
                         auto buf = root == 0 ? pattern(bytes, round + 1) : std::vector<std::uint8_t>(bytes, 0xEE);
-                        tbccl::BufferView v{tbccl::MemoryKind::Host, buf.data(), bytes, 0};
+                        boltccl::BufferView v{boltccl::MemoryKind::Host, buf.data(), bytes, 0};
                         wait_ok(c.broadcast(v, root), "rank0 broadcast");
                         expect(buf == pattern(bytes, round + 1), "rank0 content, root=" + std::to_string(root));
                         got[0] = buf;
                     }
                 },
-                [&](tbccl::Communicator &c) {
+                [&](boltccl::Communicator &c) {
                     for (unsigned round = 0; round < 3; ++round)
                     {
                         auto buf = root == 1 ? pattern(bytes, round + 1) : std::vector<std::uint8_t>(bytes, 0xEE);
-                        tbccl::BufferView v{tbccl::MemoryKind::Host, buf.data(), bytes, 0};
+                        boltccl::BufferView v{boltccl::MemoryKind::Host, buf.data(), bytes, 0};
                         wait_ok(c.broadcast(v, root), "rank1 broadcast");
                         expect(buf == pattern(bytes, round + 1), "rank1 content, root=" + std::to_string(root));
                         got[1] = buf;
@@ -125,19 +125,19 @@ void test_all_gather_sizes()
         };
         run_pair(
             next_port(),
-            [&](tbccl::Communicator &c) {
+            [&](boltccl::Communicator &c) {
                 std::vector<std::uint8_t> o0(bytes, 0xEE), o1(bytes, 0xEE);
-                tbccl::BufferView in{tbccl::MemoryKind::Host, in0.data(), bytes, 0};
-                std::vector<tbccl::BufferView> outs = {
-                    {tbccl::MemoryKind::Host, o0.data(), bytes, 0}, {tbccl::MemoryKind::Host, o1.data(), bytes, 0}};
+                boltccl::BufferView in{boltccl::MemoryKind::Host, in0.data(), bytes, 0};
+                std::vector<boltccl::BufferView> outs = {
+                    {boltccl::MemoryKind::Host, o0.data(), bytes, 0}, {boltccl::MemoryKind::Host, o1.data(), bytes, 0}};
                 wait_ok(c.all_gather(in, outs), "rank0 all_gather");
                 check(o0, o1, "rank0");
             },
-            [&](tbccl::Communicator &c) {
+            [&](boltccl::Communicator &c) {
                 std::vector<std::uint8_t> o0(bytes, 0xEE), o1(bytes, 0xEE);
-                tbccl::BufferView in{tbccl::MemoryKind::Host, in1.data(), bytes, 0};
-                std::vector<tbccl::BufferView> outs = {
-                    {tbccl::MemoryKind::Host, o0.data(), bytes, 0}, {tbccl::MemoryKind::Host, o1.data(), bytes, 0}};
+                boltccl::BufferView in{boltccl::MemoryKind::Host, in1.data(), bytes, 0};
+                std::vector<boltccl::BufferView> outs = {
+                    {boltccl::MemoryKind::Host, o0.data(), bytes, 0}, {boltccl::MemoryKind::Host, o1.data(), bytes, 0}};
                 wait_ok(c.all_gather(in, outs), "rank1 all_gather");
                 check(o0, o1, "rank1");
             });
@@ -150,20 +150,20 @@ void test_all_gather_int64_metadata_and_aliasing()
 {
     run_pair(
         next_port(),
-        [&](tbccl::Communicator &c) {
+        [&](boltccl::Communicator &c) {
             std::int64_t mine = 11, out[2] = {-1, -1};
-            std::vector<tbccl::BufferView> outs = {
-                {tbccl::MemoryKind::Host, &out[0], 8, 0}, {tbccl::MemoryKind::Host, &out[1], 8, 0}};
+            std::vector<boltccl::BufferView> outs = {
+                {boltccl::MemoryKind::Host, &out[0], 8, 0}, {boltccl::MemoryKind::Host, &out[1], 8, 0}};
             // input aliases outputs[rank]: the local copy is skipped.
             out[0] = mine;
-            wait_ok(c.all_gather({tbccl::MemoryKind::Host, &out[0], 8, 0}, outs), "rank0");
+            wait_ok(c.all_gather({boltccl::MemoryKind::Host, &out[0], 8, 0}, outs), "rank0");
             expect(out[0] == 11 && out[1] == 22, "rank0 saw [11,22]");
         },
-        [&](tbccl::Communicator &c) {
+        [&](boltccl::Communicator &c) {
             std::int64_t mine = 22, out[2] = {-1, -1};
-            std::vector<tbccl::BufferView> outs = {
-                {tbccl::MemoryKind::Host, &out[0], 8, 0}, {tbccl::MemoryKind::Host, &out[1], 8, 0}};
-            wait_ok(c.all_gather({tbccl::MemoryKind::Host, &mine, 8, 0}, outs), "rank1");
+            std::vector<boltccl::BufferView> outs = {
+                {boltccl::MemoryKind::Host, &out[0], 8, 0}, {boltccl::MemoryKind::Host, &out[1], 8, 0}};
+            wait_ok(c.all_gather({boltccl::MemoryKind::Host, &mine, 8, 0}, outs), "rank1");
             expect(out[0] == 11 && out[1] == 22, "rank1 saw [11,22]");
         });
     std::cout << "[PASS] test_all_gather_int64_metadata_and_aliasing\n";
@@ -175,30 +175,30 @@ void test_mixed_collectives_fifo_order()
     const std::size_t n = 4096;
     run_pair(
         next_port(),
-        [&](tbccl::Communicator &c) {
+        [&](boltccl::Communicator &c) {
             std::vector<float> a(n, 1.0f), r0(n), r1(n);
             std::vector<std::uint8_t> bc = pattern(333, 5), g_in = pattern(64, 1), g0(64), g1(64);
-            std::vector<tbccl::BufferView> outs = {
-                {tbccl::MemoryKind::Host, g0.data(), 64, 0}, {tbccl::MemoryKind::Host, g1.data(), 64, 0}};
-            tbccl::BufferView av{tbccl::MemoryKind::Host, a.data(), n * 4, 0};
-            auto w1 = c.all_reduce(av, av, n, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
-            auto w2 = c.broadcast({tbccl::MemoryKind::Host, bc.data(), bc.size(), 0}, 0);
-            auto w3 = c.all_gather({tbccl::MemoryKind::Host, g_in.data(), 64, 0}, outs);
+            std::vector<boltccl::BufferView> outs = {
+                {boltccl::MemoryKind::Host, g0.data(), 64, 0}, {boltccl::MemoryKind::Host, g1.data(), 64, 0}};
+            boltccl::BufferView av{boltccl::MemoryKind::Host, a.data(), n * 4, 0};
+            auto w1 = c.all_reduce(av, av, n, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
+            auto w2 = c.broadcast({boltccl::MemoryKind::Host, bc.data(), bc.size(), 0}, 0);
+            auto w3 = c.all_gather({boltccl::MemoryKind::Host, g_in.data(), 64, 0}, outs);
             wait_ok(w3, "w3");
             wait_ok(w2, "w2");
             wait_ok(w1, "w1");
             expect(a[0] == 3.0f && a[n - 1] == 3.0f, "all_reduce result");
             expect(g0 == pattern(64, 1) && g1 == pattern(64, 2), "all_gather result");
         },
-        [&](tbccl::Communicator &c) {
+        [&](boltccl::Communicator &c) {
             std::vector<float> a(n, 2.0f);
             std::vector<std::uint8_t> bc(333, 0), g_in = pattern(64, 2), g0(64), g1(64);
-            std::vector<tbccl::BufferView> outs = {
-                {tbccl::MemoryKind::Host, g0.data(), 64, 0}, {tbccl::MemoryKind::Host, g1.data(), 64, 0}};
-            tbccl::BufferView av{tbccl::MemoryKind::Host, a.data(), n * 4, 0};
-            auto w1 = c.all_reduce(av, av, n, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
-            auto w2 = c.broadcast({tbccl::MemoryKind::Host, bc.data(), bc.size(), 0}, 0);
-            auto w3 = c.all_gather({tbccl::MemoryKind::Host, g_in.data(), 64, 0}, outs);
+            std::vector<boltccl::BufferView> outs = {
+                {boltccl::MemoryKind::Host, g0.data(), 64, 0}, {boltccl::MemoryKind::Host, g1.data(), 64, 0}};
+            boltccl::BufferView av{boltccl::MemoryKind::Host, a.data(), n * 4, 0};
+            auto w1 = c.all_reduce(av, av, n, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
+            auto w2 = c.broadcast({boltccl::MemoryKind::Host, bc.data(), bc.size(), 0}, 0);
+            auto w3 = c.all_gather({boltccl::MemoryKind::Host, g_in.data(), 64, 0}, outs);
             wait_ok(w1, "w1");
             wait_ok(w2, "w2");
             wait_ok(w3, "w3");
@@ -213,30 +213,30 @@ void test_capabilities_and_errors()
 {
     run_pair(
         next_port(),
-        [&](tbccl::Communicator &c) {
-            expect(c.capabilities().supports_collective_broadcast(tbccl::MemoryKind::Host), "broadcast cap");
-            expect(c.capabilities().supports_collective_all_gather(tbccl::MemoryKind::Host), "all_gather cap");
-            wait_ok(c.broadcast({tbccl::MemoryKind::Host, nullptr, 0, 0}, 0), "zero-byte broadcast");
+        [&](boltccl::Communicator &c) {
+            expect(c.capabilities().supports_collective_broadcast(boltccl::MemoryKind::Host), "broadcast cap");
+            expect(c.capabilities().supports_collective_all_gather(boltccl::MemoryKind::Host), "all_gather cap");
+            wait_ok(c.broadcast({boltccl::MemoryKind::Host, nullptr, 0, 0}, 0), "zero-byte broadcast");
         },
-        [&](tbccl::Communicator &c) { wait_ok(c.broadcast({tbccl::MemoryKind::Host, nullptr, 0, 0}, 0), "zero-byte broadcast"); });
+        [&](boltccl::Communicator &c) { wait_ok(c.broadcast({boltccl::MemoryKind::Host, nullptr, 0, 0}, 0), "zero-byte broadcast"); });
     // With two ranks a rejected collective aborts the communicator, so each case gets its own pair.
     static std::uint8_t b[4];
-    const std::pair<const char *, std::function<void(tbccl::Communicator &)>> cases[] = {
-        {"root range", [](tbccl::Communicator &c) { c.broadcast({tbccl::MemoryKind::Host, b, 4, 0}, 2); }},
-        {"null buffer", [](tbccl::Communicator &c) { c.broadcast({tbccl::MemoryKind::Host, nullptr, 4, 0}, 0); }},
-        {"outputs count", [](tbccl::Communicator &c) { c.all_gather({tbccl::MemoryKind::Host, b, 4, 0}, {{tbccl::MemoryKind::Host, b, 4, 0}}); }},
-        {"output size", [](tbccl::Communicator &c) { c.all_gather({tbccl::MemoryKind::Host, b, 4, 0}, {{tbccl::MemoryKind::Host, b, 4, 0}, {tbccl::MemoryKind::Host, b, 2, 0}}); }},
+    const std::pair<const char *, std::function<void(boltccl::Communicator &)>> cases[] = {
+        {"root range", [](boltccl::Communicator &c) { c.broadcast({boltccl::MemoryKind::Host, b, 4, 0}, 2); }},
+        {"null buffer", [](boltccl::Communicator &c) { c.broadcast({boltccl::MemoryKind::Host, nullptr, 4, 0}, 0); }},
+        {"outputs count", [](boltccl::Communicator &c) { c.all_gather({boltccl::MemoryKind::Host, b, 4, 0}, {{boltccl::MemoryKind::Host, b, 4, 0}}); }},
+        {"output size", [](boltccl::Communicator &c) { c.all_gather({boltccl::MemoryKind::Host, b, 4, 0}, {{boltccl::MemoryKind::Host, b, 4, 0}, {boltccl::MemoryKind::Host, b, 2, 0}}); }},
     };
     for (const auto &[name, call] : cases)
     {
         run_pair(
             next_port(),
-            [&](tbccl::Communicator &c) {
+            [&](boltccl::Communicator &c) {
                 bool rejected = false;
                 try { call(c); } catch (const std::runtime_error &e) { rejected = std::string(e.what()).find("invalid_argument") != std::string::npos; }
                 expect(rejected && c.failed(), name);
             },
-            [](tbccl::Communicator &) {});
+            [](boltccl::Communicator &) {});
     }
     std::cout << "[PASS] test_capabilities_and_errors\n";
 }

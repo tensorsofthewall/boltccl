@@ -1,13 +1,13 @@
 #pragma once
 
 // The libibverbs / macOS RDMA adapter behind NativeFactory. Every Verbs call goes through this table, so object lifetime and partial
-// initialisation failures can be tested without a device. Only built with TBCCL_ENABLE_NATIVE_VERBS.
+// initialisation failures can be tested without a device. Only built with BOLTCCL_ENABLE_NATIVE_VERBS.
 
 #include "native_verbs.hpp"
 
 #include <infiniband/verbs.h>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 
 struct VerbsCalls
@@ -50,4 +50,4 @@ const VerbsCalls &system_verbs_calls();
 
 std::shared_ptr<NativeFactory> make_verbs_factory(const VerbsCalls &calls);
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

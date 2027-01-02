@@ -3,7 +3,7 @@ rejected with an explanation, and the contextual view never computes a ratio or 
 
 Purposes:
   regression    the same case measured again: every identity dimension, including the backend, must be equal (software versions may differ and are reported)
-  ab_transport  two communication backends of the same experiment (for example MlxRing against MlxTbccl): only `backend` may differ. The difference is an
+  ab_transport  two communication backends of the same experiment (for example MlxRing against MlxBoltccl): only `backend` may differ. The difference is an
                 application-level difference of the two integrations, not the overhead of the transport protocol
   ab_variant    one declared variant of a backend against its default (for example an experimental policy): only `variant` may differ
   ab_placement  the same experiment with a different pipeline placement (stage order and/or layer split). Whatever differs between the placements (which device

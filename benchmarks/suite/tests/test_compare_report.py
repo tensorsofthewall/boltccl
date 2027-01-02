@@ -16,7 +16,7 @@ def rec(median=100.0, *, size=4096, rep=0, algo="ring", resolved=None, state="su
     return schema.new_record(
         run_id=run, record_id=f"{run}/{op}-{size}/rep{rep}",
         benchmark={"name": "collective_bench", "category": "collective", "operation": op, "provenance": "native", "algorithm_requested": algo, "algorithm_resolved": resolved or algo,
-                   "source_commit": commit, "executable_sha256": sha, "executable_version": "TBCCL 0.6.0", "build_type": "Release"},
+                   "source_commit": commit, "executable_sha256": sha, "executable_version": "BoltCCL 0.6.0", "build_type": "Release"},
         environment={"hosts": [{"host_id": "h", "ranks": [0, 1], "os": "Linux", "arch": "x86_64", "cpu_model": cpu, "gpu_model": None}], "memory_backend": list(backends),
                      "memory_domain": {"label": "cpu-cpu", "per_rank": list(backends)}, "topology": {"kind": topology, "interconnect": topology, "physical": False}, "transport": "tcp",
                      "network_interface": "lo", "mtu": 65536, "framework_versions": {}, "multi_host": False},

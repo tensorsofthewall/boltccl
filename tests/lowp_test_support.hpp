@@ -6,7 +6,7 @@
 
 #include "low_precision.hpp"
 
-#include <tbccl/reduction.hpp>
+#include <boltccl/reduction.hpp>
 
 #include <cmath>
 #include <cstdint>
@@ -16,13 +16,13 @@
 namespace lowp_test
 {
 
-namespace lowp = tbccl::detail::lowp;
+namespace lowp = boltccl::detail::lowp;
 
 // ----- format traits -------------------------------------------------------------------------------------------------------
 struct Fp16
 {
     static constexpr const char *name = "float16";
-    static constexpr tbccl::DataType dt = tbccl::DataType::Float16;
+    static constexpr boltccl::DataType dt = boltccl::DataType::Float16;
     using Elem = lowp::Half;
     static constexpr std::uint16_t kInf = 0x7C00, kLastFinite = 0x7BFF;
     static float dec(std::uint16_t b) { return lowp::fp16_bits_to_float(b); }
@@ -41,7 +41,7 @@ struct Fp16
 struct Bf16
 {
     static constexpr const char *name = "bfloat16";
-    static constexpr tbccl::DataType dt = tbccl::DataType::BFloat16;
+    static constexpr boltccl::DataType dt = boltccl::DataType::BFloat16;
     using Elem = lowp::BFloat16;
     static constexpr std::uint16_t kInf = 0x7F80, kLastFinite = 0x7F7F;
     static float dec(std::uint16_t b) { return lowp::bf16_bits_to_float(b); }

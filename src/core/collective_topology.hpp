@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 // Ring neighbours in the default order.
@@ -50,4 +50,4 @@ inline std::size_t chunk_offset_elements(std::size_t count, std::size_t world, s
     return chunk * base + (chunk < rem ? chunk : rem);
 }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

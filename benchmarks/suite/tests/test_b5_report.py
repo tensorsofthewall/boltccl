@@ -175,9 +175,9 @@ class Report(unittest.TestCase):
         hook = [{"kind": "step", "entry_ns": 0, "done_ns": 4_500_000, "tokens": 1, "requests": 1}] * 5 + [{"kind": "step", "entry_ns": 0, "done_ns": 30_000_000, "tokens": 128, "requests": 1}] \
             + [{"kind": "step", "entry_ns": 0, "done_ns": 5_000_000, "tokens": 4, "requests": 4}, {"kind": "isend", "entry_ns": 0, "done_ns": 130_000, "bytes": 4096}]
         (rep / "trace" / "host-a" / "hook.1.jsonl").write_text("".join(json.dumps(e) + "\n" for e in hook))
-        (rep / "trace" / "host-b" / "tbccl.2.json").write_text(json.dumps([{"op": "step_forward", "entry_ns": 0, "done_ns": 13_000_000, "bytes": 0}, {"op": "step_sample", "entry_ns": 0, "done_ns": 4_000_000, "bytes": 0},
+        (rep / "trace" / "host-b" / "boltccl.2.json").write_text(json.dumps([{"op": "step_forward", "entry_ns": 0, "done_ns": 13_000_000, "bytes": 0}, {"op": "step_sample", "entry_ns": 0, "done_ns": 4_000_000, "bytes": 0},
                                                                        {"op": "metal_recv_upstream", "entry_ns": 0, "done_ns": 6_000_000, "bytes": 4096}]))
-        rec["measurements"]["extra"]["inference"]["trace"] = {"files": {"host-a": ["trace/host-a/hook.1.jsonl"], "host-b": ["trace/host-b/tbccl.2.json"]}}
+        rec["measurements"]["extra"]["inference"]["trace"] = {"files": {"host-a": ["trace/host-a/hook.1.jsonl"], "host-b": ["trace/host-b/boltccl.2.json"]}}
         (run / "results.jsonl").write_text(json.dumps(rec) + "\n")
         runs = b5.load(self.root, "b5")
         rows = b5.trace_rows(runs)

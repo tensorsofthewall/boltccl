@@ -1,12 +1,12 @@
 #include "../transport/latency_trace.hpp"
-#include <tbccl/communicator.hpp>
-#include <tbccl/error.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/error.hpp>
 
-#include <tbccl/collectives.hpp>
-#include <tbccl/hetero_allreduce.hpp>
-#include <tbccl/tcp.hpp>
-#include <tbccl/tcp_world.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/collectives.hpp>
+#include <boltccl/hetero_allreduce.hpp>
+#include <boltccl/tcp.hpp>
+#include <boltccl/tcp_world.hpp>
+#include <boltccl/transport.hpp>
 
 #include "bootstrap_config.hpp"
 #include "connection_manager.hpp"
@@ -42,7 +42,7 @@
 #include <type_traits>
 #include <vector>
 
-namespace tbccl
+namespace boltccl
 {
 
 namespace
@@ -54,7 +54,7 @@ namespace
 // A deliberately minimal, internal duplicate of
 // benchmarks/tensor/host_async_backend.hpp's and host_reduce_backend.hpp's
 // logic, rather than including those benchmark-only headers from core
-// tbccl (public installed headers -- and, by the same
+// boltccl (public installed headers -- and, by the same
 // reasoning, core's own internal implementation -- must not depend on
 // benchmarks/, which is structurally built ON TOP of core, never the
 // reverse). Both pieces are small and proven; this is a deliberate,
@@ -186,7 +186,7 @@ std::unique_ptr<ExternalMemoryProvider> make_provider(
     {
         throw Error(ErrorCode::Unsupported, 
             "unsupported: no memory provider registered for kind=" + memory_kind_name(buffer.memory_kind) +
-            " (call tbccl::register_memory_provider_factory() first)");
+            " (call boltccl::register_memory_provider_factory() first)");
     }
     return it->second(buffer, context, slots[buffer.memory_kind]);
 }
@@ -591,7 +591,7 @@ void Communicator::abort(const std::string &reason)
 {
     auto &impl = *impl_;
     impl.request_abort(reason.empty() ? "abort() called" : reason);
-    // Wait (event-driven) until no local TBCCL thread can touch user buffers any more.
+    // Wait (event-driven) until no local BoltCCL thread can touch user buffers any more.
     impl.collective_executor->wait_idle();
     if (impl.mesh) impl.mesh->wait_idle();
     impl.state.store(static_cast<int>(Impl::State::Aborted));
@@ -608,7 +608,7 @@ std::string Communicator::abort_reason() const
     return impl_->reason;
 }
 
-// TBCCL_STAGED_CHUNK_BYTES is validated once, when the first Communicator is created (like the algorithm overrides), so a typo is an error rather than a silently unchunked run.
+// BOLTCCL_STAGED_CHUNK_BYTES is validated once, when the first Communicator is created (like the algorithm overrides), so a typo is an error rather than a silently unchunked run.
 // Accepted: unset, empty or "0" (one chunk per transfer), or a decimal byte count of at least kMinStagedChunkBytes. Anything else is invalid_argument.
 namespace
 {
@@ -616,11 +616,11 @@ constexpr unsigned long long kMinStagedChunkBytes = 4096; // smaller chunks only
 
 std::size_t parse_staged_chunk_bytes()
 {
-    const char *text = std::getenv("TBCCL_STAGED_CHUNK_BYTES");
+    const char *text = std::getenv("BOLTCCL_STAGED_CHUNK_BYTES");
     if (!text || !*text) return 0;
     const std::string v(text);
     auto invalid = [&](const char *why) {
-        return Error(ErrorCode::InvalidArgument, std::string("invalid_argument: TBCCL_STAGED_CHUNK_BYTES='") + v + "' " + why);
+        return Error(ErrorCode::InvalidArgument, std::string("invalid_argument: BOLTCCL_STAGED_CHUNK_BYTES='") + v + "' " + why);
     };
     if (v.find_first_not_of("0123456789") != std::string::npos) throw invalid("is not a non-negative decimal byte count");
     errno = 0;
@@ -636,15 +636,15 @@ std::size_t staged_chunk_setting()
     return configured;
 }
 
-// TBCCL_ALLREDUCE_PIPELINE_BYTES=<n> (experimental, opt-in; unset, empty or 0 = the sequential two-rank all_reduce): reduce-to-root and broadcast-back overlap in chunks of about n bytes.
-// Validated like TBCCL_STAGED_CHUNK_BYTES. A purely local scheduling choice: the bytes on each direction are identical and neither schedule waits for the peer's, so ranks may differ.
+// BOLTCCL_ALLREDUCE_PIPELINE_BYTES=<n> (experimental, opt-in; unset, empty or 0 = the sequential two-rank all_reduce): reduce-to-root and broadcast-back overlap in chunks of about n bytes.
+// Validated like BOLTCCL_STAGED_CHUNK_BYTES. A purely local scheduling choice: the bytes on each direction are identical and neither schedule waits for the peer's, so ranks may differ.
 std::size_t parse_allreduce_pipeline_bytes()
 {
-    const char *text = std::getenv("TBCCL_ALLREDUCE_PIPELINE_BYTES");
+    const char *text = std::getenv("BOLTCCL_ALLREDUCE_PIPELINE_BYTES");
     if (!text || !*text) return 0;
     const std::string v(text);
     auto invalid = [&](const char *why) {
-        return Error(ErrorCode::InvalidArgument, std::string("invalid_argument: TBCCL_ALLREDUCE_PIPELINE_BYTES='") + v + "' " + why);
+        return Error(ErrorCode::InvalidArgument, std::string("invalid_argument: BOLTCCL_ALLREDUCE_PIPELINE_BYTES='") + v + "' " + why);
     };
     if (v.find_first_not_of("0123456789") != std::string::npos) throw invalid("is not a non-negative decimal byte count");
     errno = 0;
@@ -660,20 +660,20 @@ std::size_t allreduce_pipeline_setting()
     return configured;
 }
 
-// TBCCL_ALLREDUCE_RECV_AHEAD=<level> (experimental, opt-in; unset, empty or 0 = off): how the pipelined all_reduce root (staged receive memory) receives the contribution.
+// BOLTCCL_ALLREDUCE_RECV_AHEAD=<level> (experimental, opt-in; unset, empty or 0 = off): how the pipelined all_reduce root (staged receive memory) receives the contribution.
 // 1 = one receive request for the whole contribution with per-chunk commit progress (R1), so the staged pipeline posts chunk i+1's receive as soon as chunk i's returns instead of
 // after chunk i's commit and request completion. 2 = R1 plus (R1+P) one receive kept posted ahead (a third staging slot, bounded below) when the transport can post receives;
 // a transport that cannot, or a chunk size that would exceed the bound, runs as 1. A purely local scheduling choice: the bytes on the wire and the calls into the transport are
 // the same, ranks may differ.
 int parse_allreduce_recv_ahead()
 {
-    const char *text = std::getenv("TBCCL_ALLREDUCE_RECV_AHEAD");
+    const char *text = std::getenv("BOLTCCL_ALLREDUCE_RECV_AHEAD");
     if (!text || !*text) return 0;
     const std::string v(text);
     if (v == "0") return 0;
     if (v == "1") return 1;
     if (v == "2") return 2;
-    throw Error(ErrorCode::InvalidArgument, std::string("invalid_argument: TBCCL_ALLREDUCE_RECV_AHEAD='") + v + "' is not 0, 1 or 2");
+    throw Error(ErrorCode::InvalidArgument, std::string("invalid_argument: BOLTCCL_ALLREDUCE_RECV_AHEAD='") + v + "' is not 0, 1 or 2");
 }
 
 int allreduce_recv_ahead_level()
@@ -682,18 +682,18 @@ int allreduce_recv_ahead_level()
     return configured;
 }
 
-// TBCCL_ALLREDUCE_SEND_AHEAD=1 (experimental, opt-in; unset, empty or 0 = off): the pipelined all_reduce root sends the whole result as ONE staged request whose chunks are the pipeline
+// BOLTCCL_ALLREDUCE_SEND_AHEAD=1 (experimental, opt-in; unset, empty or 0 = off): the pipelined all_reduce root sends the whole result as ONE staged request whose chunks are the pipeline
 // chunks, each released to the staging stage once its reduction returned, so staging chunk k+1 overlaps sending chunk k. Honoured only where R1 is effective at the root
-// (TBCCL_ALLREDUCE_RECV_AHEAD >= 1, a single receive request), the send memory is staged, there are at least two chunks and the staging bound holds; anything else runs the per-chunk
+// (BOLTCCL_ALLREDUCE_RECV_AHEAD >= 1, a single receive request), the send memory is staged, there are at least two chunks and the staging bound holds; anything else runs the per-chunk
 // requests. A purely local scheduling choice: the calls into the transport are the same, ranks may differ.
 bool parse_allreduce_send_ahead()
 {
-    const char *text = std::getenv("TBCCL_ALLREDUCE_SEND_AHEAD");
+    const char *text = std::getenv("BOLTCCL_ALLREDUCE_SEND_AHEAD");
     if (!text || !*text) return false;
     const std::string v(text);
     if (v == "0") return false;
     if (v == "1") return true;
-    throw Error(ErrorCode::InvalidArgument, std::string("invalid_argument: TBCCL_ALLREDUCE_SEND_AHEAD='") + v + "' is not 0 or 1");
+    throw Error(ErrorCode::InvalidArgument, std::string("invalid_argument: BOLTCCL_ALLREDUCE_SEND_AHEAD='") + v + "' is not 0 or 1");
 }
 
 bool allreduce_send_ahead_enabled()
@@ -709,7 +709,7 @@ bool env_is_set(const char *name)
 }
 
 // The all_reduce schedule of one communicator. The three settings stay experimental opt-ins everywhere EXCEPT on a communicator whose selected session is the shipped native default profile
-// (native 16 KiB, chosen by TBCCL_TRANSPORT being unset): there the qualified schedule (pipelined at 2 MiB, one receive request, send-ahead) is the default. An explicit environment value
+// (native 16 KiB, chosen by BOLTCCL_TRANSPORT being unset): there the qualified schedule (pipelined at 2 MiB, one receive request, send-ahead) is the default. An explicit environment value
 // always wins, including an explicit 0, and TCP communicators, explicit native and explicit slot-size sessions keep the environment-only behavior.
 constexpr std::size_t kProfilePipelineBytes = 2097152;
 
@@ -719,9 +719,9 @@ AllreduceTuning resolve_allreduce_tuning(bool shipped_native_profile)
 {
     AllreduceTuning t = environment_tuning();
     if (!shipped_native_profile) return t;
-    if (!env_is_set("TBCCL_ALLREDUCE_PIPELINE_BYTES")) t.pipeline_bytes = kProfilePipelineBytes;
-    if (!env_is_set("TBCCL_ALLREDUCE_RECV_AHEAD")) t.recv_ahead = 1;
-    if (!env_is_set("TBCCL_ALLREDUCE_SEND_AHEAD")) t.send_ahead = true;
+    if (!env_is_set("BOLTCCL_ALLREDUCE_PIPELINE_BYTES")) t.pipeline_bytes = kProfilePipelineBytes;
+    if (!env_is_set("BOLTCCL_ALLREDUCE_RECV_AHEAD")) t.recv_ahead = 1;
+    if (!env_is_set("BOLTCCL_ALLREDUCE_SEND_AHEAD")) t.send_ahead = true;
     return t;
 }
 } // namespace
@@ -754,13 +754,13 @@ std::unique_ptr<Communicator> Communicator::create(const CommunicatorOptions &op
 
     impl.trace = detail::Trace(boot.communicator_id.prefix(), boot.rank, boot.world_size);
     impl.overrides = detail::planner_overrides_from_environment();
-    staged_chunk_setting(); // reject an invalid TBCCL_STAGED_CHUNK_BYTES at creation
+    staged_chunk_setting(); // reject an invalid BOLTCCL_STAGED_CHUNK_BYTES at creation
     allreduce_pipeline_setting();
     allreduce_recv_ahead_level();
     allreduce_send_ahead_enabled();
     impl.tuning = resolve_allreduce_tuning(impl.mesh->shipped_native_profile());
-    if (const char *report = std::getenv("TBCCL_PROFILE_REPORT"); report != nullptr && std::string(report) == "1")
-        std::fprintf(stderr, "tbccl: effective rank %zu allreduce pipeline_bytes %zu recv_ahead %d send_ahead %d\n", impl.mesh->rank(), static_cast<std::size_t>(impl.tuning.pipeline_bytes),
+    if (const char *report = std::getenv("BOLTCCL_PROFILE_REPORT"); report != nullptr && std::string(report) == "1")
+        std::fprintf(stderr, "boltccl: effective rank %zu allreduce pipeline_bytes %zu recv_ahead %d send_ahead %d\n", impl.mesh->rank(), static_cast<std::size_t>(impl.tuning.pipeline_bytes),
             static_cast<int>(impl.tuning.recv_ahead), impl.tuning.send_ahead ? 1 : 0);
     impl.fatal_cb = [&impl](const std::string &why) { impl.request_abort(why); };
     impl.collective_executor = std::make_unique<CollectiveExecutor>();
@@ -808,7 +808,7 @@ namespace
 // Staged transfers (a backend that cannot be read or written by the transport directly, such as CUDA device memory) move their payload through host staging buffers.
 // Payloads of up to kDefaultStagedChunkBytes are one chunk: the device-to-host copy, the network transfer and the host-to-device copy run one after the other. Larger ones are
 // cut at that size, so staging memory is bounded however large the payload.
-// TBCCL_STAGED_CHUNK_BYTES=<n> (opt-in; unset or 0 = the default) splits a staged point-to-point transfer or an N=2 all_reduce leg into chunks of n bytes that pipeline across
+// BOLTCCL_STAGED_CHUNK_BYTES=<n> (opt-in; unset or 0 = the default) splits a staged point-to-point transfer or an N=2 all_reduce leg into chunks of n bytes that pipeline across
 // those three stages. Payloads of at most n bytes are still one chunk. Direct-access backends (Host, MetalShared) ignore it. The bytes on the wire are identical either way
 // (the frame header travels once, then the raw payload stream), so the two ranks need not use the same value. Read once per process.
 constexpr std::size_t kDefaultStagedChunkBytes = std::size_t{32} << 20;
@@ -1094,7 +1094,7 @@ void run_exchange(
 
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------------
-// The chunk-pipelined two-rank all_reduce (opt-in: TBCCL_ALLREDUCE_PIPELINE_BYTES).
+// The chunk-pipelined two-rank all_reduce (opt-in: BOLTCCL_ALLREDUCE_PIPELINE_BYTES).
 //
 // The sequential schedule receives the whole contribution, reduces it, then sends the whole result, and the non-root sends everything before it receives anything, so the
 // two directions of the link are never busy together and the reduction sits between them. The payload is cut into chunks (a whole number of elements each) and each rank
@@ -1137,7 +1137,7 @@ std::size_t pipeline_chunk_bytes(std::size_t setting, std::size_t total_bytes, s
 
 bool allreduce_timing_enabled()
 {
-    static const bool enabled = std::getenv("TBCCL_ALLREDUCE_TIMING") != nullptr;
+    static const bool enabled = std::getenv("BOLTCCL_ALLREDUCE_TIMING") != nullptr;
     return enabled;
 }
 
@@ -1175,13 +1175,13 @@ void run_all_reduce_pipeline(
 
     const auto offset_of = [&](std::size_t k) { return k * chunk_bytes; };
     const auto length_of = [&](std::size_t k) { return std::min(chunk_bytes, total_bytes - offset_of(k)); };
-    // R1 (TBCCL_ALLREDUCE_RECV_AHEAD): the root's contribution is ONE staged receive request whose staged chunks are the pipeline chunks, with per-chunk commit progress, instead of one
+    // R1 (BOLTCCL_ALLREDUCE_RECV_AHEAD): the root's contribution is ONE staged receive request whose staged chunks are the pipeline chunks, with per-chunk commit progress, instead of one
     // request per chunk. Only for receive memory that is staged (a direct host receive has no staging pipeline to run) and for at least two chunks.
     constexpr std::size_t kRecvAheadMaxStagingBytes = 16u << 20; // the most staging memory one all_reduce receive may hold with R1 or R1+P (default path: one chunk)
     int recv_mode = 0; // the effective mode, reported in the timing line: 0 per-chunk requests, 1 one request (R1), 2 one request with the next receive posted ahead (R1+P)
     const bool single_recv = root && tuning.recv_ahead >= 1 && chunks >= 2 && !recv_base.supports_direct_transport_access() &&
                               staged_chunk_hint(recv_base) >= chunk_bytes && chunk_bytes * 2 <= kRecvAheadMaxStagingBytes; // a pipeline chunk is one staged chunk today: only then are the receive calls the same
-    // S1a (TBCCL_ALLREDUCE_SEND_AHEAD): the root's result is ONE staged send request whose staged chunks are the pipeline chunks, each released after its reduction. Only on top of R1 (the
+    // S1a (BOLTCCL_ALLREDUCE_SEND_AHEAD): the root's result is ONE staged send request whose staged chunks are the pipeline chunks, each released after its reduction. Only on top of R1 (the
     // single receive), for staged send memory whose staged chunk is at least a pipeline chunk (then the transport's send calls are the same as the per-chunk requests').
     int send_mode = 0; // the effective mode, reported in the timing line: 0 per-chunk requests, 1 one gated request (send-ahead)
     const bool single_send = single_recv && tuning.send_ahead && !send_base.supports_direct_transport_access() && staged_chunk_hint(send_base) >= chunk_bytes;
@@ -1389,7 +1389,7 @@ void run_all_reduce_pipeline(
                 const double tail = last_first_done ? std::chrono::duration<double, std::micro>(Clock::now() - *last_first_done).count() : 0.0;
                 const double overlap = first_second_posted && last_first_done && *last_first_done > *first_second_posted ? std::chrono::duration<double, std::micro>(*last_first_done - *first_second_posted).count() : 0.0;
                 std::fprintf(stderr,
-                             "[tbccl_allreduce_timing] role=%s-pipelined bytes=%zu chunks=%zu chunk_bytes=%zu wait_%s_us=%.1f reduce_us=%.1f %s_overlaps_%s_us=%.1f tail_after_last_%s_us=%.1f total_us=%.1f recv_mode=%d send_mode=%d\n",
+                             "[boltccl_allreduce_timing] role=%s-pipelined bytes=%zu chunks=%zu chunk_bytes=%zu wait_%s_us=%.1f reduce_us=%.1f %s_overlaps_%s_us=%.1f tail_after_last_%s_us=%.1f total_us=%.1f recv_mode=%d send_mode=%d\n",
                              root ? "root" : "non-root", total_bytes, chunks, chunk_bytes, first_name, wait_first_us, reduce_us, second_name, first_name, overlap, first_name, tail, us_since(started), recv_mode, send_mode);
             }
             return;
@@ -1765,4 +1765,4 @@ std::shared_ptr<verbs::VerbsLink> debug_native_link(const Communicator &comm, st
 DebugAllreduceTuning debug_allreduce_tuning(const Communicator &comm) { return CommunicatorAccess::tuning(comm); }
 } // namespace detail
 
-} // namespace tbccl
+} // namespace boltccl

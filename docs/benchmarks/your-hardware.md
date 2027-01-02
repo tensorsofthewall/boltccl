@@ -4,7 +4,7 @@ The shipped examples never contain real addresses. You fill in your own and keep
 
 ## Two machines
 
-1. **Build and stamp on each machine**, with the same TBCCL package, C ABI and wire protocol on both (the run is refused otherwise). Add `-DTBCCL_ENABLE_CUDA=ON` on a CUDA host and `-DTBCCL_ENABLE_METAL=ON` on a Mac for device memory. Then `python3 -m benchmarks.suite provenance stamp --build-dir BUILD`.
+1. **Build and stamp on each machine**, with the same BoltCCL package, C ABI and wire protocol on both (the run is refused otherwise). Add `-DBOLTCCL_ENABLE_CUDA=ON` on a CUDA host and `-DBOLTCCL_ENABLE_METAL=ON` on a Mac for device memory. Then `python3 -m benchmarks.suite provenance stamp --build-dir BUILD`.
 2. **Copy a profile** (`native.yaml` for host memory, `device.yaml` for CUDA and Metal) to `my-setup.local.yaml`. Files named `*.local.yaml` are git-ignored; anything else you pass with `--overlay FILE` is merged over the configuration.
 3. **Fill the placeholders:** each host's link address and interface, the expected MTU, the remote build directory and the launcher prefix that reaches the second host (for example an `ssh` command; the suite does not assume ssh exists). Use the address of the link under test as `address`, and a *different* path to reach the host for management.
 4. **Check without running anything:**
@@ -21,7 +21,7 @@ The shipped examples never contain real addresses. You fill in your own and keep
 
 * Starts every remote benchmark process under a supervisor with a lease and heartbeats, so the process ends if the controller goes away, and checks afterwards that nothing it started is left. If cleanup cannot be confirmed the report says so.
 * Refuses to launch over the data link: the management path must be a different interface, and the preflight checks it.
-* Records the host hardware, the build identity (commit, executable hashes) and the TBCCL, C ABI and wire versions of each host, and refuses mismatched hosts.
+* Records the host hardware, the build identity (commit, executable hashes) and the BoltCCL, C ABI and wire versions of each host, and refuses mismatched hosts.
 * Takes read-only health snapshots (link state, interface counters, MTU, GPU temperature where available) before and between runs, and stops a run on a change.
 * Never changes a firewall, a network setting or a power setting. Open the port range on both hosts yourself.
 
@@ -33,4 +33,4 @@ A benchmark that reports "no errors" is only meaningful if errors would have bee
 
 ## Without Git metadata
 
-A source export (a tarball of the repository with no `.git`) works. The suite then has no commit to record: reports show the repository commit as unavailable instead of inventing one, and build provenance relies on the executable hashes and the TBCCL version, which come from the build itself.
+A source export (a tarball of the repository with no `.git`) works. The suite then has no commit to record: reports show the repository commit as unavailable instead of inventing one, and build provenance relies on the executable hashes and the BoltCCL version, which come from the build itself.

@@ -1,10 +1,10 @@
 # Device memory between two hosts: CUDA pinned memory on one host and Metal shared memory on the other, transfers and asynchronous staging.
-# Profile: device. Needs a TBCCL build with CUDA on one host and Metal on the other (-DTBCCL_ENABLE_CUDA=ON, -DTBCCL_ENABLE_METAL=ON). A backend the build lacks is reported as unsupported, never replaced by host memory. Physical.
+# Profile: device. Needs a BoltCCL build with CUDA on one host and Metal on the other (-DBOLTCCL_ENABLE_CUDA=ON, -DBOLTCCL_ENABLE_METAL=ON). A backend the build lacks is reported as unsupported, never replaced by host memory. Physical.
 # Copy this file to device.local.yaml (git-ignored) or keep your real values in an overlay passed with --overlay; fill every <PLACEHOLDER>. Nothing private belongs in this tracked file.
 #   python3 -m benchmarks.suite doctor device.local.yaml --probe --allow-physical
 #   python3 -m benchmarks.suite run device.local.yaml --dry-run
 #   python3 -m benchmarks.suite run device.local.yaml --allow-physical
-schema: tbccl-bench-config/1
+schema: boltccl-bench-config/1
 name: device
 description: "CUDA-pinned and Metal-shared transfers between two hosts"
 defaults:
@@ -22,7 +22,7 @@ defaults:
 limits: {max_processes: 2, max_campaign_s: 3600}
 topology:
   kind: direct-link
-  interconnect: <INTERCONNECT_LABEL>   # a label for reports; TBCCL's transport is TCP over IPv4, never RDMA
+  interconnect: <INTERCONNECT_LABEL>   # a label for reports; BoltCCL's transport is TCP over IPv4, never RDMA
   transport: tcp
   physical: true
 hosts:

@@ -1,4 +1,4 @@
-#include <tbccl/tcp_world.hpp>
+#include <boltccl/tcp_world.hpp>
 
 #include <chrono>
 #include <cstdint>
@@ -32,11 +32,11 @@ namespace
         }
     }
 
-    std::vector<tbccl::PeerEndpoint> make_local_peers(
+    std::vector<boltccl::PeerEndpoint> make_local_peers(
         std::uint16_t base_port,
         std::size_t count)
     {
-        std::vector<tbccl::PeerEndpoint> peers;
+        std::vector<boltccl::PeerEndpoint> peers;
 
         for (std::size_t i = 0; i < count; ++i)
         {
@@ -68,13 +68,13 @@ namespace
     // (bootstrap or body) rather than letting it escape the thread and
     // terminate the whole test process.
     void run_rank(
-        const tbccl::TcpWorldOptions &options,
-        const std::function<void(tbccl::World &)> &body,
+        const boltccl::TcpWorldOptions &options,
+        const std::function<void(boltccl::World &)> &body,
         std::exception_ptr &out_exception)
     {
         try
         {
-            auto world = tbccl::create_tcp_world(options);
+            auto world = boltccl::create_tcp_world(options);
             body(*world);
         }
         catch (...)
@@ -118,12 +118,12 @@ namespace
         std::exception_ptr error0;
         std::exception_ptr error1;
 
-        tbccl::TcpWorldOptions options0;
+        boltccl::TcpWorldOptions options0;
         options0.rank = 0;
         options0.peers = peers;
         options0.bootstrap_timeout = std::chrono::milliseconds(5000);
 
-        tbccl::TcpWorldOptions options1;
+        boltccl::TcpWorldOptions options1;
         options1.rank = 1;
         options1.peers = peers;
         options1.bootstrap_timeout = std::chrono::milliseconds(5000);
@@ -131,7 +131,7 @@ namespace
         std::thread thread0(
             run_rank,
             options0,
-            [&](tbccl::World &world)
+            [&](boltccl::World &world)
             {
                 expect(world.rank() == 0, "rank 0 reported wrong rank()");
                 expect(world.size() == 2, "rank 0 reported wrong size()");
@@ -148,7 +148,7 @@ namespace
         std::thread thread1(
             run_rank,
             options1,
-            [&](tbccl::World &world)
+            [&](boltccl::World &world)
             {
                 expect(world.rank() == 1, "rank 1 reported wrong rank()");
                 expect(world.size() == 2, "rank 1 reported wrong size()");
@@ -192,9 +192,9 @@ namespace
 
         std::vector<std::exception_ptr> errors(3);
 
-        auto rank_body = [&](std::size_t self) -> std::function<void(tbccl::World &)>
+        auto rank_body = [&](std::size_t self) -> std::function<void(boltccl::World &)>
         {
-            return [&pair_order, self](tbccl::World &world)
+            return [&pair_order, self](boltccl::World &world)
             {
                 expect(world.rank() == self, "wrong rank() in 3-rank test");
                 expect(world.size() == 3, "wrong size() in 3-rank test");
@@ -252,7 +252,7 @@ namespace
 
         for (std::size_t rank = 0; rank < 3; ++rank)
         {
-            tbccl::TcpWorldOptions options;
+            boltccl::TcpWorldOptions options;
             options.rank = rank;
             options.peers = peers;
             options.bootstrap_timeout = std::chrono::milliseconds(5000);
@@ -292,9 +292,9 @@ namespace
 
         const std::vector<int> start_delay_ms = {300, 100, 0}; // rank 0, 1, 2
 
-        auto rank_body = [&](std::size_t self) -> std::function<void(tbccl::World &)>
+        auto rank_body = [&](std::size_t self) -> std::function<void(boltccl::World &)>
         {
-            return [&observed_rank, self](tbccl::World &world)
+            return [&observed_rank, self](boltccl::World &world)
             {
                 observed_rank[self] = static_cast<int>(world.rank());
                 expect(world.size() == 3, "wrong size() in delayed-start test");
@@ -307,7 +307,7 @@ namespace
 
         for (std::size_t rank = 0; rank < 3; ++rank)
         {
-            tbccl::TcpWorldOptions options;
+            boltccl::TcpWorldOptions options;
             options.rank = rank;
             options.peers = peers;
             options.bootstrap_timeout = std::chrono::milliseconds(4000);
@@ -368,12 +368,12 @@ namespace
         std::exception_ptr error0;
         std::exception_ptr error1;
 
-        tbccl::TcpWorldOptions options0;
+        boltccl::TcpWorldOptions options0;
         options0.rank = 0;
         options0.peers = peers;
         options0.bootstrap_timeout = std::chrono::milliseconds(5000);
 
-        tbccl::TcpWorldOptions options1;
+        boltccl::TcpWorldOptions options1;
         options1.rank = 1;
         options1.peers = peers;
         options1.bootstrap_timeout = std::chrono::milliseconds(5000);
@@ -381,7 +381,7 @@ namespace
         std::thread thread0(
             run_rank,
             options0,
-            [&](tbccl::World &world)
+            [&](boltccl::World &world)
             {
                 world.send(1, payload.data(), payload.size());
             },
@@ -390,7 +390,7 @@ namespace
         std::thread thread1(
             run_rank,
             options1,
-            [&](tbccl::World &world)
+            [&](boltccl::World &world)
             {
                 std::vector<std::uint8_t> received(payload.size());
                 world.recv(0, received.data(), received.size());
@@ -426,12 +426,12 @@ namespace
         std::exception_ptr error0;
         std::exception_ptr error1;
 
-        tbccl::TcpWorldOptions options0;
+        boltccl::TcpWorldOptions options0;
         options0.rank = 0;
         options0.peers = peers;
         options0.bootstrap_timeout = std::chrono::milliseconds(5000);
 
-        tbccl::TcpWorldOptions options1;
+        boltccl::TcpWorldOptions options1;
         options1.rank = 1;
         options1.peers = peers;
         options1.bootstrap_timeout = std::chrono::milliseconds(5000);
@@ -439,7 +439,7 @@ namespace
         std::thread thread0(
             run_rank,
             options0,
-            [](tbccl::World &world)
+            [](boltccl::World &world)
             {
                 std::uint8_t value = 0;
 
@@ -489,7 +489,7 @@ namespace
         std::thread thread1(
             run_rank,
             options1,
-            [](tbccl::World &) {},
+            [](boltccl::World &) {},
             std::ref(error1));
 
         thread0.join();
@@ -520,7 +520,7 @@ namespace
         const std::uint16_t port2 = kSizeMismatchBase + 2;
 
         // rank 0 believes the world has 2 members.
-        tbccl::TcpWorldOptions options0;
+        boltccl::TcpWorldOptions options0;
         options0.rank = 0;
         options0.peers = {{"127.0.0.1", port0}, {"127.0.0.1", port1}};
         options0.bootstrap_timeout = std::chrono::milliseconds(3000);
@@ -529,7 +529,7 @@ namespace
         // rank 1 believes the world has 3 members (peer 2 is never
         // actually launched; the mismatch must be caught before that
         // would even matter).
-        tbccl::TcpWorldOptions options1;
+        boltccl::TcpWorldOptions options1;
         options1.rank = 1;
         options1.peers = {
             {"127.0.0.1", port0}, {"127.0.0.1", port1}, {"127.0.0.1", port2}};
@@ -544,13 +544,13 @@ namespace
         std::thread thread0(
             run_rank,
             options0,
-            [](tbccl::World &) {},
+            [](boltccl::World &) {},
             std::ref(error0));
 
         std::thread thread1(
             run_rank,
             options1,
-            [](tbccl::World &) {},
+            [](boltccl::World &) {},
             std::ref(error1));
 
         thread0.join();
@@ -586,13 +586,13 @@ namespace
         // 3-rank world; rank 2 is never launched.
         const auto peers = make_local_peers(kMissingRankBase, 3);
 
-        tbccl::TcpWorldOptions options0;
+        boltccl::TcpWorldOptions options0;
         options0.rank = 0;
         options0.peers = peers;
         options0.bootstrap_timeout = std::chrono::milliseconds(500);
         options0.retry_delay = std::chrono::milliseconds(50);
 
-        tbccl::TcpWorldOptions options1;
+        boltccl::TcpWorldOptions options1;
         options1.rank = 1;
         options1.peers = peers;
         options1.bootstrap_timeout = std::chrono::milliseconds(500);
@@ -606,13 +606,13 @@ namespace
         std::thread thread0(
             run_rank,
             options0,
-            [](tbccl::World &) {},
+            [](boltccl::World &) {},
             std::ref(error0));
 
         std::thread thread1(
             run_rank,
             options1,
-            [](tbccl::World &) {},
+            [](boltccl::World &) {},
             std::ref(error1));
 
         thread0.join();

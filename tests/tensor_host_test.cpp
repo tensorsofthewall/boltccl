@@ -12,8 +12,8 @@
 
 #include "test_utils.hpp"
 
-#include <tbccl/tcp_world.hpp>
-#include <tbccl/world.hpp>
+#include <boltccl/tcp_world.hpp>
+#include <boltccl/world.hpp>
 
 #include <cstdint>
 #include <exception>
@@ -27,14 +27,14 @@
 namespace
 {
 
-    using tbccl_bench::tensor::BackendKind;
-    using tbccl_bench::tensor::make_host_backend;
+    using boltccl_bench::tensor::BackendKind;
+    using boltccl_bench::tensor::make_host_backend;
 
-    using tbccl_test::expect;
-    using tbccl_test::join_and_check;
-    using tbccl_test::make_local_peers;
-    using tbccl_test::make_options;
-    using tbccl_test::run_rank;
+    using boltccl_test::expect;
+    using boltccl_test::join_and_check;
+    using boltccl_test::make_local_peers;
+    using boltccl_test::make_options;
+    using boltccl_test::run_rank;
 
     // Fixed high port ranges, well clear of every range used by the
     // pre-existing test files (which top out in the 29500s-29600s).
@@ -136,7 +136,7 @@ namespace
 
         try
         {
-            tbccl_bench::tensor::parse_backend_kind("not-a-real-backend");
+            boltccl_bench::tensor::parse_backend_kind("not-a-real-backend");
         }
         catch (const std::exception &)
         {
@@ -146,11 +146,11 @@ namespace
         expect(threw, "parse_backend_kind should reject an unknown name");
 
         // metal-* is never available on a non-Apple build; cuda-* is
-        // conditionally available depending on TBCCL_ENABLE_CUDA, so
+        // conditionally available depending on BOLTCCL_ENABLE_CUDA, so
         // only the Metal kinds are unconditionally testable here.
 #if !defined(__APPLE__)
         expect(
-            !tbccl_bench::tensor::backend_kind_available(
+            !boltccl_bench::tensor::backend_kind_available(
                 BackendKind::MetalShared),
             "metal-shared should be unavailable on a non-Apple build");
 
@@ -159,7 +159,7 @@ namespace
         try
         {
             auto backend =
-                tbccl_bench::tensor::make_backend(BackendKind::MetalShared);
+                boltccl_bench::tensor::make_backend(BackendKind::MetalShared);
         }
         catch (const std::exception &)
         {
@@ -194,7 +194,7 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(0, peers),
-            [](tbccl::World &world)
+            [](boltccl::World &world)
             {
                 auto backend = make_host_backend();
                 backend->allocate(kBytes);
@@ -208,7 +208,7 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(1, peers),
-            [](tbccl::World &world)
+            [](boltccl::World &world)
             {
                 auto backend = make_host_backend();
                 backend->allocate(kBytes);
@@ -247,7 +247,7 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(0, peers),
-            [](tbccl::World &world)
+            [](boltccl::World &world)
             {
                 auto backend = make_host_backend();
                 backend->allocate(kBytes);
@@ -266,7 +266,7 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(1, peers),
-            [](tbccl::World &world)
+            [](boltccl::World &world)
             {
                 auto backend = make_host_backend();
                 backend->allocate(kBytes);
@@ -319,7 +319,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [peer, own_seed, peer_seed](tbccl::World &world)
+                [peer, own_seed, peer_seed](boltccl::World &world)
                 {
                     auto send_backend = make_host_backend();
                     send_backend->allocate(kBytes);

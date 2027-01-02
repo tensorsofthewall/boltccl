@@ -9,9 +9,9 @@
 //
 // The tests link the library only, no hardware and no native endpoints.
 
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/error.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/error.hpp>
+#include <boltccl/transport.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -65,12 +65,12 @@ struct Tracker
     }
 };
 
-class Backend final : public tbccl::AsyncMemoryBackend
+class Backend final : public boltccl::AsyncMemoryBackend
 {
 public:
     Backend(Tracker &t, std::size_t total) : t_(t), dest(total, 0) {}
-    void stage_source_chunk(const tbccl::Chunk &, void *) override { std::abort(); }
-    void commit_destination_chunk(const tbccl::Chunk &chunk, const void *staging) override
+    void stage_source_chunk(const boltccl::Chunk &, void *) override { std::abort(); }
+    void commit_destination_chunk(const boltccl::Chunk &chunk, const void *staging) override
     {
         {
             std::lock_guard<std::mutex> lock(t_.m);
@@ -91,7 +91,7 @@ public:
         {
             std::lock_guard<std::mutex> lock(t_.m);
             t_.committing.erase(staging);
-            throw tbccl::Error(tbccl::ErrorCode::DeviceError, "injected commit failure");
+            throw boltccl::Error(boltccl::ErrorCode::DeviceError, "injected commit failure");
         }
         std::memcpy(dest.data() + chunk.offset, staging, chunk.size);
         std::lock_guard<std::mutex> lock(t_.m);
@@ -106,7 +106,7 @@ private:
 };
 
 // A posted receive completes only when the test lets it (gate) and always in post order.
-class Transport final : public tbccl::Transport
+class Transport final : public boltccl::Transport
 {
 public:
     explicit Transport(Tracker &t) : t_(t) {}
@@ -122,13 +122,13 @@ public:
         run(data, bytes, claim(data, bytes, /*track=*/false));
     }
     bool can_post_recv() const noexcept override { return can_post; }
-    std::unique_ptr<tbccl::PostedRecv> post_recv(void *data, std::size_t bytes) override
+    std::unique_ptr<boltccl::PostedRecv> post_recv(void *data, std::size_t bytes) override
     {
         if (!can_post) return nullptr;
         posted_calls.fetch_add(1);
         return std::make_unique<Op>(*this, data, bytes, claim(data, bytes, /*track=*/true));
     }
-    tbccl::TransportCapabilities capabilities() const noexcept override { return {}; }
+    boltccl::TransportCapabilities capabilities() const noexcept override { return {}; }
     std::string peer_name() const override { return "gated"; }
     void abort(const std::string &) override
     {
@@ -193,8 +193,8 @@ private:
         {
             std::unique_lock<std::mutex> lock(m_);
             cv_.wait(lock, [&] { return aborted_ || ((auto_release || allowed_ > k.index) && done_ == k.index); });
-            if (aborted_) failure = std::make_exception_ptr(tbccl::Error(tbccl::ErrorCode::Aborted, "aborted: transport aborted"));
-            else if (k.index == fail_recv_index) failure = std::make_exception_ptr(tbccl::Error(tbccl::ErrorCode::TransportError, "injected recv failure"));
+            if (aborted_) failure = std::make_exception_ptr(boltccl::Error(boltccl::ErrorCode::Aborted, "aborted: transport aborted"));
+            else if (k.index == fail_recv_index) failure = std::make_exception_ptr(boltccl::Error(boltccl::ErrorCode::TransportError, "injected recv failure"));
         }
         if (!failure)
         {
@@ -215,7 +215,7 @@ private:
         cv_.notify_all();
         if (failure) std::rethrow_exception(failure);
     }
-    class Op final : public tbccl::PostedRecv
+    class Op final : public boltccl::PostedRecv
     {
     public:
         Op(Transport &tr, void *data, std::size_t bytes, Ticket k)
@@ -255,14 +255,14 @@ struct Run
     Tracker tracker;
     Transport transport{tracker};
     Backend backend{tracker, kTotal};
-    tbccl::TensorCommWorker worker{2, tbccl::TensorCommWorker::kUnboundedAdmission, /*duplex=*/true};
-    std::shared_ptr<tbccl::detail::RecvProgress> progress = std::make_shared<tbccl::detail::RecvProgress>();
+    boltccl::TensorCommWorker worker{2, boltccl::TensorCommWorker::kUnboundedAdmission, /*duplex=*/true};
+    std::shared_ptr<boltccl::detail::RecvProgress> progress = std::make_shared<boltccl::detail::RecvProgress>();
 
-    tbccl::TransferWork submit(bool ahead, std::size_t depth)
+    boltccl::TransferWork submit(bool ahead, std::size_t depth)
     {
-        tbccl::TransferRequest r;
+        boltccl::TransferRequest r;
         r.transfer_id = 1;
-        r.direction = tbccl::TransferDirection::Recv;
+        r.direction = boltccl::TransferDirection::Recv;
         r.backend = &backend;
         r.transport = &transport;
         r.total_bytes = kTotal;
@@ -369,7 +369,7 @@ void commit_fails_under_outstanding_receives(std::size_t at)
     r.transport.abort("the collective interrupts the exchange");
     w.wait();
     expect(w.has_error(), "the request fails");
-    expect(w.error_code() == tbccl::ErrorCode::DeviceError, "the commit failure is the reported cause, not the abort that followed: " + w.error());
+    expect(w.error_code() == boltccl::ErrorCode::DeviceError, "the commit failure is the reported cause, not the abort that followed: " + w.error());
     expect(r.transport.outstanding() == 0, "no receive is outstanding when the request is terminal");
     expect(r.progress->failed() && r.progress->finished(), "the progress object tells a waiter");
     expect(r.progress->committed() <= (at / kChunk) * kChunk, "chunks from the failing one on are not reported as committed");
@@ -384,7 +384,7 @@ void recv_fails_with_next_posted(std::size_t ordinal)
     r.transport.auto_release = true;
     auto w = r.submit(true, 3);
     w.wait();
-    expect(w.has_error() && w.error_code() == tbccl::ErrorCode::TransportError, "the receive failure is the cause: " + w.error());
+    expect(w.has_error() && w.error_code() == boltccl::ErrorCode::TransportError, "the receive failure is the cause: " + w.error());
     expect(r.transport.outstanding() == 0, "no receive is outstanding when the request is terminal");
     expect(r.progress->committed() <= ordinal * kChunk, "chunks from the failing one on are not reported as committed");
     r.expect_clean("after receive failure");

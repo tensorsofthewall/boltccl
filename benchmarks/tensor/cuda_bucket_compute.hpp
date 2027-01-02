@@ -9,7 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
 // Launches a per-byte deterministic hash-mix transform on `device_ptr`
@@ -32,7 +32,7 @@ void launch_bucket_compute(
 // arithmetic, no floating-point determinism concerns) and for the one-time
 // untimed post-loop byte-exact check (docs/development/benchmark-methodology.md's
 // convention). Defined inline, here, in plain C++ (NOT in cuda_bucket_compute.cu)
-// so it is available on every platform regardless of TBCCL_ENABLE_CUDA --
+// so it is available on every platform regardless of BOLTCCL_ENABLE_CUDA --
 // critical for the CUDA compute-overlap benchmark's receiver role, which commonly
 // runs on a non- CUDA machine (e.g. the Mac mini's Metal-shared destination) but
 // still needs to verify CUDA-computed bytes it received. The CUDA kernel in
@@ -69,4 +69,4 @@ void launch_bucket_fill_input(
     std::uint32_t seed,
     void *stream);
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

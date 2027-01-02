@@ -2,22 +2,22 @@
 
 Run these checks, in this order, before reporting a problem or digging into a failure. Checks 1 and 2 only read state; check 3 is an **action**: it asks you to start the ranks again with more logging.
 
-## 1. `tbccl-info`: which BoltCCL is this machine using?
+## 1. `boltccl-info`: which BoltCCL is this machine using?
 
 ```sh
-tbccl-info
-tbccl-info --json
+boltccl-info
+boltccl-info --json
 ```
 
-Check the public version, the package version, the **C ABI** (must be 1), the **wire protocol** (must be equal on every machine in the job) and the memory providers (`cuda` for CUDA buffers). Details: [tbccl-info](../reference/tbccl-info.md). Run it on every machine; if two machines print a different wire protocol they cannot connect.
+Check the public version, the package version, the **C ABI** (must be 1), the **wire protocol** (must be equal on every machine in the job) and the memory providers (`cuda` for CUDA buffers). Details: [boltccl-info](../reference/boltccl-info.md). Run it on every machine; if two machines print a different wire protocol they cannot connect.
 
-If you use an adapter, its diagnostics report the BoltCCL it was built with. Compare that with `tbccl-info`:
+If you use an adapter, its diagnostics report the BoltCCL it was built with. Compare that with `boltccl-info`:
 
 | Adapter | Command |
 |---|---|
-| torch-boltccl | `python -m torch_tbccl.info` |
-| vllm-boltccl | `python -m vllm_tbccl.info` |
-| exo-boltccl | `python -c "import exo_tbccl; print(exo_tbccl.__version__, exo_tbccl.is_available())"` |
+| torch-boltccl | `python -m torch_boltccl.info` |
+| vllm-boltccl | `python -m vllm_boltccl.info` |
+| exo-boltccl | `python -c "import exo_boltccl; print(exo_boltccl.__version__, exo_boltccl.is_available())"` |
 
 ## 2. Is the peer reachable?
 
@@ -32,8 +32,8 @@ Each rank listens on a control port and a data port; for the two-rank `peers` sh
 
 ## 3. What is each rank doing?
 
-`TBCCL_TRACE=1` makes every rank log each collective (sequence, kind, bytes, datatype, peer, verdict). Compare the logs of all ranks: the first disagreement is usually the bug.
+`BOLTCCL_TRACE=1` makes every rank log each collective (sequence, kind, bytes, datatype, peer, verdict). Compare the logs of all ranks: the first disagreement is usually the bug.
 
 ## 4. Reporting a problem
 
-Include the `tbccl-info --json` output from every machine, the platform (OS, CPU, GPU, driver), the exact error text (it starts with a tag such as `protocol_mismatch:` or `timeout:`), what each rank was doing, and whether the link was Thunderbolt or another network. Do not include credentials or private network details. Security problems follow `SECURITY.md`.
+Include the `boltccl-info --json` output from every machine, the platform (OS, CPU, GPU, driver), the exact error text (it starts with a tag such as `protocol_mismatch:` or `timeout:`), what each rank was doing, and whether the link was Thunderbolt or another network. Do not include credentials or private network details. Security problems follow `SECURITY.md`.

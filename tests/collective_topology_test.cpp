@@ -8,8 +8,8 @@
 #include <iostream>
 #include <set>
 
-using tbccl_test::expect;
-using namespace tbccl::detail;
+using boltccl_test::expect;
+using namespace boltccl::detail;
 
 int main()
 {

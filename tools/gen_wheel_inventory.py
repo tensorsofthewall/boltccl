@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 INVENTORY = ROOT / "release" / "wheels.json"
 ECOSYSTEM = ROOT / "release" / "ecosystem.json"
 # adapter name used by the installer -> (ecosystem.json key, wheel distribution name)
-ADAPTERS = {"torch": ("torch_tbccl", "torch_tbccl"), "vllm": ("vllm_tbccl", "vllm_tbccl"), "exo": ("exo_tbccl", "exo_tbccl")}
+ADAPTERS = {"torch": ("torch_boltccl", "torch_boltccl"), "vllm": ("vllm_boltccl", "vllm_boltccl"), "exo": ("exo_boltccl", "exo_boltccl")}
 WHEEL = re.compile(r"^(?P<dist>[A-Za-z0-9_]+)-(?P<version>[^-]+)-(?P<py>cp\d+)-(?P<abi>cp\d+)-(?P<plat>[^-]+)\.whl$")
 
 
@@ -37,10 +37,10 @@ def platform_of(tag):
 
 def framework_of(key, eco):
     entry = eco[key]
-    if key == "torch_tbccl":
+    if key == "torch_boltccl":
         major_minor = entry["torch"]
         return {"name": "torch", "series": major_minor}
-    if key == "vllm_tbccl":
+    if key == "vllm_boltccl":
         return {"name": "vllm", "exact": entry["vllm"]}
     return None
 
@@ -101,7 +101,8 @@ def check_offline(inv, eco):
         seen = set()
         for w in a["wheels"]:
             m = WHEEL.match(w["filename"])
-            if not m or m.group("dist") != dist or m.group("version") != a["version"]:
+            # Releases before the 0.9.0 rename published wheels under the former distribution name (torch_tbccl...); the inventory records what was published.
+            if not m or m.group("dist") not in (dist, dist.replace("boltccl", "tbccl")) or m.group("version") != a["version"]:
                 problems.append(f"{w['filename']}: not a {dist} {a['version']} wheel")
                 continue
             if w["url"] != f"https://github.com/{a['repo']}/releases/download/{a['tag']}/{w['filename']}":

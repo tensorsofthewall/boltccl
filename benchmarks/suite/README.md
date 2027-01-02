@@ -1,6 +1,6 @@
-# TBCCL benchmark suite
+# BoltCCL benchmark suite
 
-Optional tooling that drives the benchmark executables TBCCL already builds (and, if you provide the environments, PyTorch and vLLM benchmarks), normalises their results into one schema and compares runs only when they are equivalent. It is not part of the libtbccl runtime: it changes no C ABI, wire protocol or adapter, and nothing runs on a physical link unless you opt in.
+Optional tooling that drives the benchmark executables BoltCCL already builds (and, if you provide the environments, PyTorch and vLLM benchmarks), normalises their results into one schema and compares runs only when they are equivalent. It is not part of the libboltccl runtime: it changes no C ABI, wire protocol or adapter, and nothing runs on a physical link unless you opt in.
 
 ```sh
 python3 -m benchmarks.suite --help

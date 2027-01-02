@@ -38,14 +38,14 @@ struct Params
     std::uint32_t mod;
 };
 
-const char *suffix(tbccl::DataType type)
+const char *suffix(boltccl::DataType type)
 {
     switch (type)
     {
-    case tbccl::DataType::UInt8: return "u8";
-    case tbccl::DataType::Int32: return "i32";
-    case tbccl::DataType::Float32: return "f32";
-    case tbccl::DataType::Float16: return "f16";
+    case boltccl::DataType::UInt8: return "u8";
+    case boltccl::DataType::Int32: return "i32";
+    case boltccl::DataType::Float32: return "f32";
+    case boltccl::DataType::Float16: return "f16";
     default: throw std::runtime_error("metal buffer: datatype not generated here");
     }
 }
@@ -65,13 +65,13 @@ public:
         bad_ = [device_ newBufferWithLength:sizeof(std::uint32_t) options:MTLResourceStorageModeShared];
         if (queue_ == nil || data_ == nil || bad_ == nil) throw std::runtime_error("Metal allocation failed");
     }
-    tbccl::BufferView view(std::size_t bytes) override { return {tbccl::MemoryKind::MetalShared, data_.contents, bytes, 0}; }
-    tbccl::ExecutionContext context() override { return {}; }
-    void fill(tbccl::DataType type, std::size_t count, unsigned seed, unsigned mod, unsigned) override
+    boltccl::BufferView view(std::size_t bytes) override { return {boltccl::MemoryKind::MetalShared, data_.contents, bytes, 0}; }
+    boltccl::ExecutionContext context() override { return {}; }
+    void fill(boltccl::DataType type, std::size_t count, unsigned seed, unsigned mod, unsigned) override
     {
         run(std::string("fill_") + suffix(type), count, {static_cast<std::uint32_t>(count), seed, -1, mod}, false);
     }
-    std::size_t mismatches(tbccl::DataType type, std::size_t count, unsigned seed, int second, unsigned mod) override
+    std::size_t mismatches(boltccl::DataType type, std::size_t count, unsigned seed, int second, unsigned mod) override
     {
         *static_cast<std::uint32_t *>(bad_.contents) = 0;
         run(std::string("verify_") + suffix(type), count, {static_cast<std::uint32_t>(count), seed, second, mod}, true);

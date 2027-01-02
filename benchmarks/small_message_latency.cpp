@@ -19,9 +19,9 @@
 //   replay     replay a recorded cadence (--profile FILE, this rank's ops: kind, bytes, idle gap before the op; --passes N). A profile comes from
 //              tools/cadence_profile.py (a real decode's communication calls); each rank replays its own file, so the waits for the peer's compute
 //              reproduce themselves. Reports the per-pass wall time and the communication overhead per step ((wall - sum of gaps) / steps), medians.
-// Internal experiment switches are environment variables read by libtbccl (TBCCL_LATENCY_TRACE, TBCCL_DIAG_*), see docs/concepts/execution-and-progress.md.
+// Internal experiment switches are environment variables read by libboltccl (BOLTCCL_LATENCY_TRACE, BOLTCCL_DIAG_*), see docs/concepts/execution-and-progress.md.
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include <sys/resource.h>
 #include <sys/time.h>
@@ -65,7 +65,7 @@ double cpu_seconds()
     return ru.ru_utime.tv_sec + ru.ru_utime.tv_usec * 1e-6 + ru.ru_stime.tv_sec + ru.ru_stime.tv_usec * 1e-6;
 }
 
-tbccl::BufferView view(std::vector<std::uint8_t> &v) { return {tbccl::MemoryKind::Host, v.data(), v.size(), -1}; }
+boltccl::BufferView view(std::vector<std::uint8_t> &v) { return {boltccl::MemoryKind::Host, v.data(), v.size(), -1}; }
 
 void report(const std::string &label, const char *mode, std::size_t bytes, std::vector<double> &us, double cpu_cores)
 {
@@ -160,7 +160,7 @@ int main(int argc, char **argv)
         else if (a == "--gap-mode") g_gap_spin = next() == "spin";
         else if (a == "--passes") passes = std::atoi(next().c_str());
     }
-    tbccl::CommunicatorOptions o;
+    boltccl::CommunicatorOptions o;
     o.rank = rank;
     for (const auto &p : split(peers_arg, ','))
     {
@@ -183,7 +183,7 @@ int main(int argc, char **argv)
     }
 #endif
     if (gap_us > 0 || !profile_path.empty()) g_sleep_ratio = measure_sleep_ratio();
-    auto comm = tbccl::Communicator::create(o);
+    auto comm = boltccl::Communicator::create(o);
     const std::size_t peer = 1 - rank;
     const bool leader = rank == 0;
     constexpr int kBlock = 32;
@@ -214,12 +214,12 @@ int main(int argc, char **argv)
                 gap_sleep(p.gap_us);
                 slept_us += std::chrono::duration<double, std::micro>(Clock::now() - s0).count();
             }
-            const auto sv = tbccl::BufferView{tbccl::MemoryKind::Host, sbuf.data(), p.bytes, -1};
-            const auto rv = tbccl::BufferView{tbccl::MemoryKind::Host, rbuf.data(), p.bytes, -1};
-            if (p.op == "send") comm->send(sv, p.bytes, tbccl::DataType::UInt8, peer).wait();
-            else if (p.op == "recv") comm->recv(rv, p.bytes, tbccl::DataType::UInt8, peer).wait();
+            const auto sv = boltccl::BufferView{boltccl::MemoryKind::Host, sbuf.data(), p.bytes, -1};
+            const auto rv = boltccl::BufferView{boltccl::MemoryKind::Host, rbuf.data(), p.bytes, -1};
+            if (p.op == "send") comm->send(sv, p.bytes, boltccl::DataType::UInt8, peer).wait();
+            else if (p.op == "recv") comm->recv(rv, p.bytes, boltccl::DataType::UInt8, peer).wait();
             else if (p.op == "all_gather")
-                comm->all_gather(sv, {tbccl::BufferView{tbccl::MemoryKind::Host, g0.data(), p.bytes, -1}, tbccl::BufferView{tbccl::MemoryKind::Host, g1.data(), p.bytes, -1}}).wait();
+                comm->all_gather(sv, {boltccl::BufferView{boltccl::MemoryKind::Host, g0.data(), p.bytes, -1}, boltccl::BufferView{boltccl::MemoryKind::Host, g1.data(), p.bytes, -1}}).wait();
             else if (p.op == "barrier") comm->barrier().wait();
         };
         comm->barrier().wait();
@@ -243,7 +243,7 @@ int main(int argc, char **argv)
         std::sort(wall_us.begin(), wall_us.end());
         std::sort(overhead_us.begin(), overhead_us.end());
         const auto mid = [](const std::vector<double> &v) { return v[v.size() / 2]; };
-        if (leader || std::getenv("TBCCL_BENCH_BOTH"))
+        if (leader || std::getenv("BOLTCCL_BENCH_BOTH"))
             std::printf("{\"label\":\"%s%s\",\"mode\":\"replay\",\"ops\":%zu,\"steps\":%zu,\"gap_total_us\":%ld,\"pass_wall_median_us\":%.1f,\"overhead_per_step_median_us\":%.1f,"
                         "\"overhead_per_step_p25_us\":%.1f,\"overhead_per_step_p75_us\":%.1f,\"passes\":%d,\"cpu_cores\":%.3f,\"sleep_ratio\":%.2f}\n",
                         label.c_str(), leader ? "" : "/r1", ops.size(), steps, gap_total, mid(wall_us), mid(overhead_us),
@@ -263,7 +263,7 @@ int main(int argc, char **argv)
             const double wall = std::chrono::duration<double>(Clock::now() - wall0).count();
             const double cores = (cpu_seconds() - cpu0) / std::max(wall, 1e-9);
             comm->barrier().wait();
-            if (leader || std::getenv("TBCCL_BENCH_BOTH"))
+            if (leader || std::getenv("BOLTCCL_BENCH_BOTH"))
                 std::printf("{\"label\":\"%s%s\",\"mode\":\"idle\",\"seconds\":%.1f,\"cpu_cores\":%.4f}\n", label.c_str(), leader ? "" : "/r1", wall, cores);
             std::fflush(stdout);
             continue;
@@ -275,27 +275,27 @@ int main(int argc, char **argv)
             if (mode == "allreduce" && bytes < 4) continue;
             std::vector<std::uint8_t> a(bytes, 1), b(bytes, 2), a_in(bytes), b_in(bytes), g0(bytes), g1(bytes);
             std::vector<float> f(elems, 1.0f);
-            const auto fview = tbccl::BufferView{tbccl::MemoryKind::Host, f.data(), elems * 4, -1};
+            const auto fview = boltccl::BufferView{boltccl::MemoryKind::Host, f.data(), elems * 4, -1};
             const auto one = [&](int iteration) {
                 if (mode == "p2p")
                 {
                     if (leader)
                     {
-                        comm->send(view(a), bytes, tbccl::DataType::UInt8, peer).wait();
-                        comm->recv(view(a_in), bytes, tbccl::DataType::UInt8, peer).wait();
+                        comm->send(view(a), bytes, boltccl::DataType::UInt8, peer).wait();
+                        comm->recv(view(a_in), bytes, boltccl::DataType::UInt8, peer).wait();
                     }
                     else
                     {
-                        comm->recv(view(b_in), bytes, tbccl::DataType::UInt8, peer).wait();
-                        comm->send(view(b_in), bytes, tbccl::DataType::UInt8, peer).wait();
+                        comm->recv(view(b_in), bytes, boltccl::DataType::UInt8, peer).wait();
+                        comm->send(view(b_in), bytes, boltccl::DataType::UInt8, peer).wait();
                     }
                 }
                 else if (mode == "simul")
                 {
                     auto &out = leader ? a : b;
                     auto &in = leader ? a_in : b_in;
-                    auto s = comm->send(view(out), bytes, tbccl::DataType::UInt8, peer);
-                    auto r = comm->recv(view(in), bytes, tbccl::DataType::UInt8, peer);
+                    auto s = comm->send(view(out), bytes, boltccl::DataType::UInt8, peer);
+                    auto r = comm->recv(view(in), bytes, boltccl::DataType::UInt8, peer);
                     s.wait();
                     r.wait();
                 }
@@ -306,28 +306,28 @@ int main(int argc, char **argv)
                 }
                 else if (mode == "allreduce")
                 {
-                    comm->all_reduce(fview, fview, elems, tbccl::DataType::Float32, tbccl::ReduceOp::Sum).wait();
+                    comm->all_reduce(fview, fview, elems, boltccl::DataType::Float32, boltccl::ReduceOp::Sum).wait();
                 }
                 else if (mode == "chain")
                 {
                     if (leader)
                     {
-                        comm->send(view(a), bytes, tbccl::DataType::UInt8, peer).wait();
+                        comm->send(view(a), bytes, boltccl::DataType::UInt8, peer).wait();
                         comm->all_gather(view(a), {view(g0), view(g1)}).wait();
                     }
                     else
                     {
-                        comm->recv(view(b_in), bytes, tbccl::DataType::UInt8, peer).wait();
+                        comm->recv(view(b_in), bytes, boltccl::DataType::UInt8, peer).wait();
                         comm->all_gather(view(b_in), {view(g0), view(g1)}).wait();
                     }
                 }
                 (void)iteration;
             };
             const auto block = [&]() { // oneway: kBlock messages from rank 0 to rank 1 posted back to back
-                std::vector<tbccl::Work> works;
+                std::vector<boltccl::Work> works;
                 works.reserve(kBlock);
                 for (int k = 0; k < kBlock; ++k)
-                    works.push_back(leader ? comm->send(view(a), bytes, tbccl::DataType::UInt8, peer) : comm->recv(view(b_in), bytes, tbccl::DataType::UInt8, peer));
+                    works.push_back(leader ? comm->send(view(a), bytes, boltccl::DataType::UInt8, peer) : comm->recv(view(b_in), bytes, boltccl::DataType::UInt8, peer));
                 for (auto &w : works) w.wait();
             };
             comm->barrier().wait();
@@ -359,8 +359,8 @@ int main(int argc, char **argv)
                 std::fill(a_in.begin(), a_in.end(), 0);
                 if (leader)
                 {
-                    comm->send(view(a), bytes, tbccl::DataType::UInt8, peer).wait();
-                    comm->recv(view(a_in), bytes, tbccl::DataType::UInt8, peer).wait();
+                    comm->send(view(a), bytes, boltccl::DataType::UInt8, peer).wait();
+                    comm->recv(view(a_in), bytes, boltccl::DataType::UInt8, peer).wait();
                     if (std::memcmp(a.data(), a_in.data(), bytes) != 0)
                     {
                         std::fprintf(stderr, "VERIFY FAILED %s %zu\n", mode.c_str(), bytes);
@@ -369,12 +369,12 @@ int main(int argc, char **argv)
                 }
                 else
                 {
-                    comm->recv(view(b_in), bytes, tbccl::DataType::UInt8, peer).wait();
-                    comm->send(view(b_in), bytes, tbccl::DataType::UInt8, peer).wait();
+                    comm->recv(view(b_in), bytes, boltccl::DataType::UInt8, peer).wait();
+                    comm->send(view(b_in), bytes, boltccl::DataType::UInt8, peer).wait();
                 }
             }
             if (leader) report(label, mode.c_str(), bytes, samples, cores);
-            else if (std::getenv("TBCCL_BENCH_BOTH")) report(label + "/r1", mode.c_str(), bytes, samples, cores);
+            else if (std::getenv("BOLTCCL_BENCH_BOTH")) report(label + "/r1", mode.c_str(), bytes, samples, cores);
         }
     }
     comm->barrier().wait();

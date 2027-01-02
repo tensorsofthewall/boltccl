@@ -3,7 +3,7 @@
 // builds against releases that have the defect. Every wait is bounded: a hang fails the process. Run with a substring of a case name to run only
 // that case, and a second argument to run only that world size.
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include "mesh_test_support.hpp"
 
@@ -17,7 +17,7 @@
 namespace
 {
 
-using namespace tbccl;
+using namespace boltccl;
 using mesh_test::expect;
 using std::chrono::milliseconds;
 
@@ -427,7 +427,7 @@ void test_barrier_override_on_one_rank(std::size_t world)
                 int code = 1;
                 try
                 {
-                    if (r == victim) setenv("TBCCL_BARRIER_ALGORITHM", "ring", 1);
+                    if (r == victim) setenv("BOLTCCL_BARRIER_ALGORITHM", "ring", 1);
                     CommunicatorOptions o;
                     o.rank = r;
                     o.world_size = world;

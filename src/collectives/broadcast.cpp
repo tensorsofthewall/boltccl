@@ -1,9 +1,9 @@
-#include <tbccl/collectives.hpp>
+#include <boltccl/collectives.hpp>
 
 #include <stdexcept>
 #include <string>
 
-namespace tbccl
+namespace boltccl
 {
 
     // Linear root-based broadcast: root sends the payload to every
@@ -60,4 +60,4 @@ namespace tbccl
         }
     }
 
-} // namespace tbccl
+} // namespace boltccl

@@ -1,7 +1,7 @@
 # Native Verbs transport (experimental)
 
 ```{warning}
-Release 0.8.0: experimental and opt-in, with **open integrity issues** (a receive completion error detected by the macOS peer, observed in four campaigns, and an unresolved driver-side accounting class) and incomplete qualification for 16 KiB slots. Read the [guide](../guides/native-verbs.md) and the [0.8.0 validation page](../validation/0.8.0.md) first. The qualification statements below describe earlier revisions and are historical; they are not a statement about this release.
+Release 0.9.0: experimental and opt-in, with **open integrity issues** (a receive completion error detected by the macOS peer, observed in four campaigns, and an unresolved driver-side accounting class) and incomplete qualification for 16 KiB slots. Read the [guide](../guides/native-verbs.md) and the [0.9.0 validation page](../validation/0.9.0.md) first. The qualification statements below describe earlier revisions and are historical; they are not a statement about this release.
 ```
 
 An opt-in data path that uses RDMA Verbs UC SEND/RECV through host memory, instead of TCP, between **two ranks**. TCP stays the default. The code is exercised against a mock Verbs fabric and has passed a bounded qualification on one hardware pairing (see [Hardware qualification](#hardware-qualification)). It remains experimental. It does not use RDMA WRITE or READ, GPU memory registration or application-memory DMA.
@@ -22,25 +22,25 @@ Device buffers passed on 2026-12-16 at revision `5703555` on the same pairing, C
 
 ## Building and selecting
 
-Build with `-DTBCCL_ENABLE_NATIVE_VERBS=ON` (needs the rdma-core development headers and `libibverbs` on Linux, `librdma` from the SDK on macOS). Without it the library has no RDMA dependency. Loading a driver, creating the RDMA device and any other privileged setup happen outside BoltCCL.
+Build with `-DBOLTCCL_ENABLE_NATIVE_VERBS=ON` (needs the rdma-core development headers and `libibverbs` on Linux, `librdma` from the SDK on macOS). Without it the library has no RDMA dependency. Loading a driver, creating the RDMA device and any other privileged setup happen outside BoltCCL.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `TBCCL_TRANSPORT` | `tcp` | `tcp`, `native` or `auto` |
-| `TBCCL_VERBS_DEVICE` | the only device | device name; required if there is more than one |
-| `TBCCL_VERBS_GID_INDEX` | 0 on Linux, 1 on macOS | GID table index |
-| `TBCCL_VERBS_HEARTBEAT_MS` | 1000 | heartbeat interval |
-| `TBCCL_VERBS_PEER_TIMEOUT_MS` | 5000 | silence after which the peer is lost |
-| `TBCCL_VERBS_PROGRESS_TIMEOUT_MS` | 10000 | outstanding link data without progress |
-| `TBCCL_VERBS_TIMER_SLACK_NS` | 0 (unchanged) | experimental, not promoted (it cost CPU), Linux only: timer slack of the completion polling thread, 1 to 1000000 |
-| `TBCCL_VERBS_POLL_COUNTERS` | 0 (off) | measurement only (BCCL-6B): count polls, empty polls, idle waits and posted operation sizes in the link statistics; off, nothing is counted and no clock is read |
-| `TBCCL_VERBS_COMBINED_FRAMED_RECV` | 1 | receive a framed point-to-point message into host or shared Metal memory as one operation, header and payload window announced together; 0 turns it off. See [Framed receives](#framed-receives). Local setting, no wire change |
-| `TBCCL_VERBS_SLOT_BYTES` | 4096 | experimental, not promoted (smaller messages got slower): 4096, 16384, 65536 or 131072, the size of the registered slots. Both ranks must set the same value, otherwise the native transport is refused. **Sizes above 4096 are admitted only when the Linux receive ring is known to hold the window** (16 KiB with the default 28 data and 4 control slots needs a 160-descriptor ring, read from the device's `rx_ring_descriptors` attribute; only the driver of the 16 KiB release line publishes it, and is loaded with `rx_ring=160`; a driver that does not publish it, such as the current driver `main`, therefore always gets the refusal for sizes above 4096). A ring that is smaller, or whose size is not published, is refused before anything is posted, with an explicit `unsupported` error on both ranks in every transport mode, Auto included (no change of transport). In Auto mode this holds for **any** refusal while either rank has configured a slot size above 4096 (a ring that is too small or unreadable, slot sizes that differ between the ranks, an endpoint that cannot be opened, a version or heartbeat mismatch): the decision reads the slot sizes in the bootstrap records. Both ranks must run a build with this rule. A configured slot size above 4096 also makes native required in Auto mode: a rank that cannot offer native (a build without native Verbs, or no factory), a peer running plain TCP, or more than two ranks fail with the same explicit error rather than using TCP quietly; 64 KiB and 128 KiB are refused at every supported ring. 4096 is never checked. Above 4096 every message is padded to the slot size, small and control messages included. Locked memory: 48 slots per peer (768 KiB at 16 KiB, 6 MiB at 128 KiB) |
-| `TBCCL_NATIVE_MULTI` | 0 | experimental, opt-in: several communicators between the same two processes share one native link (one queue pair). See [Several communicators](#several-communicators). 0 or 1 |
-| `TBCCL_NATIVE_HUB_CHANNELS` | 32 | with the hub: channels of the shared link, even, 4 to 256; two per communicator (16 communicators at 32) |
-| `TBCCL_NATIVE_HUB_GRACE_MS` | 2000 | with the hub: how long an idle shared link is kept after its last communicator closed, 0 to 60000 |
+| `BOLTCCL_TRANSPORT` | `tcp` | `tcp`, `native` or `auto` |
+| `BOLTCCL_VERBS_DEVICE` | the only device | device name; required if there is more than one |
+| `BOLTCCL_VERBS_GID_INDEX` | 0 on Linux, 1 on macOS | GID table index |
+| `BOLTCCL_VERBS_HEARTBEAT_MS` | 1000 | heartbeat interval |
+| `BOLTCCL_VERBS_PEER_TIMEOUT_MS` | 5000 | silence after which the peer is lost |
+| `BOLTCCL_VERBS_PROGRESS_TIMEOUT_MS` | 10000 | outstanding link data without progress |
+| `BOLTCCL_VERBS_TIMER_SLACK_NS` | 0 (unchanged) | experimental, not promoted (it cost CPU), Linux only: timer slack of the completion polling thread, 1 to 1000000 |
+| `BOLTCCL_VERBS_POLL_COUNTERS` | 0 (off) | measurement only (BCCL-6B): count polls, empty polls, idle waits and posted operation sizes in the link statistics; off, nothing is counted and no clock is read |
+| `BOLTCCL_VERBS_COMBINED_FRAMED_RECV` | 1 | receive a framed point-to-point message into host or shared Metal memory as one operation, header and payload window announced together; 0 turns it off. See [Framed receives](#framed-receives). Local setting, no wire change |
+| `BOLTCCL_VERBS_SLOT_BYTES` | 4096 | experimental, not promoted (smaller messages got slower): 4096, 16384, 65536 or 131072, the size of the registered slots. Both ranks must set the same value, otherwise the native transport is refused. **Sizes above 4096 are admitted only when the Linux receive ring is known to hold the window** (16 KiB with the default 28 data and 4 control slots needs a 160-descriptor ring, read from the device's `rx_ring_descriptors` attribute; only the driver of the 16 KiB release line publishes it, and is loaded with `rx_ring=160`; a driver that does not publish it, such as the current driver `main`, therefore always gets the refusal for sizes above 4096). A ring that is smaller, or whose size is not published, is refused before anything is posted, with an explicit `unsupported` error on both ranks in every transport mode, Auto included (no change of transport). In Auto mode this holds for **any** refusal while either rank has configured a slot size above 4096 (a ring that is too small or unreadable, slot sizes that differ between the ranks, an endpoint that cannot be opened, a version or heartbeat mismatch): the decision reads the slot sizes in the bootstrap records. Both ranks must run a build with this rule. A configured slot size above 4096 also makes native required in Auto mode: a rank that cannot offer native (a build without native Verbs, or no factory), a peer running plain TCP, or more than two ranks fail with the same explicit error rather than using TCP quietly; 64 KiB and 128 KiB are refused at every supported ring. 4096 is never checked. Above 4096 every message is padded to the slot size, small and control messages included. Locked memory: 48 slots per peer (768 KiB at 16 KiB, 6 MiB at 128 KiB) |
+| `BOLTCCL_NATIVE_MULTI` | 0 | experimental, opt-in: several communicators between the same two processes share one native link (one queue pair). See [Several communicators](#several-communicators). 0 or 1 |
+| `BOLTCCL_NATIVE_HUB_CHANNELS` | 32 | with the hub: channels of the shared link, even, 4 to 256; two per communicator (16 communicators at 32) |
+| `BOLTCCL_NATIVE_HUB_GRACE_MS` | 2000 | with the hub: how long an idle shared link is kept after its last communicator closed, 0 to 60000 |
 
-The variables are read at each `Communicator::create`; in `tcp` mode only `TBCCL_TRANSPORT` is read. A bad value fails with `invalid_argument`. Endpoints in the rank directory must be reachable over ordinary IP **independently of the Verbs data path** (a LAN, for example): bootstrap, control, abort and heartbeats use them, and arming a device may take down IP on the same cable.
+The variables are read at each `Communicator::create`; in `tcp` mode only `BOLTCCL_TRANSPORT` is read. A bad value fails with `invalid_argument`. Endpoints in the rank directory must be reachable over ordinary IP **independently of the Verbs data path** (a LAN, for example): bootstrap, control, abort and heartbeats use them, and arming a device may take down IP on the same cable.
 
 | Rank A / rank B | Result |
 |---|---|
@@ -74,7 +74,7 @@ A refusal (a readable record saying no, including another version) falls back to
 
 ## What runs where
 
-One link per peer: one QP, 4096-byte slots (`TBCCL_VERBS_SLOT_BYTES`), four logical byte-stream channels, of which channel 0 carries point-to-point data and channel 1 carries collective descriptors and data. They keep independent ordering. Control frames stay on TCP. The TCP data connections are still opened during bootstrap and then left unused. A thread per link polls the completion queue (with a short sleep when idle).
+One link per peer: one QP, 4096-byte slots (`BOLTCCL_VERBS_SLOT_BYTES`), four logical byte-stream channels, of which channel 0 carries point-to-point data and channel 1 carries collective descriptors and data. They keep independent ordering. Control frames stay on TCP. The TCP data connections are still opened during bootstrap and then left unused. A thread per link polls the completion queue (with a short sleep when idle).
 
 A `send` completes when its bytes have been copied into registered slots and their sends have completed locally, which requires the peer to have granted credit. A large send therefore does not complete before the peer posts the matching receive, whereas TCP may buffer it. `max_in_flight` is 1 per channel at the `Transport` interface; up to 15 data messages are still outstanding on the wire within one operation.
 
@@ -89,7 +89,7 @@ A `send` completes when its bytes have been copied into registered slots and the
 
 ## Framed receives
 
-By default a rank announces room for a message's header and payload together (`TBCCL_VERBS_COMBINED_FRAMED_RECV=1`). This applies to point-to-point receives into memory the CPU addresses directly (host and shared Metal). Staged CUDA receives and collectives are unchanged.
+By default a rank announces room for a message's header and payload together (`BOLTCCL_VERBS_COMBINED_FRAMED_RECV=1`). This applies to point-to-point receives into memory the CPU addresses directly (host and shared Metal). Staged CUDA receives and collectives are unchanged.
 
 - **The header check runs on the link's internal thread, with the link's lock held.** Until it returns, nothing else on the link progresses: all four channels and the heartbeats wait. A check must be short and must not call into the transport. The library's own check compares a 16-byte header.
 - **A rejected header fails the whole link, on all four channels**, not only the channel that carried it: room that was announced cannot be taken back. Payload bytes of the rejected message may cross the link, but they are never written to the destination. Through a communicator the receiver reports the same error as with the setting off and both ranks fail; the other rank may see the abort text in either of its two forms (over the link or over the control connection), and which arrives first differs in frequency between the settings.
@@ -112,7 +112,7 @@ Streaming and round trips were measured later on the same pairing (see [Limitati
 
 ## Several communicators
 
-By default every communicator opens its own queue pair, so a second communicator between the same two processes finds the device's single queue pair taken (`auto` then uses TCP, `native` fails). With `TBCCL_NATIVE_MULTI=1` on **both** processes, the communicators between them share one native link: one queue pair, one registration of the two slot pools, one polling thread per peer process. Each communicator holds a lease of two channels (point-to-point data and collectives) of that link; up to 16 at the default pool size. Experimental; off by default.
+By default every communicator opens its own queue pair, so a second communicator between the same two processes finds the device's single queue pair taken (`auto` then uses TCP, `native` fails). With `BOLTCCL_NATIVE_MULTI=1` on **both** processes, the communicators between them share one native link: one queue pair, one registration of the two slot pools, one polling thread per peer process. Each communicator holds a lease of two channels (point-to-point data and collectives) of that link; up to 16 at the default pool size. Experimental; off by default.
 
 - Compatibility: the BoltCCL wire protocol stays at 4. A process with the hub on advertises one more capability entry (value 129, removed before capabilities are shown to the application) and, only when both peers advertise it, exchanges a few fixed-size records on the native-bootstrap connection before the usual native offer. If only one side has it on, both use the single-communicator path exactly as before. A peer built from 0.7.x sources decodes the entry as an unknown transport (read in the source of `8268613`: the decoder casts the raw byte and the name function answers `unknown`); a mixed pairing with such a peer was not run.
 - A communicator that is aborted or destroyed ends its own lease only: the other communicators on the link keep running, and the channel pair is reused after both ends released it. Anything that breaks the link itself (peer silent, a protocol violation, a send slot the device may still own, a cancelled mid-transfer operation) fails every communicator on it with the same cause. Hub links always use the plain framed receive, so a rejected frame header is the failing communicator's own abort (the combined framed receive would fail the link).

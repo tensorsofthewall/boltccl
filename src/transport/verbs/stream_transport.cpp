@@ -1,6 +1,6 @@
 #include "stream_transport.hpp"
 
-#include <tbccl/error.hpp>
+#include <boltccl/error.hpp>
 
 #include <chrono>
 #include <cstring>
@@ -12,7 +12,7 @@
 #include <sys/prctl.h>
 #endif
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 
 namespace
@@ -50,18 +50,18 @@ void VerbsStreamTransport::wait_ok(const StreamOpPtr &op, const char *what)
     {
     }
     if (op->status() == OpStatus::Done) return;
-    const tbccl::ErrorCode code = link_error_code(op->err());
+    const boltccl::ErrorCode code = link_error_code(op->err());
     // Transport::abort() contract: blocked calls throw "aborted: ...".
-    if (code == tbccl::ErrorCode::Aborted && op->err() != LinkErr::Cancelled)
-        throw tbccl::Error(code, "aborted: " + std::string(what) + ": " + link_err_name(op->err()) + ": " + op->message());
-    throw tbccl::Error(code, std::string(what) + ": " + link_err_name(op->err()) + ": " + op->message());
+    if (code == boltccl::ErrorCode::Aborted && op->err() != LinkErr::Cancelled)
+        throw boltccl::Error(code, "aborted: " + std::string(what) + ": " + link_err_name(op->err()) + ": " + op->message());
+    throw boltccl::Error(code, std::string(what) + ": " + link_err_name(op->err()) + ": " + op->message());
 }
 
 void VerbsStreamTransport::send(const void *data, std::size_t bytes)
 {
     StreamOpPtr op;
     const LinkErr e = link_->post_send(channel_, data, bytes, op);
-    if (e != LinkErr::Ok) throw tbccl::Error(link_error_code(e), std::string("send: ") + link_err_name(e));
+    if (e != LinkErr::Ok) throw boltccl::Error(link_error_code(e), std::string("send: ") + link_err_name(e));
     wait_ok(op, "send");
 }
 
@@ -69,13 +69,13 @@ void VerbsStreamTransport::recv(void *data, std::size_t bytes)
 {
     StreamOpPtr op;
     const LinkErr e = link_->post_recv(channel_, data, bytes, op);
-    if (e != LinkErr::Ok) throw tbccl::Error(link_error_code(e), std::string("recv: ") + link_err_name(e));
+    if (e != LinkErr::Ok) throw boltccl::Error(link_error_code(e), std::string("recv: ") + link_err_name(e));
     wait_ok(op, "recv");
 }
 
 namespace
 {
-class VerbsPostedRecv final : public tbccl::PostedRecv
+class VerbsPostedRecv final : public boltccl::PostedRecv
 {
 public:
     VerbsPostedRecv(VerbsStreamTransport &owner, std::shared_ptr<VerbsLink> link) : owner_(owner), link_(std::move(link)) {}
@@ -95,10 +95,10 @@ public:
     {
         wait_terminal();
         if (op_->status() == OpStatus::Done) return;
-        const tbccl::ErrorCode code = link_error_code(op_->err());
-        if (code == tbccl::ErrorCode::Aborted && op_->err() != LinkErr::Cancelled)
-            throw tbccl::Error(code, "aborted: recv: " + std::string(link_err_name(op_->err())) + ": " + op_->message());
-        throw tbccl::Error(code, std::string("recv: ") + link_err_name(op_->err()) + ": " + op_->message());
+        const boltccl::ErrorCode code = link_error_code(op_->err());
+        if (code == boltccl::ErrorCode::Aborted && op_->err() != LinkErr::Cancelled)
+            throw boltccl::Error(code, "aborted: recv: " + std::string(link_err_name(op_->err())) + ": " + op_->message());
+        throw boltccl::Error(code, std::string("recv: ") + link_err_name(op_->err()) + ": " + op_->message());
     }
     void wait_terminal() noexcept override
     {
@@ -116,11 +116,11 @@ private:
 };
 } // namespace
 
-std::unique_ptr<tbccl::PostedRecv> VerbsStreamTransport::post_recv(void *data, std::size_t bytes)
+std::unique_ptr<boltccl::PostedRecv> VerbsStreamTransport::post_recv(void *data, std::size_t bytes)
 {
     auto handle = std::make_unique<VerbsPostedRecv>(*this, link_); // before the post: no allocation after it
     const LinkErr e = handle->post(channel_, data, bytes);
-    if (e != LinkErr::Ok) throw tbccl::Error(link_error_code(e), std::string("recv: ") + link_err_name(e));
+    if (e != LinkErr::Ok) throw boltccl::Error(link_error_code(e), std::string("recv: ") + link_err_name(e));
     return handle;
 }
 
@@ -137,19 +137,19 @@ void VerbsStreamTransport::send_framed(const void *header, std::size_t header_by
         std::memcpy(joined + header_bytes, data, bytes);
         StreamOpPtr op;
         const LinkErr e = link_->post_send(channel_, joined, header_bytes + bytes, op);
-        if (e != LinkErr::Ok) throw tbccl::Error(link_error_code(e), std::string("send: ") + link_err_name(e)); // nothing was queued: no frame was started, no abort
+        if (e != LinkErr::Ok) throw boltccl::Error(link_error_code(e), std::string("send: ") + link_err_name(e)); // nothing was queued: no frame was started, no abort
         wait_ok(op, "send");
         return;
     }
     StreamOpPtr h, d;
     LinkErr e = link_->post_send(channel_, header, header_bytes, h);
-    if (e != LinkErr::Ok) throw tbccl::Error(link_error_code(e), std::string("send: ") + link_err_name(e));
+    if (e != LinkErr::Ok) throw boltccl::Error(link_error_code(e), std::string("send: ") + link_err_name(e));
     e = link_->post_send(channel_, data, bytes, d);
     if (e != LinkErr::Ok)
     {
         // The stream is now in the middle of a frame: this channel is unusable. On a leased channel that ends the lease, not the link.
         abort("send_framed could not post its payload after the header");
-        throw tbccl::Error(link_error_code(e), std::string("send: ") + link_err_name(e));
+        throw boltccl::Error(link_error_code(e), std::string("send: ") + link_err_name(e));
     }
     wait_ok(h, "send");
     wait_ok(d, "send");
@@ -182,7 +182,7 @@ void VerbsStreamTransport::recv_framed(
             }
         },
         op);
-    if (e != LinkErr::Ok) throw tbccl::Error(link_error_code(e), std::string("recv: ") + link_err_name(e));
+    if (e != LinkErr::Ok) throw boltccl::Error(link_error_code(e), std::string("recv: ") + link_err_name(e));
     try
     {
         wait_ok(op, "recv");
@@ -194,9 +194,9 @@ void VerbsStreamTransport::recv_framed(
     }
 }
 
-tbccl::TransportCapabilities VerbsStreamTransport::capabilities() const noexcept
+boltccl::TransportCapabilities VerbsStreamTransport::capabilities() const noexcept
 {
-    tbccl::TransportCapabilities c;
+    boltccl::TransportCapabilities c;
     c.reliable = true;  // loss is detected and fails the link; it is never silent
     c.ordered = true;
     c.supports_zero_copy = false;
@@ -227,7 +227,7 @@ LinkRunner::LinkRunner(std::shared_ptr<VerbsLink> link, std::function<std::uint6
         {
             const auto first = weak.lock();
 #ifdef __linux__
-            (void)::prctl(PR_SET_NAME, "tbccl-link", 0, 0, 0); // visible in /proc/<pid>/task/<tid>/comm: placement samples can tell this thread from the application's
+            (void)::prctl(PR_SET_NAME, "boltccl-link", 0, 0, 0); // visible in /proc/<pid>/task/<tid>/comm: placement samples can tell this thread from the application's
             // Per thread. A refusal only costs speed, so it is not an error.
             if (first)
                 if (const std::uint32_t slack = first->poll_timer_slack_ns()) (void)::prctl(PR_SET_TIMERSLACK, static_cast<unsigned long>(slack), 0, 0, 0);
@@ -338,4 +338,4 @@ void LinkRunner::stop()
         thread_.join();
 }
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

@@ -1,8 +1,8 @@
-#include <tbccl/async_transfer.hpp>
+#include <boltccl/async_transfer.hpp>
 
 #include <algorithm>
 
-namespace tbccl
+namespace boltccl
 {
 
 std::vector<Chunk> plan_chunks(
@@ -51,4 +51,4 @@ std::vector<Chunk> plan_chunks(
     return chunks;
 }
 
-} // namespace tbccl
+} // namespace boltccl

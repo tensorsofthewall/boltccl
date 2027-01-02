@@ -9,8 +9,8 @@
 
 #include "native_config.hpp"
 
-#include <tbccl/rank_directory.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/rank_directory.hpp>
+#include <boltccl/transport.hpp>
 
 #include <array>
 #include <cstddef>
@@ -18,7 +18,7 @@
 #include <memory>
 #include <string>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 
 constexpr std::uint32_t kBootstrapMagic = 0x54424e42u; // "TBNB"
@@ -65,11 +65,11 @@ struct BootstrapContext
 };
 
 // Runs the protocol on `connection`, whose I/O timeout the caller has set. Returns the connected session, or null for a coordinated TCP
-// fallback (with `declined` saying why). Throws tbccl::Error otherwise.
+// fallback (with `declined` saying why). Throws boltccl::Error otherwise.
 // With `hooks`, the session is a shared one (a hub): it reports through them instead of through set_failure_handler(). The link then comes
 // from `setup.link` as it is: the caller sets its channel count and link version.
 std::unique_ptr<NativePeerSession> negotiate_native(
     Connection &connection, const BootstrapContext &context, const NativeSetup &setup, std::string &declined,
     const SessionHooks *hooks = nullptr);
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

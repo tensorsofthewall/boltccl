@@ -6,7 +6,7 @@ BoltCCL separates the control plane and the data plane so that TCP is one implem
 
 | Component | Status |
 |---|---|
-| `Transport` interface (`include/tbccl/transport.hpp`) | implemented |
+| `Transport` interface (`include/boltccl/transport.hpp`) | implemented |
 | `TcpTransport` | implemented; the default |
 | [Native Verbs transport](native-verbs-transport.md) | experimental, preferred for two ranks where the Thunderbolt-RDMA driver is activated (TCP otherwise); tested on one Linux and macOS pairing with open issues: see the [guide](../guides/native-verbs.md) |
 | `PeerCapabilities` exchange and `negotiate()` | implemented |
@@ -27,4 +27,4 @@ Linux (x86-64) and macOS (arm64 and x86-64) are the supported platforms for the 
 
 ## Where adapters come in
 
-Framework users reach this transport through an adapter that statically links libtbccl and maps its framework's communication API onto it: the architecture of [torch-boltccl](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/concepts/architecture.html), [vllm-boltccl](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/concepts/architecture.html) and [exo-boltccl](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/concepts/architecture.html) shows what each one translates. None of them adds a transport or an algorithm.
+Framework users reach this transport through an adapter that statically links libboltccl and maps its framework's communication API onto it: the architecture of [torch-boltccl](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/concepts/architecture.html), [vllm-boltccl](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/concepts/architecture.html) and [exo-boltccl](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/concepts/architecture.html) shows what each one translates. None of them adds a transport or an algorithm.

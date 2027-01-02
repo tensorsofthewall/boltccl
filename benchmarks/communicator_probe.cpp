@@ -27,10 +27,10 @@
 //   barrier    Communicator::barrier().
 // Output: one JSON object per line on each rank's stdout: "meta" (build identity and units), "init", "calibration", then one line per (op, size). All durations are microseconds.
 // --timeout-s (default 1800) bounds the whole run: the process exits with status 5 if it has not finished, so a dead peer cannot hang a run forever.
-// The operation list never combines an unsupported operation and size. Internal trace sites are enabled by the library with TBCCL_LATENCY_TRACE.
+// The operation list never combines an unsupported operation and size. Internal trace sites are enabled by the library with BOLTCCL_LATENCY_TRACE.
 
-#include <tbccl/communicator.hpp>
-#include <tbccl/error.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/error.hpp>
 #include "../src/core/communicator_debug.hpp"
 #include "probe_verify.hpp"
 #ifdef PROBE_LINK_STATS
@@ -40,7 +40,7 @@
 #include "probe_metal_buffer.hpp"
 #endif
 #ifdef PROBE_CUDA
-#include <tbccl/cuda_support.hpp>
+#include <boltccl/cuda_support.hpp>
 #include <cuda_runtime.h>
 #endif
 
@@ -74,9 +74,9 @@
 #include <vector>
 
 using Clock = std::chrono::steady_clock;
-using tbccl::BufferView;
-using tbccl::DataType;
-using tbccl::MemoryKind;
+using boltccl::BufferView;
+using boltccl::DataType;
+using boltccl::MemoryKind;
 
 namespace
 {
@@ -257,7 +257,7 @@ void check_pat(std::vector<std::uint8_t> &v, std::size_t rank, std::size_t msg, 
 
 struct Context
 {
-    tbccl::Communicator &comm;
+    boltccl::Communicator &comm;
     std::size_t rank;
     std::size_t peer;
     bool leader;
@@ -273,7 +273,7 @@ struct Context
         unsigned long long wire_bytes = 0; // set by name: the members above are filled by position
         std::vector<unsigned long long> stamps; // BCCL-6B-3: LinkStats stage stamps and spin/idle counters in kStampNames order; empty unless the link counts (poll_counters)
     } link0, link1;         // around the timed loop of the current point
-    // TBCCL_BENCH_VERIFY_ALL=1 (opt-in; default off leaves every record and the timed path unchanged): full payload verification of the stream points.
+    // BOLTCCL_BENCH_VERIFY_ALL=1 (opt-in; default off leaves every record and the timed path unchanged): full payload verification of the stream points.
     bool vall = false;
     bool vpoint = false; // the current point verifies fully: its record carries the verify fields
     probe::VerifyCounters vc;
@@ -314,7 +314,7 @@ LinkSnapshot link_snapshot(Context &c)
 {
     LinkSnapshot s;
 #ifdef PROBE_LINK_STATS
-    if (const auto link = tbccl::detail::debug_native_link(c.comm, c.peer))
+    if (const auto link = boltccl::detail::debug_native_link(c.comm, c.peer))
     {
         const auto v = link->stats();
         s = {true, v.credit_stalls, v.data_bytes_sent, v.msgs_sent, v.msgs_received, v.data_segments_sent, v.window_msgs_sent, v.credit_msgs_sent,
@@ -380,8 +380,8 @@ void emit(Context &c, const char *op, std::size_t bytes, double traffic_bytes, c
             }
         }
 #ifdef PROBE_CUDA
-        tbccl::CudaStagingStats st;
-        if (g_mem == Mem::Cuda && tbccl::cuda_staging_stats(c.comm, st))
+        boltccl::CudaStagingStats st;
+        if (g_mem == Mem::Cuda && boltccl::cuda_staging_stats(c.comm, st))
         {
             std::snprintf(buf, sizeof buf, ",\"pinned_peak\":%llu,\"device_scratch\":%llu", static_cast<unsigned long long>(st.pinned_peak_capacity),
                           static_cast<unsigned long long>(st.device_scratch_capacity));
@@ -406,7 +406,7 @@ using One = std::function<void(Series &, bool timed)>;
 
 void run_point(Context &c, const char *op, std::size_t bytes, double traffic_bytes, int iters, const One &one, const std::function<void()> &verify, const std::string &note = std::string())
 {
-    const long long point_begin = ns_now(); // steady_clock ns of this process, the same clock as TBCCL_LATENCY_TRACE; delimits this point (verification, warmup and timed loop) in a trace
+    const long long point_begin = ns_now(); // steady_clock ns of this process, the same clock as BOLTCCL_LATENCY_TRACE; delimits this point (verification, warmup and timed loop) in a trace
     verify();
     c.comm.barrier().wait();
     Series s;
@@ -547,7 +547,7 @@ void point_streambi(Context &c, std::size_t bytes, int base)
         if (fv)
             for (std::size_t k = 0; k < count; ++k) fv->stamp(out[k].data(), probe::FullVerify::seq_of(bn, k, window));
         const auto t0 = Clock::now();
-        std::vector<tbccl::Work> works;
+        std::vector<boltccl::Work> works;
         works.reserve(2 * count);
         if (fv)
             for (std::size_t k = 0; k < count; ++k) fv->poison(in[k].data());
@@ -608,7 +608,7 @@ void point_stream(Context &c, std::size_t sender, std::size_t bytes, int base)
         if (is_sender)
         {
             const auto t0 = Clock::now();
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             works.reserve(count + 1);
             if (fv)
                 for (std::size_t k = 0; k < count; ++k) fv->stamp(bufs[k].data(), probe::FullVerify::seq_of(bn, k, window));
@@ -632,7 +632,7 @@ void point_stream(Context &c, std::size_t sender, std::size_t bytes, int base)
         else
         {
             const auto t0 = Clock::now();
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             works.reserve(count);
             if (fv)
                 for (std::size_t k = 0; k < count; ++k) fv->poison(bufs[k].data());
@@ -676,7 +676,7 @@ void point_allreduce(Context &c, std::size_t bytes, int base)
     for (std::size_t i = 0; i < elems; ++i) pristine[i] = static_cast<float>((c.rank + 1) * ((i % 251) + 1));
     const auto one = [&](Series &s, bool timed) {
         const auto t0 = Clock::now();
-        auto w = c.comm.all_reduce(host(f.data(), bytes), host(f.data(), bytes), elems, DataType::Float32, tbccl::ReduceOp::Sum);
+        auto w = c.comm.all_reduce(host(f.data(), bytes), host(f.data(), bytes), elems, DataType::Float32, boltccl::ReduceOp::Sum);
         const auto t1 = Clock::now();
         w.wait();
         const auto t2 = Clock::now();
@@ -690,7 +690,7 @@ void point_allreduce(Context &c, std::size_t bytes, int base)
     const auto verify = [&] {
         std::memcpy(f.data(), pristine.data(), bytes);
         up(f.data(), bytes);
-        c.comm.all_reduce(host(f.data(), bytes), host(f.data(), bytes), elems, DataType::Float32, tbccl::ReduceOp::Sum).wait();
+        c.comm.all_reduce(host(f.data(), bytes), host(f.data(), bytes), elems, DataType::Float32, boltccl::ReduceOp::Sum).wait();
         down(f.data(), bytes);
         for (std::size_t i = 0; i < elems; ++i)
             if (f[i] != static_cast<float>(3 * ((i % 251) + 1))) fail("allreduce element " + std::to_string(i) + " of " + std::to_string(elems));
@@ -819,7 +819,7 @@ void point_barrier(Context &c, int base)
 // microseconds, runs one burst, and repeats; the follower only answers. The number of cycles depends on the cell alone (about 2.5 s of wall time), so every idle policy runs the same
 // schedule. The leader reports the latency of the FIRST message of a burst (first_us: the first round trip, or for st the whole burst until the acknowledgement) and of the others
 // (rest_us, rt bursts only); both ranks report the process CPU seconds of the cell, the polling thread's CPU seconds (Linux: /proc, 10 ms resolution, -1 elsewhere), and, if the
-// link counts (TBCCL_VERBS_POLL_COUNTERS=1), the spin and idle counter deltas. Clocks of the two ranks are never compared.
+// link counts (BOLTCCL_VERBS_POLL_COUNTERS=1), the spin and idle counter deltas. Clocks of the two ranks are never compared.
 struct DutyCell
 {
     long gap_us = 0;
@@ -846,7 +846,7 @@ double link_thread_cpu_s()
                 if (!std::fgets(name, sizeof name, f)) name[0] = 0;
                 std::fclose(f);
             }
-            if (std::strncmp(name, "tbccl-link", 10) != 0) continue;
+            if (std::strncmp(name, "boltccl-link", 10) != 0) continue;
             std::snprintf(path, sizeof path, "/proc/self/task/%s/stat", e->d_name);
             if (std::FILE *f = std::fopen(path, "r"))
             {
@@ -897,7 +897,7 @@ void point_duty(Context &c, std::size_t bytes, const DutyCell &cell)
         else
         {
             const auto t0 = Clock::now();
-            std::vector<tbccl::Work> w;
+            std::vector<boltccl::Work> w;
             for (std::size_t i = 0; i < n_msg; ++i) w.push_back(c.comm.send(host(out[i].data(), bytes), bytes, DataType::UInt8, c.peer));
             for (auto &x : w) x.wait();
             c.comm.recv(host(ack_in.data(), 1), 1, DataType::UInt8, c.peer).wait();
@@ -916,7 +916,7 @@ void point_duty(Context &c, std::size_t bytes, const DutyCell &cell)
         }
         else
         {
-            std::vector<tbccl::Work> w;
+            std::vector<boltccl::Work> w;
             for (std::size_t i = 0; i < n_msg; ++i) w.push_back(c.comm.recv(host(in[i].data(), bytes), bytes, DataType::UInt8, c.peer));
             for (auto &x : w) x.wait();
             if (check)
@@ -1001,7 +1001,7 @@ int main(int argc, char **argv)
         }
     }
 #ifdef PROBE_CUDA
-    if (g_mem == Mem::Cuda) tbccl::register_cuda_support();
+    if (g_mem == Mem::Cuda) boltccl::register_cuda_support();
 #else
     if (g_mem == Mem::Cuda)
     {
@@ -1009,7 +1009,7 @@ int main(int argc, char **argv)
         return 2;
     }
 #endif
-    static std::atomic<tbccl::Communicator *> watched{nullptr};
+    static std::atomic<boltccl::Communicator *> watched{nullptr};
     if (timeout_s > 0)
         std::thread([timeout_s] {
             std::this_thread::sleep_for(std::chrono::seconds(timeout_s));
@@ -1024,8 +1024,8 @@ int main(int argc, char **argv)
             std::_Exit(5);
         }).detach();
     {
-        const char *chunk = std::getenv("TBCCL_STAGED_CHUNK_BYTES");
-        std::printf("{\"label\":\"%s\",\"rank\":%zu,\"op\":\"meta\",\"tbccl_version\":\"%s\",\"build_type\":\"%s\",\"cuda_build\":%s,\"units\":\"microseconds\",\"clock\":\"steady_clock\",\"env_TBCCL_STAGED_CHUNK_BYTES\":\"%s\"}\n",
+        const char *chunk = std::getenv("BOLTCCL_STAGED_CHUNK_BYTES");
+        std::printf("{\"label\":\"%s\",\"rank\":%zu,\"op\":\"meta\",\"boltccl_version\":\"%s\",\"build_type\":\"%s\",\"cuda_build\":%s,\"units\":\"microseconds\",\"clock\":\"steady_clock\",\"env_BOLTCCL_STAGED_CHUNK_BYTES\":\"%s\"}\n",
                     label.c_str(), rank, PROBE_VERSION, PROBE_BUILD_TYPE,
 #ifdef PROBE_CUDA
                     "true",
@@ -1035,7 +1035,7 @@ int main(int argc, char **argv)
                     chunk ? chunk : "");
         std::fflush(stdout);
     }
-    tbccl::CommunicatorOptions o;
+    boltccl::CommunicatorOptions o;
     o.rank = rank;
     for (const auto &p : split(peers_arg, ','))
     {
@@ -1050,17 +1050,17 @@ int main(int argc, char **argv)
     o.bootstrap_timeout = std::chrono::milliseconds(60000);
     const Usage init0 = usage();
     const auto t_init = Clock::now();
-    auto comm = tbccl::Communicator::create(o);
+    auto comm = boltccl::Communicator::create(o);
     const double init_us = us_between(t_init, Clock::now());
     watched = comm.get();
     const Usage init1 = usage();
     try
     {
     Context c{*comm, rank, 1 - rank, rank == 0, label};
-    if (const char *v = std::getenv("TBCCL_BENCH_VERIFY_ALL")) c.vall = std::strcmp(v, "1") == 0;
+    if (const char *v = std::getenv("BOLTCCL_BENCH_VERIFY_ALL")) c.vall = std::strcmp(v, "1") == 0;
     if (c.vall && g_mem != Mem::Host)
     {
-        std::fprintf(stderr, "TBCCL_BENCH_VERIFY_ALL=1 supports host memory only\n");
+        std::fprintf(stderr, "BOLTCCL_BENCH_VERIFY_ALL=1 supports host memory only\n");
         return 2;
     }
     if (!samples_path.empty()) c.samples = std::fopen((samples_path + ".r" + std::to_string(rank) + ".csv").c_str(), "w");
@@ -1131,14 +1131,14 @@ int main(int argc, char **argv)
     }
     comm->barrier().wait();
 #ifdef PROBE_LINK_STATS
-    // BCCL-6B: one line of whole-run link counters. The poll and size counters are zero unless TBCCL_VERBS_POLL_COUNTERS=1 (read at link creation on this rank).
-    if (const auto link = tbccl::detail::debug_native_link(c.comm, c.peer))
+    // BCCL-6B: one line of whole-run link counters. The poll and size counters are zero unless BOLTCCL_VERBS_POLL_COUNTERS=1 (read at link creation on this rank).
+    if (const auto link = boltccl::detail::debug_native_link(c.comm, c.peer))
     {
         const auto v = link->stats();
         std::string h_send, h_recv, idle_req;
-        for (std::size_t i = 0; i < tbccl::detail::verbs::LinkStats::kIdleBuckets; ++i) // per requested duration (<=20 us, <=200 us, longer): [waits, ended early on work, total ns, overruns]
+        for (std::size_t i = 0; i < boltccl::detail::verbs::LinkStats::kIdleBuckets; ++i) // per requested duration (<=20 us, <=200 us, longer): [waits, ended early on work, total ns, overruns]
             idle_req += (i ? ",[" : "[") + std::to_string(v.idle_req_waits[i]) + "," + std::to_string(v.idle_req_early[i]) + "," + std::to_string(v.idle_req_ns[i]) + "," + std::to_string(v.idle_req_overruns[i]) + "]";
-        for (std::size_t i = 0; i < tbccl::detail::verbs::LinkStats::kSizeBuckets; ++i)
+        for (std::size_t i = 0; i < boltccl::detail::verbs::LinkStats::kSizeBuckets; ++i)
         {
             h_send += (i ? "," : "") + std::to_string(v.send_size_hist[i]);
             h_recv += (i ? "," : "") + std::to_string(v.recv_size_hist[i]);
@@ -1163,7 +1163,7 @@ int main(int argc, char **argv)
     if (c.samples) std::fclose(c.samples);
     return 0;
     }
-    catch (const tbccl::Error &e)
+    catch (const boltccl::Error &e)
     {
         // A failed or aborted communicator: end through its destructor, never through std::terminate with a queue pair open.
         std::fprintf(stderr, "communicator_probe: FAILED %s\n", e.what());

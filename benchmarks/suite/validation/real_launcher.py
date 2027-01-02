@@ -25,7 +25,7 @@ from ..runner import execute_group
 
 
 def make_host(launcher_argv, python="python3"):
-    raw = {"schema": "tbccl-bench-config/1", "name": "real-launcher", "topology": {"kind": "unknown", "interconnect": "control-only", "transport": "tcp", "physical": False},
+    raw = {"schema": "boltccl-bench-config/1", "name": "real-launcher", "topology": {"kind": "unknown", "interconnect": "control-only", "transport": "tcp", "physical": False},
            "hosts": {"remote": {"address": "127.0.0.1", "python": python, "launcher": {"kind": "prefix", "argv": launcher_argv, "shell_join": True}},
                      "local": {"address": "127.0.0.1"}},
            "ranks": [{"rank": 0, "host": "local"}, {"rank": 1, "host": "remote"}], "defaults": {"lease_s": 3.0, "term_grace_s": 1.0, "startup_wait_s": 10},

@@ -1,5 +1,5 @@
-#include <tbccl/collectives.hpp>
-#include <tbccl/tcp_world.hpp>
+#include <boltccl/collectives.hpp>
+#include <boltccl/tcp_world.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -37,11 +37,11 @@ namespace
         }
     }
 
-    std::vector<tbccl::PeerEndpoint> make_local_peers(
+    std::vector<boltccl::PeerEndpoint> make_local_peers(
         std::uint16_t base_port,
         std::size_t count)
     {
-        std::vector<tbccl::PeerEndpoint> peers;
+        std::vector<boltccl::PeerEndpoint> peers;
 
         for (std::size_t i = 0; i < count; ++i)
         {
@@ -53,12 +53,12 @@ namespace
         return peers;
     }
 
-    tbccl::TcpWorldOptions make_options(
+    boltccl::TcpWorldOptions make_options(
         std::size_t rank,
-        const std::vector<tbccl::PeerEndpoint> &peers,
+        const std::vector<boltccl::PeerEndpoint> &peers,
         int timeout_ms = 5000)
     {
-        tbccl::TcpWorldOptions options;
+        boltccl::TcpWorldOptions options;
 
         options.rank = rank;
         options.peers = peers;
@@ -68,13 +68,13 @@ namespace
     }
 
     void run_rank(
-        const tbccl::TcpWorldOptions &options,
-        const std::function<void(tbccl::World &)> &body,
+        const boltccl::TcpWorldOptions &options,
+        const std::function<void(boltccl::World &)> &body,
         std::exception_ptr &out_exception)
     {
         try
         {
-            auto world = tbccl::create_tcp_world(options);
+            auto world = boltccl::create_tcp_world(options);
             body(*world);
         }
         catch (...)
@@ -133,8 +133,8 @@ namespace
     {
         auto peers = make_local_peers(kSingleRankBase, 1);
 
-        auto world = tbccl::create_tcp_world(make_options(0, peers));
-        tbccl::barrier(*world);
+        auto world = boltccl::create_tcp_world(make_options(0, peers));
+        boltccl::barrier(*world);
 
         std::cout << "[PASS] test_single_rank_barrier\n";
     }
@@ -155,8 +155,8 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [](tbccl::World &world)
-                { tbccl::barrier(world); },
+                [](boltccl::World &world)
+                { boltccl::barrier(world); },
                 std::ref(errors[rank]));
         }
 
@@ -181,8 +181,8 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [](tbccl::World &world)
-                { tbccl::barrier(world); },
+                [](boltccl::World &world)
+                { boltccl::barrier(world); },
                 std::ref(errors[rank]));
         }
 
@@ -219,7 +219,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank, &arrival, &departure, kLateSleep](tbccl::World &world)
+                [rank, &arrival, &departure, kLateSleep](boltccl::World &world)
                 {
                     if (rank == kLateRank)
                     {
@@ -228,7 +228,7 @@ namespace
 
                     arrival[rank] = std::chrono::steady_clock::now();
 
-                    tbccl::barrier(world);
+                    boltccl::barrier(world);
 
                     departure[rank] = std::chrono::steady_clock::now();
                 },
@@ -268,9 +268,9 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(0, peers),
-            [&](tbccl::World &world)
+            [&](boltccl::World &world)
             {
-                tbccl::barrier(world);
+                boltccl::barrier(world);
                 rank0_finished.store(true);
             },
             std::ref(errors[0]));
@@ -278,9 +278,9 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(1, peers),
-            [&](tbccl::World &world)
+            [&](boltccl::World &world)
             {
-                tbccl::barrier(world);
+                boltccl::barrier(world);
                 rank1_finished.store(true);
             },
             std::ref(errors[1]));
@@ -288,7 +288,7 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(2, peers),
-            [&](tbccl::World &world)
+            [&](boltccl::World &world)
             {
                 std::this_thread::sleep_for(std::chrono::milliseconds(500));
 
@@ -297,7 +297,7 @@ namespace
                     premature.store(true);
                 }
 
-                tbccl::barrier(world);
+                boltccl::barrier(world);
             },
             std::ref(errors[2]));
 
@@ -333,11 +333,11 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [](tbccl::World &world)
+                [](boltccl::World &world)
                 {
                     for (int i = 0; i < kIterations; ++i)
                     {
-                        tbccl::barrier(world);
+                        boltccl::barrier(world);
                     }
                 },
                 std::ref(errors[rank]));
@@ -371,7 +371,7 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(0, peers),
-            [&](tbccl::World &world)
+            [&](boltccl::World &world)
             {
                 std::uint32_t v1 = 0;
                 std::uint32_t v2 = 0;
@@ -382,7 +382,7 @@ namespace
                 expect(v1 == kBeforeValue1, "phase A: wrong value from rank 1");
                 expect(v2 == kBeforeValue2, "phase A: wrong value from rank 2");
 
-                tbccl::barrier(world);
+                boltccl::barrier(world);
 
                 std::uint32_t a1 = kAfterValue1;
                 std::uint32_t a2 = kAfterValue2;
@@ -395,12 +395,12 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(1, peers),
-            [&](tbccl::World &world)
+            [&](boltccl::World &world)
             {
                 std::uint32_t v = kBeforeValue1;
                 world.send(0, &v, sizeof(v));
 
-                tbccl::barrier(world);
+                boltccl::barrier(world);
 
                 std::uint32_t received = 0;
                 world.recv(0, &received, sizeof(received));
@@ -413,12 +413,12 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(2, peers),
-            [&](tbccl::World &world)
+            [&](boltccl::World &world)
             {
                 std::uint32_t v = kBeforeValue2;
                 world.send(0, &v, sizeof(v));
 
-                tbccl::barrier(world);
+                boltccl::barrier(world);
 
                 std::uint32_t received = 0;
                 world.recv(0, &received, sizeof(received));
@@ -437,7 +437,7 @@ namespace
     // Not in the numbered plan, but acceptance criteria requires
     // "control tokens are validated" — none of the tests above exercise
     // that path, since they all send well-formed tokens by construction
-    // (they call tbccl::barrier() on both sides). Here rank 1 bypasses
+    // (they call boltccl::barrier() on both sides). Here rank 1 bypasses
     // barrier() and sends a bare garbage byte directly on the same
     // connection barrier() would use, simulating a misbehaving/corrupt
     // peer; rank 0's barrier() call must reject it rather than silently
@@ -454,13 +454,13 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(0, peers),
-            [](tbccl::World &world)
+            [](boltccl::World &world)
             {
                 bool threw = false;
 
                 try
                 {
-                    tbccl::barrier(world);
+                    boltccl::barrier(world);
                 }
                 catch (const std::exception &error)
                 {
@@ -485,7 +485,7 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(1, peers),
-            [](tbccl::World &world)
+            [](boltccl::World &world)
             {
                 const std::uint8_t garbage = 0xFF;
                 world.send(0, &garbage, sizeof(garbage));
@@ -517,11 +517,11 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers, /*timeout_ms=*/8000),
-                [iterations](tbccl::World &world)
+                [iterations](boltccl::World &world)
                 {
                     for (int i = 0; i < iterations; ++i)
                     {
-                        tbccl::barrier(world);
+                        boltccl::barrier(world);
                     }
                 },
                 std::ref(errors[rank]));

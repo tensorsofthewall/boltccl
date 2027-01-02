@@ -5,9 +5,9 @@
 
 #include "mesh_test_support.hpp"
 
-#include <tbccl/cuda_support.hpp>
+#include <boltccl/cuda_support.hpp>
 
-#include "tensor/cuda_external_async_backend.hpp"
+#include "cuda_external_async_backend.hpp"
 
 #include <cuda_runtime.h>
 
@@ -15,9 +15,9 @@
 #include <iostream>
 
 using namespace mesh_test;
-using tbccl::DataType;
-using tbccl::MemoryKind;
-using tbccl::ReduceOp;
+using boltccl::DataType;
+using boltccl::MemoryKind;
+using boltccl::ReduceOp;
 using Bytes = std::vector<std::uint8_t>;
 
 namespace
@@ -54,11 +54,11 @@ Bytes pattern(std::size_t from, std::size_t tag, std::size_t n)
     return v;
 }
 
-tbccl::BufferView dview(const Dev &d) { return {MemoryKind::Cuda, d.p, d.n, 0}; }
-tbccl::BufferView hview(Bytes &b) { return {MemoryKind::Host, b.data(), b.size(), 0}; }
-tbccl::BufferView hraw(void *p, std::size_t n) { return {MemoryKind::Host, p, n, 0}; }
+boltccl::BufferView dview(const Dev &d) { return {MemoryKind::Cuda, d.p, d.n, 0}; }
+boltccl::BufferView hview(Bytes &b) { return {MemoryKind::Host, b.data(), b.size(), 0}; }
+boltccl::BufferView hraw(void *p, std::size_t n) { return {MemoryKind::Host, p, n, 0}; }
 
-void wait_ok(std::vector<tbccl::Work> &works, const std::string &what)
+void wait_ok(std::vector<boltccl::Work> &works, const std::string &what)
 {
     for (std::size_t i = 0; i < works.size(); ++i)
     {
@@ -72,12 +72,12 @@ void wait_ok(std::vector<tbccl::Work> &works, const std::string &what)
 //    holding whatever staging it holds, for the whole collective: independent domains must not let it block the collective)
 void run_case(const std::string &family, std::size_t bytes, int variant)
 {
-    run_world(2, [&](std::size_t rank, tbccl::Communicator &comm) {
+    run_world(2, [&](std::size_t rank, boltccl::Communicator &comm) {
         const bool cuda_rank = rank == 0;
         const bool coll_first = variant == 0 || (variant == 1 && cuda_rank) || (variant == 2 && !cuda_rank);
         cudaStream_t s = nullptr;
         if (cuda_rank) cu(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
-        const tbccl::ExecutionContext ctx = cuda_rank ? tbccl::ExecutionContext{tbccl::ExecutionContextKind::CudaStream, s} : tbccl::ExecutionContext{};
+        const boltccl::ExecutionContext ctx = cuda_rank ? boltccl::ExecutionContext{boltccl::ExecutionContextKind::CudaStream, s} : boltccl::ExecutionContext{};
 
         std::vector<std::int32_t> ar_host(bytes / 4);
         for (std::size_t i = 0; i < ar_host.size(); ++i) ar_host[i] = static_cast<std::int32_t>(i % 1000 + rank * 77);
@@ -99,7 +99,7 @@ void run_case(const std::string &family, std::size_t bytes, int variant)
             d_tx->upload(tx.data(), s);
             d_rx = std::make_unique<Dev>(bytes);
         }
-        std::vector<tbccl::Work> works;
+        std::vector<boltccl::Work> works;
         auto post_c = [&] {
             if (family == "AR")
                 works.push_back(cuda_rank ? comm.all_reduce(dview(*d_coll), dview(*d_coll), bytes / 4, DataType::Int32, ReduceOp::Sum, ctx)
@@ -175,7 +175,7 @@ int main()
     }).detach();
     try
     {
-        tbccl::register_cuda_support();
+        boltccl::register_cuda_support();
         for (const char *family : {"AR", "BC", "AG"})
             for (const std::size_t bytes : {std::size_t{4096}, std::size_t{1} << 20, std::size_t{16} << 20})
                 for (int variant = 0; variant < 5; ++variant)

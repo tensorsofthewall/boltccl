@@ -1,4 +1,4 @@
-"""Sphinx configuration for TBCCL. Build with `make docs` from the repository root."""
+"""Sphinx configuration for BoltCCL. Build with `make docs` from the repository root."""
 import re
 import subprocess
 from pathlib import Path
@@ -7,7 +7,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
 project = "BoltCCL"
-author = "TBCCL contributors"
+author = "BoltCCL contributors"
 copyright = "BoltCCL contributors"
 
 _m = re.search(r"VERSION\s+(\d+\.\d+\.\d+)", (ROOT / "CMakeLists.txt").read_text(), re.M)
@@ -29,14 +29,14 @@ html_static_path = ["_static"]
 html_css_files = ["custom.css"]
 html_favicon = "_static/brand/favicon.svg"
 
-# Visual identity: the shared TBCCL mark (branding/README.md in the tbccl repository), the neutral foundation and the project accent. Everything below _ACCENT is
-# identical on the four TBCCL documentation sites; docs/_static/custom.css holds the few rules Furo has no option for.
-# Project identity: the only values that differ between the TBCCL documentation sites. Light and dark are the accent used for links and
+# Visual identity: the shared BoltCCL mark (branding/README.md in the boltccl repository), the neutral foundation and the project accent. Everything below _ACCENT is
+# identical on the four BoltCCL documentation sites; docs/_static/custom.css holds the few rules Furo has no option for.
+# Project identity: the only values that differ between the BoltCCL documentation sites. Light and dark are the accent used for links and
 # controls on a light and on a dark page; the contrast of both is checked against the page, sidebar and tinted surfaces.
 _ACCENT = {"light": "#1155BB", "dark": "#86B6FF"}
 
 # Accents of all four projects (identical on every site): the ecosystem navigation and the architecture diagram colour each project with its own.
-_ECO = {"tbccl": ("#1155BB", "#86B6FF"), "torch": ("#BF341A", "#FF9174"), "vllm": ("#523781", "#BCA4F4"), "exo": ("#026E2B", "#58D68D")}
+_ECO = {"boltccl": ("#1155BB", "#86B6FF"), "torch": ("#BF341A", "#FF9174"), "vllm": ("#523781", "#BCA4F4"), "exo": ("#026E2B", "#58D68D")}
 
 _FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif'
 _MONO = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace'
@@ -77,15 +77,15 @@ def _tokens(n, accent, dark):
         "color-announcement-text": "#ffffff",
         "tb-on-accent": "#0b0d10" if dark else "#ffffff",
         **{f"tb-accent-{k}": v[1 if dark else 0] for k, v in _ECO.items()},
-        "tbccl-border": n["border"],
-        "tbccl-stripe": n["stripe"],
-        "tbccl-tint": _mix(a, n["page"], 0.06 if not dark else 0.10),
+        "boltccl-border": n["border"],
+        "boltccl-stripe": n["stripe"],
+        "boltccl-tint": _mix(a, n["page"], 0.06 if not dark else 0.10),
     }
 
 
 html_theme_options = {
-    "light_logo": "brand/tbccl-mark.svg",
-    "dark_logo": "brand/tbccl-mark-white.svg",
+    "light_logo": "brand/boltccl-mark.svg",
+    "dark_logo": "brand/boltccl-mark-white.svg",
     "light_css_variables": {"font-stack": _FONT, "font-stack--monospace": _MONO, **_tokens(_LIGHT, _ACCENT["light"], False)},
     "dark_css_variables": _tokens(_DARK, _ACCENT["dark"], True),
 }
@@ -94,8 +94,8 @@ html_theme_options = {
 _xml = HERE / "_build" / "doxygen" / "xml"
 (HERE / "_build" / "doxygen").mkdir(parents=True, exist_ok=True)
 subprocess.run(["doxygen", "Doxyfile"], cwd=HERE, check=True)
-breathe_projects = {"tbccl": str(_xml)}
-breathe_default_project = "tbccl"
+breathe_projects = {"boltccl": str(_xml)}
+breathe_default_project = "boltccl"
 breathe_domain_by_extension = {"h": "c", "hpp": "cpp"}
 
 
@@ -111,9 +111,9 @@ if not _released_build:
 
 # The four documentation sites. Until a release exists the references use each site's development (latest) version.
 # Cross-project references are opt-in: the build never needs the network unless DOCS_INTERSPHINX=1. A local inventory can be given with
-# DOCS_INVENTORY_<PROJECT> (for example DOCS_INVENTORY_TORCH_TBCCL=/path/to/objects.inv).
+# DOCS_INVENTORY_<PROJECT> (for example DOCS_INVENTORY_TORCH_BOLTCCL=/path/to/objects.inv).
 _SITES = {
-    "tbccl": "https://boltccl.tensorsofthewall.com/en/latest/",
+    "boltccl": "https://boltccl.tensorsofthewall.com/en/latest/",
     "torch-boltccl": "https://boltccl.tensorsofthewall.com/projects/torch/en/latest/",
     "vllm-boltccl": "https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/",
     "exo-boltccl": "https://boltccl.tensorsofthewall.com/projects/exo/en/latest/",
@@ -124,5 +124,5 @@ if os.environ.get("DOCS_INTERSPHINX") == "1":
     intersphinx_mapping = {
         _name: (_url, os.environ.get("DOCS_INVENTORY_" + _name.upper().replace("-", "_")))
         for _name, _url in _SITES.items()
-        if _name != "tbccl"
+        if _name != "boltccl"
     }

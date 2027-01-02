@@ -18,25 +18,25 @@ class InstallDocs(unittest.TestCase):
     def test_archive_names_and_urls_match_the_current_release(self):
         for name, text in self.pages.items():
             self.assertIn(f"releases/download/{self.tag}", text, name)
-            for found in re.findall(r"tbccl-(\d+\.\d+\.\d+(?:rc\d+)?)-(?:linux|macos)", text):
+            for found in re.findall(r"boltccl-(\d+\.\d+\.\d+(?:rc\d+)?)-(?:linux|macos)", text):
                 self.assertEqual(found, self.version, name)
-            for arch in re.findall(rf"tbccl-{re.escape(self.version)}-([a-z0-9_-]+?)\.tar\.gz", text):
+            for arch in re.findall(rf"boltccl-{re.escape(self.version)}-([a-z0-9_-]+?)\.tar\.gz", text):
                 self.assertIn(arch, ARCHIVES, f"{name}: unknown archive {arch}")
 
     def test_both_platforms_have_commands(self):
         text = self.pages["docs/getting-started/install.md"]
         self.assertIn("sha256sum -c SHA256SUMS --ignore-missing", text)
         self.assertIn("shasum -a 256 -c SHA256SUMS --ignore-missing", text)
-        self.assertIn(f"tbccl-{self.version}-macos-arm64.tar.gz", text)
-        self.assertIn("mkdir tbccl-quickstart", text)
+        self.assertIn(f"boltccl-{self.version}-macos-arm64.tar.gz", text)
+        self.assertIn("mkdir boltccl-quickstart", text)
 
-    def test_readme_points_adapter_users_away_from_libtbccl(self):
+    def test_readme_points_adapter_users_away_from_libboltccl(self):
         text = self.pages["README.md"]
         self.assertIn("install the corresponding adapter instead", text)
 
     def test_cmake_consumer_in_the_guide_is_self_contained(self):
         text = self.pages["docs/getting-started/install.md"]
-        for needle in ("find_package(TBCCL CONFIG REQUIRED)", "TBCCL::tbccl_c", "cat > version_check.c", "cat > CMakeLists.txt", "-DCMAKE_PREFIX_PATH="):
+        for needle in ("find_package(BoltCCL CONFIG REQUIRED)", "BoltCCL::boltccl_c", "cat > version_check.c", "cat > CMakeLists.txt", "-DCMAKE_PREFIX_PATH="):
             self.assertIn(needle, text)
 
 

@@ -83,7 +83,7 @@ class RunContext:
         return str(path)
 
     def tool(self, name, host_id):
-        """A tool that is not part of a TBCCL build (iperf3): the host's configured path, else PATH (local) or the bare name (remote)."""
+        """A tool that is not part of a BoltCCL build (iperf3): the host's configured path, else PATH (local) or the bare name (remote)."""
         host = self.config.hosts[host_id]
         if name in host.executables:
             return host.executables[name]
@@ -163,7 +163,7 @@ class RunContext:
 
 
 class PortAllocator:
-    """Distinct ports for every measurement. Both p and p+1000 are checked because other TBCCL tools place a data plane at +1000 of a rank's endpoint."""
+    """Distinct ports for every measurement. Both p and p+1000 are checked because other BoltCCL tools place a data plane at +1000 of a rank's endpoint."""
 
     def __init__(self, low=30000, high=40000, offsets=(0, 1000), seed=None):
         self.low, self.high, self.offsets = low, high, offsets
@@ -202,14 +202,14 @@ class PortAllocator:
 
 
 def child_env(extra=None):
-    """The suite's own environment minus every TBCCL_* variable, so a user's shell cannot change algorithm selection or tracing; explicit options.env is added."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("TBCCL_")}
+    """The suite's own environment minus every BOLTCCL_* variable, so a user's shell cannot change algorithm selection or tracing; explicit options.env is added."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("BOLTCCL_")}
     env.update({str(k): str(v) for k, v in (extra or {}).items()})
     return env
 
 
 def stripped_env_names():
-    return sorted(k for k in os.environ if k.startswith("TBCCL_"))
+    return sorted(k for k in os.environ if k.startswith("BOLTCCL_"))
 
 
 def wrap_for_host(host, argv, env_extra):
@@ -547,7 +547,7 @@ class Runner:
             entry = {"host_id": hid, "ranks": ranks, **self.ctx.host_description(hid)}
             prov = self.ctx.executable_provenance(hid, exe_name)
             if prov:
-                entry["build"] = {k: prov.get(k) for k in ("executable_sha256", "build_type", "compiler", "generator", "cuda_enabled", "metal_enabled", "cuda_compiler_version", "tbccl_package_version",
+                entry["build"] = {k: prov.get(k) for k in ("executable_sha256", "build_type", "compiler", "generator", "cuda_enabled", "metal_enabled", "cuda_compiler_version", "boltccl_package_version",
                                                            "c_abi", "wire_protocol", "status", "source", "build_commit", "build_dirty", "reason")}
             host_entries.append(entry)
         first_spec = point.ranks[0]
@@ -558,7 +558,7 @@ class Runner:
         info = probed_iface if probed_iface.get("name") == iface and probed_iface.get("present") else (inventory.interface_info(iface) if first.is_local else {"mtu": first.mtu})
         prov0 = self.ctx.executable_provenance(first.id, exe_name)
         build = self.ctx.build(self.ctx.executable_or_none(exe_name, first.id)) if (not prov0 and self.ctx.executable_or_none(exe_name, first.id)) else {}
-        versions = {k: v for k, v in (("tbccl", (prov0 or {}).get("tbccl_package_version") or build.get("package_version")), ("wire_protocol", (prov0 or {}).get("wire_protocol") or build.get("wire_protocol")),
+        versions = {k: v for k, v in (("boltccl", (prov0 or {}).get("boltccl_package_version") or build.get("package_version")), ("wire_protocol", (prov0 or {}).get("wire_protocol") or build.get("wire_protocol")),
                                       ("c_abi", (prov0 or {}).get("c_abi") or build.get("c_abi"))) if v}
         topo = self.config.topology
         return {"hosts": host_entries, "memory_backend": point.backends,
@@ -579,7 +579,7 @@ class Runner:
                 "source_commit": prov["build_commit"] if verified else None, "source_dirty": prov["build_dirty"] if verified else None,
                 "repository_commit": self.git["commit"], "repository_dirty": self.git["dirty"], "build_provenance": prov and {k: prov.get(k) for k in ("status", "source", "reason", "build_commit", "matches_controller_head")},
                 "executable": caps.executable, "executable_sha256": (prov or {}).get("executable_sha256") or (inventory.sha256_file(local_exe) if local_exe else None),
-                "executable_version": build.get("version_text") or (prov and prov.get("tbccl_package_version") and f"TBCCL {prov['tbccl_package_version']}"), "build_type": (prov or {}).get("build_type") or build.get("build_type"),
+                "executable_version": build.get("version_text") or (prov and prov.get("boltccl_package_version") and f"BoltCCL {prov['boltccl_package_version']}"), "build_type": (prov or {}).get("build_type") or build.get("build_type"),
                 "algorithm_requested": point.algorithm, "backend": description.get("backend"), "provenance": "native"}
 
     def _data_direction(self, point):
@@ -744,7 +744,7 @@ class Runner:
         manifest = {"schema_version": schema.MANIFEST_VERSION, "run_id": run_id, "label": self.label, "suite_version": SUITE_VERSION, "started_utc": schema.utc_now(),
                     "configuration_name": self.config.name, "configuration_source": self.config.source and os.path.basename(self.config.source), "overlays_used": len(self.config.overlays),
                     "repository": self.git, "preflight": [{"name": c.name, "status": c.status, "detail": self.redactor.text(c.detail)} for c in checks],
-                    "tbccl_environment_variables_stripped": stripped_env_names(), "topology": self.config.topology,
+                    "boltccl_environment_variables_stripped": stripped_env_names(), "topology": self.config.topology,
                     "hosts": {hid: {k: v for k, v in {"os": h.os, "arch": h.arch, "cpu": h.cpu, "gpu": h.gpu, "launcher": h.launcher.get("kind"), "interface": h.interface,
                                                       "address": h.address if h.is_loopback else "<redacted>"}.items()} for hid, h in self.config.hosts.items()},
                     "ranks": [{k: v for k, v in r.items() if k != "address"} for r in self.config.ranks],

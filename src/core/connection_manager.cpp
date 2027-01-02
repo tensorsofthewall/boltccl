@@ -1,7 +1,8 @@
 // full-mesh establishment and PeerChannel ownership (connection_manager.hpp).
 
-#include <tbccl/error.hpp>
+#include <boltccl/error.hpp>
 #include "connection_manager.hpp"
+#include "legacy_environment.hpp"
 
 #include "wire_protocol.hpp"
 
@@ -16,7 +17,7 @@
 #include <stdexcept>
 #include <thread>
 
-namespace tbccl
+namespace boltccl
 {
 
 struct CommunicatorListeners::Impl
@@ -173,7 +174,7 @@ using Clock = std::chrono::steady_clock;
 // Capability-record entry of a rank that will not run without the native transport. It is not a transport: a peer that does not offer native
 // fails creation when it sees it, instead of failing at its first operation. Versions that do not know the value ignore it.
 constexpr auto kNativeRequired = static_cast<TransportKind>(0x80);
-// Capability-record entry of a rank that asks for many native communicators over one queue pair (TBCCL_NATIVE_MULTI=1). Same rules: it is
+// Capability-record entry of a rank that asks for many native communicators over one queue pair (BOLTCCL_NATIVE_MULTI=1). Same rules: it is
 // not a transport, versions that do not know it ignore it, and it is advertised only by a rank that offers native transport.
 constexpr auto kNativeMulti = static_cast<TransportKind>(0x81);
 
@@ -288,7 +289,7 @@ void accept_higher_ranks(
         }
         catch (const std::runtime_error &e)
         {
-            if (starts_with(e.what(), "protocol_mismatch: not a TBCCL peer")) continue;
+            if (starts_with(e.what(), "protocol_mismatch: not a BoltCCL peer")) continue;
             throw;
         }
         have[hello.rank] = true;
@@ -338,7 +339,7 @@ void accept_higher_ranks_data(
         }
         catch (const std::runtime_error &e)
         {
-            if (starts_with(e.what(), "protocol_mismatch: not a TBCCL peer")) continue;
+            if (starts_with(e.what(), "protocol_mismatch: not a BoltCCL peer")) continue;
             throw;
         }
         if (hello.role == ConnectionRole::CollectiveData)
@@ -417,7 +418,7 @@ std::unique_ptr<Connection> native_bootstrap_connection(const ResolvedBootstrap 
         }
         catch (const std::runtime_error &e)
         {
-            if (starts_with(e.what(), "protocol_mismatch: not a TBCCL peer")) continue;
+            if (starts_with(e.what(), "protocol_mismatch: not a BoltCCL peer")) continue;
             throw;
         }
         connection->set_io_timeout(std::max(std::chrono::milliseconds(1), remaining(deadline)));
@@ -450,7 +451,7 @@ namespace
 {
 bool profile_report_requested()
 {
-    const char *v = std::getenv("TBCCL_PROFILE_REPORT");
+    const char *v = std::getenv("BOLTCCL_PROFILE_REPORT");
     return v != nullptr && std::string(v) == "1";
 }
 } // namespace
@@ -459,6 +460,7 @@ std::unique_ptr<ConnectionManager> ConnectionManager::establish(
     const ResolvedBootstrap &boot, std::chrono::milliseconds timeout, CommunicatorListeners *prebound, const PeerCapabilities &local,
     NegotiationResult &aggregate_negotiation)
 {
+    reject_legacy_environment(); // before anything else, for every world size and transport
     std::unique_ptr<ConnectionManager> mgr(new ConnectionManager(boot.world_size));
     mgr->rank_ = boot.rank;
     mgr->boot_ = boot;
@@ -479,8 +481,8 @@ std::unique_ptr<ConnectionManager> ConnectionManager::establish(
         (native.mode == verbs::TransportMode::Auto && native.link.slot_bytes > verbs::kRxRingFrameBytes && !native.slot_bytes_defaulted);
     if (require_native && boot.world_size > 2)
         throw Error(ErrorCode::Unsupported, std::string("unsupported: native transport supports exactly two ranks (world size ") + std::to_string(boot.world_size) + "); " +
-            (native.mode == verbs::TransportMode::Native ? "use TBCCL_TRANSPORT=tcp or auto for more ranks"
-                                                         : "TBCCL_VERBS_SLOT_BYTES above 4096 requires native: unset it (or use TBCCL_TRANSPORT=tcp) for more than two ranks"));
+            (native.mode == verbs::TransportMode::Native ? "use BOLTCCL_TRANSPORT=tcp or auto for more ranks"
+                                                         : "BOLTCCL_VERBS_SLOT_BYTES above 4096 requires native: unset it (or use BOLTCCL_TRANSPORT=tcp) for more than two ranks"));
     // Advertised through the capability record. Native mode advertises even without native support in the build, so that both ranks
     // learn why at the native bootstrap instead of one of them seeing a closed connection.
     const bool offer_native = boot.world_size == 2 &&
@@ -566,10 +568,10 @@ std::unique_ptr<ConnectionManager> ConnectionManager::establish(
         const bool peer_offers = std::find(offered.begin(), offered.end(), TransportKind::Rdma) != offered.end();
         if (require_native && !peer_offers)
             throw Error(ErrorCode::Unsupported, "unsupported: rank " + std::to_string(peer) +
-                " does not offer native transport (TBCCL_TRANSPORT=native, or auto with a slot size above 4096, needs it on both ranks)");
+                " does not offer native transport (BOLTCCL_TRANSPORT=native, or auto with a slot size above 4096, needs it on both ranks)");
         if (peer_requires && !offer_native)
             throw Error(ErrorCode::Unsupported, "unsupported: rank " + std::to_string(peer) +
-                " requires native transport (TBCCL_TRANSPORT=native) and this rank does not offer it (TBCCL_TRANSPORT is tcp, or this build has no native support)");
+                " requires native transport (BOLTCCL_TRANSPORT=native) and this rank does not offer it (BOLTCCL_TRANSPORT is tcp, or this build has no native support)");
         if (offer_native && peer_offers)
         {
             std::string declined;
@@ -590,7 +592,7 @@ std::unique_ptr<ConnectionManager> ConnectionManager::establish(
             {
                 throw Error(wrapped_code(e, ErrorCode::TransportError), "transport_error: native bootstrap with rank " + std::to_string(peer) + " failed: " + e.what());
             }
-            // A fallback to TCP is always visible (TBCCL_PROFILE_REPORT only adds the effective record). It is a decision of initial selection, made here, on both ranks: a transport is never
+            // A fallback to TCP is always visible (BOLTCCL_PROFILE_REPORT only adds the effective record). It is a decision of initial selection, made here, on both ranks: a transport is never
             // switched once communication has begun. A quarantined Linux path is named only when the reason says so (verbs/quarantine.hpp).
             // Ordinary TCP-only configuration: in the implicit default profile a host with no Verbs device of its own (a Mac without the Thunderbolt RDMA device; a Linux host without one never offers)
             // stays on TCP without a word. A peer that has no device while this rank has one is NOT silent: native was available here.
@@ -599,7 +601,7 @@ std::unique_ptr<ConnectionManager> ConnectionManager::establish(
         }
         else if (offer_native && !native.profile_implicit)
         {
-            // An explicit TBCCL_TRANSPORT=auto: this rank has native available and the peer does not offer it (another build, TBCCL_TRANSPORT=tcp there): TCP is used, and the rank that asked for native says so. The implicit default profile stays silent here: a TCP job with a host that offers nothing is an ordinary TCP-only configuration. A rank that does not offer native (TBCCL_TRANSPORT=tcp, no native support in the build, no RDMA device in the implicit default profile, a world of more than two ranks) is an ordinary TCP-only configuration and says nothing.
+            // An explicit BOLTCCL_TRANSPORT=auto: this rank has native available and the peer does not offer it (another build, BOLTCCL_TRANSPORT=tcp there): TCP is used, and the rank that asked for native says so. The implicit default profile stays silent here: a TCP job with a host that offers nothing is an ordinary TCP-only configuration. A rank that does not offer native (BOLTCCL_TRANSPORT=tcp, no native support in the build, no RDMA device in the implicit default profile, a world of more than two ranks) is an ordinary TCP-only configuration and says nothing.
             std::fprintf(stderr, "%s\n", verbs::native_fallback_notice(boot.rank, peer, "rank " + std::to_string(peer) + " does not offer native transport").c_str());
         }
         control[peer]->set_io_timeout(std::chrono::milliseconds(0));
@@ -618,7 +620,7 @@ std::unique_ptr<ConnectionManager> ConnectionManager::establish(
             mgr->send_heartbeats_ = native.control_heartbeat;
             mgr->shipped_native_profile_ = native.profile_default && native.slot_bytes_defaulted;
             if (profile_report_requested())
-                std::fprintf(stderr, "tbccl: effective rank %zu peer %zu transport native slot_bytes %u data_slots %u ctl_slots %u idle_policy %d profile %s\n", boot.rank, peer,
+                std::fprintf(stderr, "boltccl: effective rank %zu peer %zu transport native slot_bytes %u data_slots %u ctl_slots %u idle_policy %d profile %s\n", boot.rank, peer,
                     native.link.slot_bytes, native.link.recv_data_slots, native.link.recv_ctl_slots, static_cast<int>(native.link.idle_policy), mgr->shipped_native_profile_ ? "default" : "explicit");
         }
         else if (!lazy_data)
@@ -944,9 +946,9 @@ void ConnectionManager::abort_transfers(const std::string &reason)
 }
 
 } // namespace detail
-} // namespace tbccl
+} // namespace boltccl
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 namespace
@@ -1081,4 +1083,4 @@ std::vector<std::size_t> ConnectionManager::connected_data_peers() const
     return out;
 }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

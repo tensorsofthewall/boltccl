@@ -1,4 +1,4 @@
-#include <tbccl/collectives.hpp>
+#include <boltccl/collectives.hpp>
 
 #include "reduction_internal.hpp"
 
@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace tbccl
+namespace boltccl
 {
 namespace
 {
@@ -118,4 +118,4 @@ namespace
         });
     }
 
-} // namespace tbccl
+} // namespace boltccl

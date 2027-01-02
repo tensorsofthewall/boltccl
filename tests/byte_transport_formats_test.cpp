@@ -1,15 +1,15 @@
-// Libtbccl moves OPAQUE bytes. Quantized and low-precision payloads that the runtime cannot (and must not) reduce -- FP8 E4M3/E5M2 words, 16-bit
+// Libboltccl moves OPAQUE bytes. Quantized and low-precision payloads that the runtime cannot (and must not) reduce -- FP8 E4M3/E5M2 words, 16-bit
 // float and int8 buffers, a packed 4-bit weight bundle with its scales and zero-points, and arbitrary random bytes that belong to no dtype at all --
 // must cross send/recv, broadcast and all_gather bit-exactly, in odd sizes, between Host and (when built) CUDA memory.
 //
-// TBCCL sees buffers only: nothing here names GPTQ/AWQ/NF4/MXFP4, group sizes, scales or zero points as TBCCL concepts. The packers below are test code (the
+// BoltCCL sees buffers only: nothing here names GPTQ/AWQ/NF4/MXFP4, group sizes, scales or zero points as BoltCCL concepts. The packers below are test code (the
 // owning framework would do this); the three bundle members are transported as three independent buffers. P2P describes every payload as UInt8 elements, one
 // per byte (the datatype and count of send/recv are only a size check; the transfer moves BufferView::bytes).
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #ifdef BYTE_TEST_WITH_CUDA
-#include <tbccl/cuda_support.hpp>
+#include <boltccl/cuda_support.hpp>
 
 #include <cuda_runtime.h>
 #endif
@@ -48,25 +48,25 @@ namespace
         return p;
     }
 
-    void run_pair(const std::function<void(tbccl::Communicator &)> &rank0_fn, const std::function<void(tbccl::Communicator &)> &rank1_fn)
+    void run_pair(const std::function<void(boltccl::Communicator &)> &rank0_fn, const std::function<void(boltccl::Communicator &)> &rank1_fn)
     {
         const std::uint16_t port = take_port();
-        tbccl::CommunicatorOptions o0;
+        boltccl::CommunicatorOptions o0;
         o0.rank = 0;
         o0.peers = {{"127.0.0.1", port}, {"127.0.0.1", static_cast<std::uint16_t>(port + 1)}};
-        tbccl::CommunicatorOptions o1 = o0;
+        boltccl::CommunicatorOptions o1 = o0;
         o1.rank = 1;
         std::exception_ptr e0, e1;
         std::thread t([&] {
-            try { auto c = tbccl::Communicator::create(o1); rank1_fn(*c); } catch (...) { e1 = std::current_exception(); }
+            try { auto c = boltccl::Communicator::create(o1); rank1_fn(*c); } catch (...) { e1 = std::current_exception(); }
         });
-        try { auto c = tbccl::Communicator::create(o0); rank0_fn(*c); } catch (...) { e0 = std::current_exception(); }
+        try { auto c = boltccl::Communicator::create(o0); rank0_fn(*c); } catch (...) { e0 = std::current_exception(); }
         t.join();
         if (e0) std::rethrow_exception(e0);
         if (e1) std::rethrow_exception(e1);
     }
 
-    // ----- payload builders (test code; TBCCL never sees these formats) ------------------------------------------------------------------------------------
+    // ----- payload builders (test code; BoltCCL never sees these formats) ------------------------------------------------------------------------------------
     std::uint32_t next_random(std::uint32_t &state)
     {
         state ^= state << 13;
@@ -180,10 +180,10 @@ namespace
 #endif
             return v;
         }
-        tbccl::BufferView view()
+        boltccl::BufferView view()
         {
-            if (kind_ == Kind::Host) return {tbccl::MemoryKind::Host, host_.data(), bytes_, -1};
-            return {tbccl::MemoryKind::Cuda, dev_, bytes_, 0};
+            if (kind_ == Kind::Host) return {boltccl::MemoryKind::Host, host_.data(), bytes_, -1};
+            return {boltccl::MemoryKind::Cuda, dev_, bytes_, 0};
         }
 
     private:
@@ -199,7 +199,7 @@ namespace
         return v;
     }
 
-    void wait_ok(tbccl::Work w, const std::string &what)
+    void wait_ok(boltccl::Work w, const std::string &what)
     {
         w.wait();
         expect(!w.has_error(), what + ": " + w.error());
@@ -215,16 +215,16 @@ namespace
             {
                 std::vector<std::uint8_t> got;
                 run_pair(
-                    [&](tbccl::Communicator &c) {
+                    [&](boltccl::Communicator &c) {
                         Buf b(kinds[0], p.bytes.size());
                         b.set(sender == 0 ? p.bytes : other_bytes(p.bytes.size()));
-                        wait_ok(sender == 0 ? c.send(b.view(), p.bytes.size(), tbccl::DataType::UInt8, 1) : c.recv(b.view(), p.bytes.size(), tbccl::DataType::UInt8, 1), "rank0 p2p");
+                        wait_ok(sender == 0 ? c.send(b.view(), p.bytes.size(), boltccl::DataType::UInt8, 1) : c.recv(b.view(), p.bytes.size(), boltccl::DataType::UInt8, 1), "rank0 p2p");
                         if (sender == 1) got = b.get();
                     },
-                    [&](tbccl::Communicator &c) {
+                    [&](boltccl::Communicator &c) {
                         Buf b(kinds[1], p.bytes.size());
                         b.set(sender == 1 ? p.bytes : other_bytes(p.bytes.size()));
-                        wait_ok(sender == 1 ? c.send(b.view(), p.bytes.size(), tbccl::DataType::UInt8, 0) : c.recv(b.view(), p.bytes.size(), tbccl::DataType::UInt8, 0), "rank1 p2p");
+                        wait_ok(sender == 1 ? c.send(b.view(), p.bytes.size(), boltccl::DataType::UInt8, 0) : c.recv(b.view(), p.bytes.size(), boltccl::DataType::UInt8, 0), "rank1 p2p");
                         if (sender == 0) got = b.get();
                     });
                 g_bytes_checked += p.bytes.size();
@@ -241,29 +241,29 @@ namespace
             for (std::size_t root : {std::size_t{0}, std::size_t{1}})
             {
                 std::vector<std::uint8_t> out[2];
-                auto body = [&](std::size_t rank, tbccl::Communicator &c) {
+                auto body = [&](std::size_t rank, boltccl::Communicator &c) {
                     Buf b(kinds[rank], p.bytes.size());
                     b.set(rank == root ? p.bytes : other_bytes(p.bytes.size()));
                     wait_ok(c.broadcast(b.view(), root), "broadcast");
                     out[rank] = b.get();
                 };
-                run_pair([&](tbccl::Communicator &c) { body(0, c); }, [&](tbccl::Communicator &c) { body(1, c); });
+                run_pair([&](boltccl::Communicator &c) { body(0, c); }, [&](boltccl::Communicator &c) { body(1, c); });
                 g_bytes_checked += 2 * p.bytes.size();
                 expect(out[0] == p.bytes && out[1] == p.bytes, p.name + ": broadcast from root " + std::to_string(root) + " not byte exact");
             }
             std::vector<std::uint8_t> mine[2] = {p.bytes, raw_bytes(p.bytes.size(), 4242u + static_cast<std::uint32_t>(p.bytes.size()))};
             std::vector<std::uint8_t> slots[2][2];
-            auto gather = [&](std::size_t rank, tbccl::Communicator &c) {
+            auto gather = [&](std::size_t rank, boltccl::Communicator &c) {
                 Buf in(kinds[rank], p.bytes.size()), o0(kinds[rank], p.bytes.size()), o1(kinds[rank], p.bytes.size());
                 in.set(mine[rank]);
                 o0.set(other_bytes(p.bytes.size()));
                 o1.set(other_bytes(p.bytes.size()));
-                std::vector<tbccl::BufferView> outs = {o0.view(), o1.view()};
+                std::vector<boltccl::BufferView> outs = {o0.view(), o1.view()};
                 wait_ok(c.all_gather(in.view(), outs), "all_gather");
                 slots[rank][0] = o0.get();
                 slots[rank][1] = o1.get();
             };
-            run_pair([&](tbccl::Communicator &c) { gather(0, c); }, [&](tbccl::Communicator &c) { gather(1, c); });
+            run_pair([&](boltccl::Communicator &c) { gather(0, c); }, [&](boltccl::Communicator &c) { gather(1, c); });
             for (std::size_t r = 0; r < 2; ++r)
                 g_bytes_checked += 2 * p.bytes.size(), expect(slots[r][0] == mine[0] && slots[r][1] == mine[1], p.name + ": all_gather result on rank " + std::to_string(r) + " not byte exact");
         }
@@ -278,17 +278,17 @@ namespace
             Bundle got;
             const std::vector<std::uint8_t> *members[3] = {&src.packed, &src.scales, &src.zeros};
             std::vector<std::uint8_t> recvd[3];
-            auto body = [&](std::size_t rank, tbccl::Communicator &c) {
+            auto body = [&](std::size_t rank, boltccl::Communicator &c) {
                 for (int m = 0; m < 3; ++m)
                 {
                     const std::size_t n = members[m]->size();
                     Buf b(kinds[rank], n);
                     b.set(rank == sender ? *members[m] : other_bytes(n));
-                    wait_ok(rank == sender ? c.send(b.view(), n, tbccl::DataType::UInt8, 1 - rank) : c.recv(b.view(), n, tbccl::DataType::UInt8, 1 - rank), "bundle member");
+                    wait_ok(rank == sender ? c.send(b.view(), n, boltccl::DataType::UInt8, 1 - rank) : c.recv(b.view(), n, boltccl::DataType::UInt8, 1 - rank), "bundle member");
                     if (rank != sender) recvd[m] = b.get();
                 }
             };
-            run_pair([&](tbccl::Communicator &c) { body(0, c); }, [&](tbccl::Communicator &c) { body(1, c); });
+            run_pair([&](boltccl::Communicator &c) { body(0, c); }, [&](boltccl::Communicator &c) { body(1, c); });
             got.packed = recvd[0];
             got.scales = recvd[1];
             got.zeros = recvd[2];
@@ -313,7 +313,7 @@ namespace
 int main()
 {
 #ifdef BYTE_TEST_WITH_CUDA
-    tbccl::register_cuda_support();
+    boltccl::register_cuda_support();
 #endif
     try
     {

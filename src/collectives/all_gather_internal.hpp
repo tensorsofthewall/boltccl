@@ -1,15 +1,15 @@
 #pragma once
 
 // Internal (non-installed) implementation API for all_gather()
-// algorithm variants. Not part of the public tbccl:: surface — kept
+// algorithm variants. Not part of the public boltccl:: surface — kept
 // under src/ and exposed to tests only via a private include path, not
 // the public include/ tree.
 
 #include <cstddef>
 
-#include <tbccl/world.hpp>
+#include <boltccl/world.hpp>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 // Shared argument validation for every all_gather() algorithm variant
@@ -29,7 +29,7 @@ void validate_all_gather_args(
 // unchanged in behavior. The public all_gather() routes through the
 // algorithm selector (see algorithm_selector.hpp) and may call this or
 // all_gather_ring() depending on world size, message size, and any
-// TBCCL_ALGORITHM/TBCCL_ALL_GATHER_ALGORITHM override; this remains
+// BOLTCCL_ALGORITHM/BOLTCCL_ALL_GATHER_ALGORITHM override; this remains
 // the correctness oracle other algorithms are compared against.
 void all_gather_reference(
     World &world,
@@ -69,4 +69,4 @@ void all_gather_pipelined(
     std::size_t bytes_per_rank,
     std::size_t chunk_bytes);
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

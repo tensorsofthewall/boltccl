@@ -35,7 +35,7 @@
     },
     {
       "file": "docs/getting-started/install.md",
-      "find": "# TBCCL (?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?), C ABI 1",
+      "find": "# BoltCCL (?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?), C ABI 2",
       "expect": "current",
       "describe": "expected output of the CMake consumer"
     }

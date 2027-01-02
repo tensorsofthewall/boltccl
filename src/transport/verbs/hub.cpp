@@ -1,10 +1,10 @@
 #include "hub.hpp"
 
-#include <tbccl/error.hpp>
+#include <boltccl/error.hpp>
 
 #include <algorithm>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 
 // ----- LeaseCore ---------------------------------------------------------------------------------------------------------------
@@ -562,7 +562,7 @@ std::unique_ptr<NativeLease> attach_hub(Connection &connection, const BootstrapC
     const std::string who = "rank " + std::to_string(context.peer);
     const std::shared_ptr<HubDomain> domain = setup.hub_domain ? setup.hub_domain : HubDomain::process_default();
     auto hard = [&who](const std::string &stage, const std::string &why) {
-        return tbccl::Error(tbccl::ErrorCode::TransportError, "transport_error: native hub set-up with " + who + " failed at " + stage + ": " + why);
+        return boltccl::Error(boltccl::ErrorCode::TransportError, "transport_error: native hub set-up with " + who + " failed at " + stage + ": " + why);
     };
     auto remaining = [&] { return std::max(std::chrono::milliseconds(1), std::chrono::duration_cast<std::chrono::milliseconds>(deadline - HubClock::now())); };
     auto send = [&](const HubRecord &record, const char *stage) {
@@ -606,7 +606,7 @@ std::unique_ptr<NativeLease> attach_hub(Connection &connection, const BootstrapC
     const HubRecord theirs = receive(HubRecordKind::Hello, "HELLO");
     const bool both_auto = mine.mode == static_cast<std::uint32_t>(TransportMode::Auto) && theirs.mode == mine.mode;
     auto refuse = [&](const std::string &why) -> std::unique_ptr<NativeLease> {
-        if (!both_auto) throw tbccl::Error(tbccl::ErrorCode::Unsupported, "unsupported: native transport with " + who + " is not possible: " + why);
+        if (!both_auto) throw boltccl::Error(boltccl::ErrorCode::Unsupported, "unsupported: native transport with " + who + " is not possible: " + why);
         declined = why;
         return nullptr;
     };
@@ -782,4 +782,4 @@ std::unique_ptr<NativeLease> attach_hub(Connection &connection, const BootstrapC
     return lease;
 }
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

@@ -1,4 +1,4 @@
-#include <tbccl/tcp_world.hpp>
+#include <boltccl/tcp_world.hpp>
 
 #include <chrono>
 #include <cstdint>
@@ -7,7 +7,7 @@
 #include <thread>
 #include <vector>
 
-namespace tbccl
+namespace boltccl
 {
 namespace
 {
@@ -471,4 +471,4 @@ std::unique_ptr<World> create_tcp_world(const TcpWorldOptions &options)
     return std::make_unique<TcpWorld>(rank, std::move(connections));
 }
 
-} // namespace tbccl
+} // namespace boltccl

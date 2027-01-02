@@ -1,5 +1,5 @@
-#include <tbccl/collectives.hpp>
-#include <tbccl/tcp_world.hpp>
+#include <boltccl/collectives.hpp>
+#include <boltccl/tcp_world.hpp>
 
 #include "all_gather_internal.hpp"
 #include "test_utils.hpp"
@@ -14,12 +14,12 @@
 #include <thread>
 #include <vector>
 
-using tbccl_test::deterministic_buffer;
-using tbccl_test::expect;
-using tbccl_test::join_and_check;
-using tbccl_test::make_local_peers;
-using tbccl_test::make_options;
-using tbccl_test::run_rank;
+using boltccl_test::deterministic_buffer;
+using boltccl_test::expect;
+using boltccl_test::join_and_check;
+using boltccl_test::make_local_peers;
+using boltccl_test::make_options;
+using boltccl_test::run_rank;
 
 namespace
 {
@@ -64,7 +64,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers, timeout_ms),
-                [rank, size, bytes_per_rank](tbccl::World &world)
+                [rank, size, bytes_per_rank](boltccl::World &world)
                 {
                     const auto send = deterministic_buffer(
                         bytes_per_rank,
@@ -86,7 +86,7 @@ namespace
                     std::vector<std::uint8_t> reference_recv(
                         size * bytes_per_rank, 0);
 
-                    tbccl::detail::all_gather_reference(
+                    boltccl::detail::all_gather_reference(
                         world, send.data(), reference_recv.data(),
                         bytes_per_rank);
 
@@ -98,7 +98,7 @@ namespace
                     std::vector<std::uint8_t> ring_recv(
                         size * bytes_per_rank, 0);
 
-                    tbccl::detail::all_gather_ring(
+                    boltccl::detail::all_gather_ring(
                         world, send.data(), ring_recv.data(), bytes_per_rank);
 
                     expect(
@@ -194,7 +194,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers, /*timeout_ms=*/8000),
-                [rank, size, iterations, bytes_per_rank](tbccl::World &world)
+                [rank, size, iterations, bytes_per_rank](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < iterations;
                          ++iteration)
@@ -210,7 +210,7 @@ namespace
                         std::vector<std::uint8_t> recv(
                             size * bytes_per_rank, 0);
 
-                        tbccl::detail::all_gather_ring(
+                        boltccl::detail::all_gather_ring(
                             world, send.data(), recv.data(), bytes_per_rank);
 
                         for (std::size_t r = 0; r < size; ++r)
@@ -264,7 +264,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < kIterations;
                          ++iteration)
@@ -273,10 +273,10 @@ namespace
                             16, static_cast<std::uint32_t>(rank));
                         std::vector<std::uint8_t> recv(kSize * 16, 0);
 
-                        tbccl::detail::all_gather_ring(
+                        boltccl::detail::all_gather_ring(
                             world, send.data(), recv.data(), 16);
 
-                        tbccl::barrier(world);
+                        boltccl::barrier(world);
 
                         for (std::size_t r = 0; r < kSize; ++r)
                         {
@@ -315,18 +315,18 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < kIterations;
                          ++iteration)
                     {
-                        tbccl::barrier(world);
+                        boltccl::barrier(world);
 
                         const auto send = deterministic_buffer(
                             16, static_cast<std::uint32_t>(rank));
                         std::vector<std::uint8_t> recv(kSize * 16, 0);
 
-                        tbccl::detail::all_gather_ring(
+                        boltccl::detail::all_gather_ring(
                             world, send.data(), recv.data(), 16);
 
                         for (std::size_t r = 0; r < kSize; ++r)
@@ -366,7 +366,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < kIterations;
                          ++iteration)
@@ -380,7 +380,7 @@ namespace
                                 ? pattern
                                 : deterministic_buffer(16, 0xEEEEu);
 
-                        tbccl::broadcast(
+                        boltccl::broadcast(
                             world, bcast_buffer.data(), bcast_buffer.size(),
                             root);
 
@@ -395,7 +395,7 @@ namespace
                             16, static_cast<std::uint32_t>(rank) + 0x2000u);
                         std::vector<std::uint8_t> recv(kSize * 16, 0);
 
-                        tbccl::detail::all_gather_ring(
+                        boltccl::detail::all_gather_ring(
                             world, send.data(), recv.data(), 16);
 
                         for (std::size_t r = 0; r < kSize; ++r)
@@ -435,7 +435,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < kIterations;
                          ++iteration)
@@ -444,7 +444,7 @@ namespace
                             16, static_cast<std::uint32_t>(rank) + 0x3000u);
                         std::vector<std::uint8_t> recv(kSize * 16, 0);
 
-                        tbccl::detail::all_gather_ring(
+                        boltccl::detail::all_gather_ring(
                             world, send.data(), recv.data(), 16);
 
                         for (std::size_t r = 0; r < kSize; ++r)
@@ -471,7 +471,7 @@ namespace
                                 ? pattern
                                 : deterministic_buffer(16, 0xEEEEu);
 
-                        tbccl::broadcast(
+                        boltccl::broadcast(
                             world, bcast_buffer.data(), bcast_buffer.size(),
                             root);
 
@@ -504,7 +504,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < kIterations;
                          ++iteration)
@@ -513,9 +513,9 @@ namespace
                             static_cast<std::int32_t>(rank) + 1;
                         std::int32_t recv_ar = 0;
 
-                        tbccl::all_reduce(
+                        boltccl::all_reduce(
                             world, &send_ar, &recv_ar, 1,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
 
                         if (recv_ar != 6)
                         {
@@ -526,7 +526,7 @@ namespace
                             16, static_cast<std::uint32_t>(rank) + 0x4000u);
                         std::vector<std::uint8_t> recv(kSize * 16, 0);
 
-                        tbccl::detail::all_gather_ring(
+                        boltccl::detail::all_gather_ring(
                             world, send.data(), recv.data(), 16);
 
                         for (std::size_t r = 0; r < kSize; ++r)
@@ -566,7 +566,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < kIterations;
                          ++iteration)
@@ -575,7 +575,7 @@ namespace
                             16, static_cast<std::uint32_t>(rank) + 0x5000u);
                         std::vector<std::uint8_t> recv(kSize * 16, 0);
 
-                        tbccl::detail::all_gather_ring(
+                        boltccl::detail::all_gather_ring(
                             world, send.data(), recv.data(), 16);
 
                         for (std::size_t r = 0; r < kSize; ++r)
@@ -596,9 +596,9 @@ namespace
                         std::vector<std::int32_t> send_rs = {1, 2, 3};
                         std::int32_t recv_rs = 0;
 
-                        tbccl::reduce_scatter(
+                        boltccl::reduce_scatter(
                             world, send_rs.data(), &recv_rs, 1,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
 
                         const std::int32_t expected_rs =
                             (rank == 0) ? 3 : (rank == 1 ? 6 : 9);

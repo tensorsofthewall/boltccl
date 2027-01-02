@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Analysis tool for the async tensor-transfer
-substrate's benchmark output (tbccl_async_transfer_bench JSON files,
+substrate's benchmark output (boltccl_async_transfer_bench JSON files,
 one per sender/receiver process per run, under results/async-transport-local/).
 
 Produces the four Markdown tables the plan asks for (transport
@@ -34,7 +34,7 @@ def load_sender_results(pattern):
 
 def transport_baseline_table(sync_baseline_rows):
     """sync_baseline_rows: list of dicts with keys path/bytes/median_us/
-    gbps already extracted from the existing tbccl_tensor_transfer_bench
+    gbps already extracted from the existing boltccl_tensor_transfer_bench
     CSV/summary lines by the caller (this tool doesn't parse that
     format itself -- see --sync-baseline-csv)."""
     lines = ["| path | bytes | median_us | GiB/s |", "|---|---:|---:|---:|"]
@@ -89,7 +89,7 @@ def overlap_table(overlap_rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results-glob", default="results/async-transport-local/*.json",
-                         help="glob for tbccl_async_transfer_bench sender JSON files")
+                         help="glob for boltccl_async_transfer_bench sender JSON files")
     parser.add_argument("--table", choices=["chunk-sweep", "async-overhead"],
                          default="chunk-sweep")
     parser.add_argument("--output")

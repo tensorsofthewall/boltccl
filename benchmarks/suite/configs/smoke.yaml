@@ -1,7 +1,7 @@
 # Quick, lightweight loopback check of every integrated benchmark. Two ranks on this machine; measures software overhead, not a network.
 #   python3 -m benchmarks.suite run benchmarks/suite/configs/smoke.yaml --dry-run
 #   python3 -m benchmarks.suite run benchmarks/suite/configs/smoke.yaml --label smoke
-schema: tbccl-bench-config/1
+schema: boltccl-bench-config/1
 name: smoke
 description: Loopback smoke test of the core benchmarks (2 ranks, small iteration counts)
 defaults:

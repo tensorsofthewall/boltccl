@@ -18,7 +18,7 @@
 
 namespace verbs_test
 {
-using namespace tbccl::detail::verbs;
+using namespace boltccl::detail::verbs;
 
 class TestFabric;
 

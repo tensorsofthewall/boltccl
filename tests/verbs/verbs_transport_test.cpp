@@ -1,10 +1,10 @@
-// VerbsStreamTransport (tbccl::Transport over a VerbsLink channel) with threads, against the real TensorCommWorker, over the mock fabric.
+// VerbsStreamTransport (boltccl::Transport over a VerbsLink channel) with threads, against the real TensorCommWorker, over the mock fabric.
 #include "test_support.hpp"
 
 #include "../../src/core/communicator_debug.hpp"
 #include "../../src/transport/verbs/stream_transport.hpp"
 
-#include <tbccl/async_transfer.hpp>
+#include <boltccl/async_transfer.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -70,12 +70,12 @@ struct Pair
 };
 
 // Host-pointer backend with direct transport access (the built-in host/MetalShared provider's behaviour).
-class DirectBackend final : public tbccl::AsyncMemoryBackend
+class DirectBackend final : public boltccl::AsyncMemoryBackend
 {
 public:
     DirectBackend(void *p, std::size_t n) : p_(static_cast<std::uint8_t *>(p)), n_(n) {}
-    void stage_source_chunk(const tbccl::Chunk &c, void *staging) override { std::memcpy(staging, p_ + c.offset, c.size); }
-    void commit_destination_chunk(const tbccl::Chunk &c, const void *staging) override { std::memcpy(p_ + c.offset, staging, c.size); }
+    void stage_source_chunk(const boltccl::Chunk &c, void *staging) override { std::memcpy(staging, p_ + c.offset, c.size); }
+    void commit_destination_chunk(const boltccl::Chunk &c, const void *staging) override { std::memcpy(p_ + c.offset, staging, c.size); }
     bool supports_direct_transport_access() const noexcept override { return true; }
     const void *direct_source_data() const noexcept override { return p_; }
     void *direct_destination_data() noexcept override { return p_; }
@@ -85,22 +85,22 @@ private:
     std::size_t n_;
 };
 // Same buffer, but staged (the CUDA provider's shape): chunk-wise copies through the staging pool.
-class StagedBackend final : public tbccl::AsyncMemoryBackend
+class StagedBackend final : public boltccl::AsyncMemoryBackend
 {
 public:
     StagedBackend(void *p, std::size_t n) : p_(static_cast<std::uint8_t *>(p)), n_(n) {}
-    void stage_source_chunk(const tbccl::Chunk &c, void *staging) override { std::memcpy(staging, p_ + c.offset, c.size); }
-    void commit_destination_chunk(const tbccl::Chunk &c, const void *staging) override { std::memcpy(p_ + c.offset, staging, c.size); }
+    void stage_source_chunk(const boltccl::Chunk &c, void *staging) override { std::memcpy(staging, p_ + c.offset, c.size); }
+    void commit_destination_chunk(const boltccl::Chunk &c, const void *staging) override { std::memcpy(p_ + c.offset, staging, c.size); }
 
 private:
     std::uint8_t *p_;
     std::size_t n_;
 };
 
-tbccl::TransferWork enqueue(tbccl::TensorCommWorker &w, tbccl::TransferDirection dir, tbccl::AsyncMemoryBackend &be, tbccl::Transport &t,
+boltccl::TransferWork enqueue(boltccl::TensorCommWorker &w, boltccl::TransferDirection dir, boltccl::AsyncMemoryBackend &be, boltccl::Transport &t,
                             std::size_t bytes, std::size_t chunk_hint, bool framed, std::uint64_t id)
 {
-    tbccl::TransferRequest r;
+    boltccl::TransferRequest r;
     r.transfer_id = id;
     r.direction = dir;
     r.backend = &be;
@@ -125,7 +125,7 @@ static void test_mixed_direct_and_staged_workers()
         cfg.combined_framed_recv = run >= 4;
         Pair p(cfg);
         VerbsStreamTransport ta(p.a, 0, "verbs:a0"), tb(p.b, 0, "verbs:b0");
-        tbccl::TensorCommWorker wa(2, 8, true), wb(2, 8, true);
+        boltccl::TensorCommWorker wa(2, 8, true), wb(2, 8, true);
         const std::size_t n = (variant < 2) ? 700000 : 1500000;
         const bool framed = (variant % 2) == 0;
         auto src = pattern(n, 40 + variant);
@@ -133,10 +133,10 @@ static void test_mixed_direct_and_staged_workers()
         DirectBackend dsrc(src.data(), n), ddst(dst.data(), n);
         StagedBackend ssrc(src.data(), n), sdst(dst.data(), n);
         // variants 0,1: direct sender -> staged receiver; 2,3: staged sender -> direct receiver
-        tbccl::TransferWork s = (variant < 2) ? enqueue(wa, tbccl::TransferDirection::Send, dsrc, ta, n, 0, framed, 1)
-                                              : enqueue(wa, tbccl::TransferDirection::Send, ssrc, ta, n, 65536, framed, 1);
-        tbccl::TransferWork rv = (variant < 2) ? enqueue(wb, tbccl::TransferDirection::Recv, sdst, tb, n, 65536, framed, 1)
-                                               : enqueue(wb, tbccl::TransferDirection::Recv, ddst, tb, n, 0, framed, 1);
+        boltccl::TransferWork s = (variant < 2) ? enqueue(wa, boltccl::TransferDirection::Send, dsrc, ta, n, 0, framed, 1)
+                                              : enqueue(wa, boltccl::TransferDirection::Send, ssrc, ta, n, 65536, framed, 1);
+        boltccl::TransferWork rv = (variant < 2) ? enqueue(wb, boltccl::TransferDirection::Recv, sdst, tb, n, 65536, framed, 1)
+                                               : enqueue(wb, boltccl::TransferDirection::Recv, ddst, tb, n, 0, framed, 1);
         LIVE(s.wait_for(std::chrono::seconds(30)) && rv.wait_for(std::chrono::seconds(30)));
         INV(!s.has_error() && !rv.has_error());
         INV(dst == src);
@@ -150,14 +150,14 @@ static void test_concurrent_p2p_and_collective_transports()
     // Two transports per rank (P2P channel 0, collective channel 1), each used full duplex from its own pair of lane threads.
     VerbsStreamTransport a_p2p(p.a, 0, "a-p2p"), a_coll(p.a, 1, "a-coll"), b_p2p(p.b, 0, "b-p2p"), b_coll(p.b, 1, "b-coll");
     std::atomic<int> bad{0};
-    auto sender = [&](tbccl::Transport &t, unsigned seed, int count) {
+    auto sender = [&](boltccl::Transport &t, unsigned seed, int count) {
         for (int i = 0; i < count; ++i)
         {
             auto d = pattern(1 + (seed * 977 + i * 31337) % 40000, seed * 1000 + i);
             t.send(d.data(), d.size());
         }
     };
-    auto receiver = [&](tbccl::Transport &t, unsigned seed, int count) {
+    auto receiver = [&](boltccl::Transport &t, unsigned seed, int count) {
         for (int i = 0; i < count; ++i)
         {
             const std::size_t n = 1 + (seed * 977 + i * 31337) % 40000;
@@ -181,7 +181,7 @@ static void test_concurrent_p2p_and_collective_transports()
     for (auto &t : th) t.join();
     INV(bad == 0);
     INV(!p.a->failed() && !p.b->failed());
-    const tbccl::TransportCapabilities c = a_p2p.capabilities();
+    const boltccl::TransportCapabilities c = a_p2p.capabilities();
     INV(c.reliable && c.ordered && c.supports_registered_memory && !c.supports_direct_device_memory);
     INV(a_p2p.peer_name() == "a-p2p");
 }
@@ -206,9 +206,9 @@ static void test_framed_validation_gates_payload()
         {
             ta.send_framed(header, sizeof(header), payload.data(), payload.size());
         }
-        catch (const tbccl::Error &e)
+        catch (const boltccl::Error &e)
         {
-            sender_threw = std::string(e.what()).rfind("aborted:", 0) == 0 && e.code() == tbccl::ErrorCode::Aborted;
+            sender_threw = std::string(e.what()).rfind("aborted:", 0) == 0 && e.code() == boltccl::ErrorCode::Aborted;
         }
     });
     std::vector<std::uint8_t> hdr(16), got(payload.size());
@@ -285,7 +285,7 @@ static void test_combined_framed_receive_rejection()
         {
             ta.send_framed(header, sizeof(header), payload.data(), payload.size());
         }
-        catch (const tbccl::Error &)
+        catch (const boltccl::Error &)
         {
         }
     });
@@ -308,7 +308,7 @@ static void test_combined_framed_receive_rejection()
     {
         tb.recv_framed(hdr.data(), 16, got.data(), got.size(), [](const void *) {});
     }
-    catch (const tbccl::Error &)
+    catch (const boltccl::Error &)
     {
         later_refused = true;
     }
@@ -328,9 +328,9 @@ static void test_combined_framed_receive_abort()
             {
                 tb.recv_framed(hdr.data(), 16, got.data(), got.size(), [&](const void *) { checked = true; });
             }
-            catch (const tbccl::Error &e)
+            catch (const boltccl::Error &e)
             {
-                aborted = e.code() == tbccl::ErrorCode::Aborted;
+                aborted = e.code() == boltccl::ErrorCode::Aborted;
             }
         });
         if (after_header)
@@ -358,7 +358,7 @@ static void test_abort_wakes_blocked_calls()
         {
             t.recv(buf.data(), buf.size());
         }
-        catch (const tbccl::Error &e)
+        catch (const boltccl::Error &e)
         {
             if (std::string(e.what()).rfind("aborted:", 0) == 0) ++woke;
         }
@@ -366,7 +366,7 @@ static void test_abort_wakes_blocked_calls()
     std::thread t1(blocked, std::ref(ta)); // a different channel than the aborter's: the abort is link-wide
     std::vector<std::uint8_t> buf2(64);
     std::thread t2([&] {
-        try { tb.recv(buf2.data(), buf2.size()); } catch (const tbccl::Error &e) { if (std::string(e.what()).rfind("aborted:", 0) == 0) ++woke; }
+        try { tb.recv(buf2.data(), buf2.size()); } catch (const boltccl::Error &e) { if (std::string(e.what()).rfind("aborted:", 0) == 0) ++woke; }
     });
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     ta.abort("communicator abort");
@@ -375,7 +375,7 @@ static void test_abort_wakes_blocked_calls()
     INV(woke == 2);
     INV(p.a->failure() == LinkErr::LocalAbort && p.b->failure() == LinkErr::PeerAborted);
     bool threw = false;
-    try { ta.send(buf.data(), 1); } catch (const tbccl::Error &e) { threw = e.code() == tbccl::ErrorCode::Aborted; }
+    try { ta.send(buf.data(), 1); } catch (const boltccl::Error &e) { threw = e.code() == boltccl::ErrorCode::Aborted; }
     INV(threw);
 }
 
@@ -812,7 +812,7 @@ static bool has(const std::string &s, const char *x) { return s.find(x) != std::
 
 static void test_link_close_outcome()
 {
-    const std::string prefix = (std::filesystem::temp_directory_path() / ("tbccl-link-close-test-" + std::to_string(static_cast<long>(::getpid())))).string();
+    const std::string prefix = (std::filesystem::temp_directory_path() / ("boltccl-link-close-test-" + std::to_string(static_cast<long>(::getpid())))).string();
     const std::string path = prefix + "." + std::to_string(static_cast<long>(::getpid()));
     // 1. destroyed without any close
     std::filesystem::remove(path);
@@ -870,7 +870,7 @@ static void test_link_close_outcome()
 // record says whether the pools were released. Normal teardown (control and failure), partial initialisation (control and failure).
 static void test_deregistration_failure()
 {
-    const std::string prefix = (std::filesystem::temp_directory_path() / ("tbccl-dereg-test-" + std::to_string(static_cast<long>(::getpid())))).string();
+    const std::string prefix = (std::filesystem::temp_directory_path() / ("boltccl-dereg-test-" + std::to_string(static_cast<long>(::getpid())))).string();
     const std::string path = prefix + "." + std::to_string(static_cast<long>(::getpid()));
     for (bool fail : {false, true})
     {
@@ -907,16 +907,16 @@ static void test_deregistration_failure()
         if (fail) fab.fail_unregister(1);
         bool threw = false;
         try { VerbsLink l(*qp.first, fab, c, n); }
-        catch (const tbccl::Error &e) { threw = e.code() == tbccl::ErrorCode::ResourceExhausted; }
+        catch (const boltccl::Error &e) { threw = e.code() == boltccl::ErrorCode::ResourceExhausted; }
         INV(threw);
         INV(fab.region_count() == (fail ? 1u : 0u)); // control: nothing registered is left; failure: the registration is still active and its pool was not freed
     }
 }
 
-// TBCCL_VERBS_LINK_REPORT: a link that is destroyed writes which path it ran, once, as one JSON line per process.
+// BOLTCCL_VERBS_LINK_REPORT: a link that is destroyed writes which path it ran, once, as one JSON line per process.
 static void test_link_report()
 {
-    const std::string prefix = (std::filesystem::temp_directory_path() / ("tbccl-link-report-test-" + std::to_string(static_cast<long>(::getpid())))).string();
+    const std::string prefix = (std::filesystem::temp_directory_path() / ("boltccl-link-report-test-" + std::to_string(static_cast<long>(::getpid())))).string();
     const std::string path = prefix + "." + std::to_string(static_cast<long>(::getpid()));
     std::filesystem::remove(path);
     for (const bool combined : {true, false})
@@ -984,7 +984,7 @@ static void test_failed_link_close_real_runner_events() { failed_link_close_real
 // Communicator destruction with operations pending: blocked receives on both channels end with an error when the owner closes the link, none hangs, and the link is quiescent.
 static void test_close_with_pending_operations_real_runner()
 {
-    const std::string prefix = (std::filesystem::temp_directory_path() / ("tbccl-7k-pending-" + std::to_string(static_cast<long>(::getpid())))).string();
+    const std::string prefix = (std::filesystem::temp_directory_path() / ("boltccl-7k-pending-" + std::to_string(static_cast<long>(::getpid())))).string();
     const std::string path = prefix + "." + std::to_string(static_cast<long>(::getpid()));
     std::filesystem::remove(path);
     {
@@ -995,7 +995,7 @@ static void test_close_with_pending_operations_real_runner()
         std::vector<std::uint8_t> b0(64), b1(64);
         std::atomic<int> ended{0};
         auto blocked = [&](VerbsStreamTransport &t, std::vector<std::uint8_t> &b) {
-            try { t.recv(b.data(), b.size()); } catch (const tbccl::Error &) { ++ended; }
+            try { t.recv(b.data(), b.size()); } catch (const boltccl::Error &) { ++ended; }
         };
         std::thread t0(blocked, std::ref(ta), std::ref(b0)), t1(blocked, std::ref(ta1), std::ref(b1));
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -1015,7 +1015,7 @@ static void test_close_with_pending_operations_real_runner()
 // Repeated create, exchange and destroy, with every close order (one side first, the other first, both): every close record says quiescent with nothing posted, and the byte totals of the two sides agree.
 static void test_repeated_create_destroy_real_runner()
 {
-    const std::string prefix = (std::filesystem::temp_directory_path() / ("tbccl-7k-repeat-" + std::to_string(static_cast<long>(::getpid())))).string();
+    const std::string prefix = (std::filesystem::temp_directory_path() / ("boltccl-7k-repeat-" + std::to_string(static_cast<long>(::getpid())))).string();
     const std::string path = prefix + "." + std::to_string(static_cast<long>(::getpid()));
     std::filesystem::remove(path);
     const int rounds = 30;
@@ -1065,11 +1065,11 @@ static void test_peer_loss_during_staged_send_real_runner()
 {
     Pair p;
     VerbsStreamTransport ta(p.a, 0, "a");
-    tbccl::TensorCommWorker wa(2, 8, true);
+    boltccl::TensorCommWorker wa(2, 8, true);
     const std::size_t n = 24u << 20;
     auto src = pattern(n, 5);
     StagedBackend ssrc(src.data(), n);
-    tbccl::TransferWork s = enqueue(wa, tbccl::TransferDirection::Send, ssrc, ta, n, 65536, true, 1); // nobody receives: the window fills and the send blocks
+    boltccl::TransferWork s = enqueue(wa, boltccl::TransferDirection::Send, ssrc, ta, n, 65536, true, 1); // nobody receives: the window fills and the send blocks
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
     p.b->fail_external("peer lost");
     LIVE(s.wait_for(std::chrono::seconds(10)));
@@ -1116,8 +1116,8 @@ static void test_posted_recv_fifo_and_abort()
         a1->wait_terminal();
         a2->wait_terminal(); // terminal: the buffers are no longer written
         bool threw1 = false, threw2 = false;
-        try { a1->wait(); } catch (const tbccl::Error &e) { threw1 = e.code() == tbccl::ErrorCode::Aborted; }
-        try { a2->wait(); } catch (const tbccl::Error &e) { threw2 = e.code() == tbccl::ErrorCode::Aborted; }
+        try { a1->wait(); } catch (const boltccl::Error &e) { threw1 = e.code() == boltccl::ErrorCode::Aborted; }
+        try { a2->wait(); } catch (const boltccl::Error &e) { threw2 = e.code() == boltccl::ErrorCode::Aborted; }
         INV(threw1 && threw2);
         (void)ta;
     }
@@ -1131,14 +1131,14 @@ namespace
 constexpr std::size_t kAheadChunk = 2u << 20;
 constexpr std::size_t kAheadBytes = 3 * kAheadChunk + 28672;
 
-class FailingStagedBackend final : public tbccl::AsyncMemoryBackend
+class FailingStagedBackend final : public boltccl::AsyncMemoryBackend
 {
 public:
     FailingStagedBackend(void *p, std::size_t fail_at) : p_(static_cast<std::uint8_t *>(p)), fail_at_(fail_at) {}
-    void stage_source_chunk(const tbccl::Chunk &, void *) override { std::abort(); }
-    void commit_destination_chunk(const tbccl::Chunk &c, const void *staging) override
+    void stage_source_chunk(const boltccl::Chunk &, void *) override { std::abort(); }
+    void commit_destination_chunk(const boltccl::Chunk &c, const void *staging) override
     {
-        if (fail_at_ >= c.offset && fail_at_ < c.offset + c.size) throw tbccl::Error(tbccl::ErrorCode::DeviceError, "injected commit failure");
+        if (fail_at_ >= c.offset && fail_at_ < c.offset + c.size) throw boltccl::Error(boltccl::ErrorCode::DeviceError, "injected commit failure");
         std::memcpy(p_ + c.offset, staging, c.size);
     }
 
@@ -1147,11 +1147,11 @@ private:
     std::size_t fail_at_;
 };
 
-tbccl::TransferWork enqueue_ahead(tbccl::TensorCommWorker &w, tbccl::AsyncMemoryBackend &be, tbccl::Transport &t, std::shared_ptr<tbccl::detail::RecvProgress> progress)
+boltccl::TransferWork enqueue_ahead(boltccl::TensorCommWorker &w, boltccl::AsyncMemoryBackend &be, boltccl::Transport &t, std::shared_ptr<boltccl::detail::RecvProgress> progress)
 {
-    tbccl::TransferRequest r;
+    boltccl::TransferRequest r;
     r.transfer_id = 7;
-    r.direction = tbccl::TransferDirection::Recv;
+    r.direction = boltccl::TransferDirection::Recv;
     r.backend = &be;
     r.transport = &t;
     r.total_bytes = kAheadBytes;
@@ -1178,17 +1178,17 @@ static void posted_ahead_native(bool leased, int variant) // variant 0: success,
         INV(p.b->lease_open(0, 1) == LinkErr::Ok);
     }
     VerbsStreamTransport ta(p.a, 0, "a", leased), tb(p.b, 0, "b", leased);
-    tbccl::TensorCommWorker wa(2, 8, true), wb(2, 8, true);
+    boltccl::TensorCommWorker wa(2, 8, true), wb(2, 8, true);
     auto src = pattern(kAheadBytes, 91);
     std::vector<std::uint8_t> dst(kAheadBytes, 0);
     DirectBackend dsrc(src.data(), kAheadBytes);
     StagedBackend sdst(dst.data(), kAheadBytes);
     FailingStagedBackend fdst(dst.data(), kAheadChunk + 5);
-    auto progress = std::make_shared<tbccl::detail::RecvProgress>();
-    tbccl::AsyncMemoryBackend &receiver = variant == 1 ? static_cast<tbccl::AsyncMemoryBackend &>(fdst) : static_cast<tbccl::AsyncMemoryBackend &>(sdst);
-    tbccl::TransferWork rv = enqueue_ahead(wb, receiver, tb, progress);
-    std::optional<tbccl::TransferWork> sw;
-    if (variant != 2) sw = enqueue(wa, tbccl::TransferDirection::Send, dsrc, ta, kAheadBytes, 0, false, 1);
+    auto progress = std::make_shared<boltccl::detail::RecvProgress>();
+    boltccl::AsyncMemoryBackend &receiver = variant == 1 ? static_cast<boltccl::AsyncMemoryBackend &>(fdst) : static_cast<boltccl::AsyncMemoryBackend &>(sdst);
+    boltccl::TransferWork rv = enqueue_ahead(wb, receiver, tb, progress);
+    std::optional<boltccl::TransferWork> sw;
+    if (variant != 2) sw = enqueue(wa, boltccl::TransferDirection::Send, dsrc, ta, kAheadBytes, 0, false, 1);
     if (variant == 0)
     {
         LIVE(sw->wait_for(std::chrono::seconds(30)) && rv.wait_for(std::chrono::seconds(30)));
@@ -1211,7 +1211,7 @@ static void posted_ahead_native(bool leased, int variant) // variant 0: success,
     }
     LIVE(rv.wait_for(std::chrono::seconds(30)));
     INV(rv.has_error());
-    if (variant == 1) INV(rv.error_code() == tbccl::ErrorCode::DeviceError); // the commit failure, not the abort that followed
+    if (variant == 1) INV(rv.error_code() == boltccl::ErrorCode::DeviceError); // the commit failure, not the abort that followed
     if (sw) LIVE(sw->wait_for(std::chrono::seconds(30))); // the peer learns of the abort and its send ends
     if (leased)
     {
@@ -1229,7 +1229,7 @@ static void test_posted_ahead_leased_commit_failure() { posted_ahead_native(true
 static void test_posted_ahead_leased_abort() { posted_ahead_native(true, 2); }
 
 // R1+P in the product's own setting: the real two-rank pipelined all_reduce (detail::run_n2_all_reduce_pipeline) over the mock fabric, both ranks on real workers and real
-// VerbsStreamTransports of one link: the staged root at level 2 of TBCCL_ALLREDUCE_RECV_AHEAD (two receives posted on the channel while its results are sent back on the same channel),
+// VerbsStreamTransports of one link: the staged root at level 2 of BOLTCCL_ALLREDUCE_RECV_AHEAD (two receives posted on the channel while its results are sent back on the same channel),
 // an unmodified non-root (its sends and its in-place result receives), both bucket geometries of the T3L workload, repeated, exact results. The commit-failure variant ends both ranks.
 namespace
 {
@@ -1248,7 +1248,7 @@ struct AllReduceCase
 };
 
 // Returns the pair (root code, non-root code); Success = no exception.
-std::pair<tbccl::ErrorCode, tbccl::ErrorCode> run_allreduce_over_link(bool leased, const AllReduceCase &c, int rounds, std::size_t fail_commit_at)
+std::pair<boltccl::ErrorCode, boltccl::ErrorCode> run_allreduce_over_link(bool leased, const AllReduceCase &c, int rounds, std::size_t fail_commit_at)
 {
     LinkConfig cfg = default_cfg();
     if (leased)
@@ -1263,9 +1263,9 @@ std::pair<tbccl::ErrorCode, tbccl::ErrorCode> run_allreduce_over_link(bool lease
         INV(p.b->lease_open(0, 1) == LinkErr::Ok);
     }
     VerbsStreamTransport ta(p.a, 0, "root", leased), tb(p.b, 0, "peer", leased);
-    tbccl::TensorCommWorker wa(2, tbccl::TensorCommWorker::kUnboundedAdmission, true), wb(2, tbccl::TensorCommWorker::kUnboundedAdmission, true);
+    boltccl::TensorCommWorker wa(2, boltccl::TensorCommWorker::kUnboundedAdmission, true), wb(2, boltccl::TensorCommWorker::kUnboundedAdmission, true);
     const std::size_t n = c.total / kElem4;
-    std::pair<tbccl::ErrorCode, tbccl::ErrorCode> codes{tbccl::ErrorCode::Success, tbccl::ErrorCode::Success};
+    std::pair<boltccl::ErrorCode, boltccl::ErrorCode> codes{boltccl::ErrorCode::Success, boltccl::ErrorCode::Success};
     for (int round = 0; round < rounds; ++round)
     {
         std::vector<std::uint8_t> root_primary(c.total), root_scratch(c.total, 0), peer_buf(c.total), expect(c.total);
@@ -1290,17 +1290,17 @@ std::pair<tbccl::ErrorCode, tbccl::ErrorCode> run_allreduce_over_link(bool lease
         std::atomic<int> fatal_a{0}, fatal_b{0};
         const std::function<void(const std::string &)> fa = [&](const std::string &why) { fatal_a.fetch_add(1); wa.abort(why); ta.abort(why); };
         const std::function<void(const std::string &)> fb = [&](const std::string &why) { fatal_b.fetch_add(1); wb.abort(why); tb.abort(why); };
-        tbccl::ErrorCode ra = tbccl::ErrorCode::Success, rb = tbccl::ErrorCode::Success;
+        boltccl::ErrorCode ra = boltccl::ErrorCode::Success, rb = boltccl::ErrorCode::Success;
         std::thread peer([&] {
-            try { tbccl::detail::run_n2_all_reduce_pipeline(wb, tb, false, peer_be, peer_be, c.total, c.chunk, kElem4, nullptr, "all_reduce", fb); }
-            catch (const tbccl::Error &e) { rb = e.code(); }
+            try { boltccl::detail::run_n2_all_reduce_pipeline(wb, tb, false, peer_be, peer_be, c.total, c.chunk, kElem4, nullptr, "all_reduce", fb); }
+            catch (const boltccl::Error &e) { rb = e.code(); }
         });
-        try { tbccl::detail::run_n2_all_reduce_pipeline(wa, ta, true, root_scratch_be, root_primary_be, c.total, c.chunk, kElem4, reduce, "all_reduce", fa); }
-        catch (const tbccl::Error &e) { ra = e.code(); }
+        try { boltccl::detail::run_n2_all_reduce_pipeline(wa, ta, true, root_scratch_be, root_primary_be, c.total, c.chunk, kElem4, reduce, "all_reduce", fa); }
+        catch (const boltccl::Error &e) { ra = e.code(); }
         peer.join();
         codes = {ra, rb};
         if (fail_commit_at != static_cast<std::size_t>(-1)) return codes;
-        INV(ra == tbccl::ErrorCode::Success && rb == tbccl::ErrorCode::Success);
+        INV(ra == boltccl::ErrorCode::Success && rb == boltccl::ErrorCode::Success);
         INV(root_primary == expect);
         INV(peer_buf == expect);
         INV(fatal_a == 0 && fatal_b == 0);
@@ -1312,7 +1312,7 @@ std::pair<tbccl::ErrorCode, tbccl::ErrorCode> run_allreduce_over_link(bool lease
 
 static void test_all_reduce_recv_ahead_over_link()
 {
-    ::setenv("TBCCL_ALLREDUCE_RECV_AHEAD", "2", 1); // read once, at the first all_reduce of the process
+    ::setenv("BOLTCCL_ALLREDUCE_RECV_AHEAD", "2", 1); // read once, at the first all_reduce of the process
     const std::size_t none = static_cast<std::size_t>(-1);
     const AllReduceCase a{3 * (2u << 20) + 28672, 2u << 20}, b{8 * 524800, 524800};
     for (bool leased : {false, true})
@@ -1325,17 +1325,17 @@ static void test_all_reduce_recv_ahead_over_link()
 }
 
 // R1+P together with send-ahead (S1a): the root's result goes back as ONE staged send request while two receives are posted on the same channel, at the default 4096-byte slots. The
-// switches are read once per process at the first all_reduce, so this test needs its own process with TBCCL_ALLREDUCE_SEND_AHEAD=1 in the environment (a ctest entry does that); in the
+// switches are read once per process at the first all_reduce, so this test needs its own process with BOLTCCL_ALLREDUCE_SEND_AHEAD=1 in the environment (a ctest entry does that); in the
 // ordinary sweep it declines, so that it cannot pass without the switch having taken effect.
 static void test_all_reduce_send_ahead_over_link()
 {
-    const char *v = std::getenv("TBCCL_ALLREDUCE_SEND_AHEAD");
+    const char *v = std::getenv("BOLTCCL_ALLREDUCE_SEND_AHEAD");
     if (v == nullptr || std::string(v) != "1")
     {
-        std::printf("all_reduce_send_ahead_over_link: skipped (needs its own process with TBCCL_ALLREDUCE_SEND_AHEAD=1)\n");
+        std::printf("all_reduce_send_ahead_over_link: skipped (needs its own process with BOLTCCL_ALLREDUCE_SEND_AHEAD=1)\n");
         return;
     }
-    ::setenv("TBCCL_ALLREDUCE_RECV_AHEAD", "2", 1);
+    ::setenv("BOLTCCL_ALLREDUCE_RECV_AHEAD", "2", 1);
     const std::size_t none = static_cast<std::size_t>(-1);
     const AllReduceCase a{3 * (2u << 20) + 28672, 2u << 20}, b{8 * 524800, 524800};
     for (bool leased : {false, true})
@@ -1349,14 +1349,14 @@ static void test_all_reduce_send_ahead_over_link()
 
 static void test_all_reduce_recv_ahead_commit_failure_over_link()
 {
-    ::setenv("TBCCL_ALLREDUCE_RECV_AHEAD", "2", 1);
+    ::setenv("BOLTCCL_ALLREDUCE_RECV_AHEAD", "2", 1);
     const AllReduceCase a{3 * (2u << 20) + 28672, 2u << 20};
     for (bool leased : {false, true})
     {
         g_current = std::string("all_reduce commit failure over the link, leased=") + (leased ? "1" : "0");
         const auto codes = run_allreduce_over_link(leased, a, 1, (2u << 20) + 5); // the second chunk's commit fails at the root
-        INV(codes.first == tbccl::ErrorCode::DeviceError); // the root reports the device failure, not the abort that followed
-        INV(codes.second != tbccl::ErrorCode::Success);    // the peer's call ended with an error (the abort reached it), it did not hang
+        INV(codes.first == boltccl::ErrorCode::DeviceError); // the root reports the device failure, not the abort that followed
+        INV(codes.second != boltccl::ErrorCode::Success);    // the peer's call ended with an error (the abort reached it), it did not hang
     }
 }
 

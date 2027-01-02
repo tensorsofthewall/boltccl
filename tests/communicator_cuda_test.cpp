@@ -1,14 +1,14 @@
 // Correctness tests for the external CUDA memory provider
-// (benchmarks/tensor/cuda_external_async_backend.{hpp,cu}, registered via
-// benchmarks/tensor/cuda_memory_provider.{hpp,cu}) behind the public
-// tbccl::Communicator API. Only built/run when TBCCL_ENABLE_CUDA is on and only
+// (src/cuda/cuda_external_async_backend.{hpp,cu}, registered via
+// src/cuda/cuda_memory_provider.cu) behind the public
+// boltccl::Communicator API. Only built/run when BOLTCCL_ENABLE_CUDA is on and only
 // meaningful with a real CUDA device.
 
-#include "tensor/cuda_external_async_backend.hpp"
+#include "cuda_external_async_backend.hpp"
 #include "tensor/cuda_reduce_backend.hpp" // cuda_copy_host_to_device/device_to_host helpers
 
-#include <tbccl/communicator.hpp>
-#include <tbccl/cuda_support.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/cuda_support.hpp>
 
 #include <cuda_runtime.h>
 
@@ -41,20 +41,20 @@ constexpr std::uint16_t kBasePort = 29300;
 
 void run_pair(
     std::uint16_t port,
-    const std::function<void(tbccl::Communicator &)> &rank0_fn,
-    const std::function<void(tbccl::Communicator &)> &rank1_fn)
+    const std::function<void(boltccl::Communicator &)> &rank0_fn,
+    const std::function<void(boltccl::Communicator &)> &rank1_fn)
 {
-    tbccl::CommunicatorOptions opts0;
+    boltccl::CommunicatorOptions opts0;
     opts0.rank = 0;
     opts0.peers = {{"127.0.0.1", port}, {"127.0.0.1", static_cast<std::uint16_t>(port + 1)}};
-    tbccl::CommunicatorOptions opts1 = opts0;
+    boltccl::CommunicatorOptions opts1 = opts0;
     opts1.rank = 1;
 
     std::exception_ptr err0, err1;
     std::thread t1([&] {
         try
         {
-            auto comm1 = tbccl::Communicator::create(opts1);
+            auto comm1 = boltccl::Communicator::create(opts1);
             rank1_fn(*comm1);
         }
         catch (...)
@@ -65,7 +65,7 @@ void run_pair(
 
     try
     {
-        auto comm0 = tbccl::Communicator::create(opts0);
+        auto comm0 = boltccl::Communicator::create(opts0);
         rank0_fn(*comm0);
     }
     catch (...)
@@ -87,28 +87,28 @@ void test_external_cuda_pointer_ownership_and_roundtrip()
     const std::size_t count = 65536;
     const std::size_t bytes = count * sizeof(std::int32_t);
 
-    // Allocated OUTSIDE any TBCCL provider -- proves TBCCL can wrap, use,
+    // Allocated OUTSIDE any BoltCCL provider -- proves BoltCCL can wrap, use,
     // and never free this pointer.
     void *device_ptr = nullptr;
     check_cuda(cudaMalloc(&device_ptr, bytes), "cudaMalloc (external test buffer)");
 
     std::vector<std::int32_t> host_src(count), host_dst(count, 0);
     for (std::size_t i = 0; i < count; ++i) host_src[i] = static_cast<std::int32_t>(i * 7 - 3);
-    tbccl_bench::tensor::cuda_copy_host_to_device(host_src.data(), device_ptr, bytes);
+    boltccl_bench::tensor::cuda_copy_host_to_device(host_src.data(), device_ptr, bytes);
 
     {
         std::vector<std::int32_t> recv_buf(count, 0);
         run_pair(
             kBasePort,
-            [&](tbccl::Communicator &comm) {
-                tbccl::BufferView view{tbccl::MemoryKind::Cuda, device_ptr, bytes, 0};
-                auto work = comm.send(view, count, tbccl::DataType::Int32, 1);
+            [&](boltccl::Communicator &comm) {
+                boltccl::BufferView view{boltccl::MemoryKind::Cuda, device_ptr, bytes, 0};
+                auto work = comm.send(view, count, boltccl::DataType::Int32, 1);
                 work.wait();
                 expect(!work.has_error(), "CUDA external sender must not error: " + work.error());
             },
-            [&](tbccl::Communicator &comm) {
-                tbccl::BufferView view{tbccl::MemoryKind::Host, recv_buf.data(), bytes, 0};
-                auto work = comm.recv(view, count, tbccl::DataType::Int32, 0);
+            [&](boltccl::Communicator &comm) {
+                boltccl::BufferView view{boltccl::MemoryKind::Host, recv_buf.data(), bytes, 0};
+                auto work = comm.recv(view, count, boltccl::DataType::Int32, 0);
                 work.wait();
                 expect(!work.has_error(), "host receiver must not error: " + work.error());
             });
@@ -123,20 +123,20 @@ void test_external_cuda_pointer_ownership_and_roundtrip()
 
         run_pair(
             kBasePort + 2,
-            [&](tbccl::Communicator &comm) {
-                tbccl::BufferView view{tbccl::MemoryKind::Cuda, device_ptr, bytes, 0};
-                auto work = comm.recv(view, count, tbccl::DataType::Int32, 1);
+            [&](boltccl::Communicator &comm) {
+                boltccl::BufferView view{boltccl::MemoryKind::Cuda, device_ptr, bytes, 0};
+                auto work = comm.recv(view, count, boltccl::DataType::Int32, 1);
                 work.wait();
                 expect(!work.has_error(), "CUDA external receiver must not error: " + work.error());
             },
-            [&](tbccl::Communicator &comm) {
-                tbccl::BufferView view{tbccl::MemoryKind::Host, host_src2.data(), bytes, 0};
-                auto work = comm.send(view, count, tbccl::DataType::Int32, 0);
+            [&](boltccl::Communicator &comm) {
+                boltccl::BufferView view{boltccl::MemoryKind::Host, host_src2.data(), bytes, 0};
+                auto work = comm.send(view, count, boltccl::DataType::Int32, 0);
                 work.wait();
                 expect(!work.has_error(), "host sender must not error: " + work.error());
             });
 
-        tbccl_bench::tensor::cuda_copy_device_to_host(device_ptr, host_dst.data(), bytes);
+        boltccl_bench::tensor::cuda_copy_device_to_host(device_ptr, host_dst.data(), bytes);
         expect(std::memcmp(host_src2.data(), host_dst.data(), bytes) == 0, "host -> CUDA external must reproduce exact bytes (GPU readback)");
 
         // GPU consumer kernel directly over the received device buffer,
@@ -144,9 +144,9 @@ void test_external_cuda_pointer_ownership_and_roundtrip()
         // correctness).
         void *consumer_out = nullptr;
         check_cuda(cudaMalloc(&consumer_out, bytes), "cudaMalloc (consumer output)");
-        tbccl_bench::tensor::cuda_external_launch_consumer_double_i32(device_ptr, consumer_out, count, nullptr);
+        boltccl_bench::tensor::cuda_external_launch_consumer_double_i32(device_ptr, consumer_out, count, nullptr);
         std::vector<std::int32_t> consumer_host(count);
-        tbccl_bench::tensor::cuda_copy_device_to_host(consumer_out, consumer_host.data(), bytes);
+        boltccl_bench::tensor::cuda_copy_device_to_host(consumer_out, consumer_host.data(), bytes);
         for (std::size_t i = 0; i < count; ++i)
         {
             const std::int32_t expected = static_cast<std::int32_t>(static_cast<std::uint32_t>(host_src2[i]) * 2u);
@@ -182,26 +182,26 @@ void test_delayed_producer_stream_dependency()
     // Launch a kernel that busy-spins substantially before writing
     // `written_value`, on its own stream, WITHOUT synchronizing --
     // submission to Communicator::send() happens immediately after,
-    // while the kernel is (almost certainly) still spinning. If TBCCL's
+    // while the kernel is (almost certainly) still spinning. If BoltCCL's
     // stream-wait mechanism is broken (e.g. ignores the supplied
     // stream), the D2H would very likely race ahead and read the
     // zeroed buffer instead of written_value.
-    void *producer_stream = tbccl_bench::tensor::cuda_external_test_launch_delayed_write_i32(
+    void *producer_stream = boltccl_bench::tensor::cuda_external_test_launch_delayed_write_i32(
         device_ptr, count, written_value, /*spin_iterations=*/30'000'000ull);
 
     std::vector<std::int32_t> recv_buf(count, -1);
     run_pair(
         kBasePort + 10,
-        [&](tbccl::Communicator &comm) {
-            tbccl::BufferView view{tbccl::MemoryKind::Cuda, device_ptr, bytes, 0};
-            tbccl::ExecutionContext ctx{tbccl::ExecutionContextKind::CudaStream, producer_stream};
-            auto work = comm.send(view, count, tbccl::DataType::Int32, 1, ctx);
+        [&](boltccl::Communicator &comm) {
+            boltccl::BufferView view{boltccl::MemoryKind::Cuda, device_ptr, bytes, 0};
+            boltccl::ExecutionContext ctx{boltccl::ExecutionContextKind::CudaStream, producer_stream};
+            auto work = comm.send(view, count, boltccl::DataType::Int32, 1, ctx);
             work.wait();
             expect(!work.has_error(), "delayed-producer sender must not error: " + work.error());
         },
-        [&](tbccl::Communicator &comm) {
-            tbccl::BufferView view{tbccl::MemoryKind::Host, recv_buf.data(), bytes, 0};
-            auto work = comm.recv(view, count, tbccl::DataType::Int32, 0);
+        [&](boltccl::Communicator &comm) {
+            boltccl::BufferView view{boltccl::MemoryKind::Host, recv_buf.data(), bytes, 0};
+            auto work = comm.recv(view, count, boltccl::DataType::Int32, 0);
             work.wait();
             expect(!work.has_error(), "delayed-producer receiver must not error: " + work.error());
         });
@@ -212,7 +212,7 @@ void test_delayed_producer_stream_dependency()
                "stream dependency not enforced: expected delayed write to be visible, got stale/zero data at i=" + std::to_string(i));
     }
 
-    tbccl_bench::tensor::cuda_external_test_destroy_stream(producer_stream);
+    boltccl_bench::tensor::cuda_external_test_destroy_stream(producer_stream);
     check_cuda(cudaFree(device_ptr), "cudaFree (delayed producer test buffer)");
     std::cout << "[PASS] test_delayed_producer_stream_dependency\n";
 }
@@ -230,28 +230,28 @@ void test_cuda_host_all_reduce()
     check_cuda(cudaMalloc(&device_ptr, bytes), "cudaMalloc (allreduce test buffer)");
     std::vector<float> cuda_local(count);
     for (std::size_t i = 0; i < count; ++i) cuda_local[static_cast<std::size_t>(i)] = static_cast<float>(i) * 2.0f + 1.0f;
-    tbccl_bench::tensor::cuda_copy_host_to_device(cuda_local.data(), device_ptr, bytes);
+    boltccl_bench::tensor::cuda_copy_host_to_device(cuda_local.data(), device_ptr, bytes);
 
     std::vector<float> host_local(count);
     for (std::size_t i = 0; i < count; ++i) host_local[static_cast<std::size_t>(i)] = static_cast<float>(i) * -0.5f + 4.0f;
 
     run_pair(
         kBasePort + 20,
-        [&](tbccl::Communicator &comm) {
-            tbccl::BufferView view{tbccl::MemoryKind::Cuda, device_ptr, bytes, 0};
-            auto work = comm.all_reduce(view, view, count, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+        [&](boltccl::Communicator &comm) {
+            boltccl::BufferView view{boltccl::MemoryKind::Cuda, device_ptr, bytes, 0};
+            auto work = comm.all_reduce(view, view, count, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
             work.wait();
             expect(!work.has_error(), "CUDA rank0 (root) all_reduce must not error: " + work.error());
         },
-        [&](tbccl::Communicator &comm) {
-            tbccl::BufferView view{tbccl::MemoryKind::Host, host_local.data(), bytes, 0};
-            auto work = comm.all_reduce(view, view, count, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+        [&](boltccl::Communicator &comm) {
+            boltccl::BufferView view{boltccl::MemoryKind::Host, host_local.data(), bytes, 0};
+            auto work = comm.all_reduce(view, view, count, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
             work.wait();
             expect(!work.has_error(), "host rank1 all_reduce must not error: " + work.error());
         });
 
     std::vector<float> cuda_result(count);
-    tbccl_bench::tensor::cuda_copy_device_to_host(device_ptr, cuda_result.data(), bytes);
+    boltccl_bench::tensor::cuda_copy_device_to_host(device_ptr, cuda_result.data(), bytes);
 
     for (std::size_t i = 0; i < count; ++i)
     {
@@ -268,7 +268,7 @@ void test_cuda_host_all_reduce()
 
 int main()
 {
-    tbccl::register_cuda_support();
+    boltccl::register_cuda_support();
     try
     {
         test_external_cuda_pointer_ownership_and_roundtrip();

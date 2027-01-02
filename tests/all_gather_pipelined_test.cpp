@@ -1,5 +1,5 @@
-#include <tbccl/collectives.hpp>
-#include <tbccl/tcp_world.hpp>
+#include <boltccl/collectives.hpp>
+#include <boltccl/tcp_world.hpp>
 
 #include "all_gather_internal.hpp"
 #include "ring_executor.hpp"
@@ -14,18 +14,18 @@
 #include <thread>
 #include <vector>
 
-using tbccl_test::deterministic_buffer;
-using tbccl_test::expect;
-using tbccl_test::join_and_check;
-using tbccl_test::make_local_peers;
-using tbccl_test::make_options;
-using tbccl_test::run_rank;
+using boltccl_test::deterministic_buffer;
+using boltccl_test::expect;
+using boltccl_test::join_and_check;
+using boltccl_test::make_local_peers;
+using boltccl_test::make_options;
+using boltccl_test::run_rank;
 
-using tbccl::detail::all_gather_pipelined;
-using tbccl::detail::all_gather_reference;
-using tbccl::detail::all_gather_ring;
-using tbccl::detail::RingExecutorAccess;
-using tbccl::detail::RingExecutorStats;
+using boltccl::detail::all_gather_pipelined;
+using boltccl::detail::all_gather_reference;
+using boltccl::detail::all_gather_ring;
+using boltccl::detail::RingExecutorAccess;
+using boltccl::detail::RingExecutorStats;
 
 namespace
 {
@@ -63,7 +63,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers, timeout_ms),
-                [rank, bytes_per_rank, chunk_bytes](tbccl::World &world)
+                [rank, bytes_per_rank, chunk_bytes](boltccl::World &world)
                 {
                     const std::size_t size2 = world.size();
                     const auto send = deterministic_buffer(
@@ -203,7 +203,7 @@ namespace
         {
             threads.emplace_back(
                 run_rank, make_options(rank, peers),
-                [](tbccl::World &world)
+                [](boltccl::World &world)
                 {
                     std::vector<std::uint8_t> send(64, 1);
                     std::vector<std::uint8_t> recv(64 * 3, 0);
@@ -263,7 +263,7 @@ namespace
 
         threads.emplace_back(
             run_rank, make_options(0, peers),
-            [](tbccl::World &world)
+            [](boltccl::World &world)
             {
                 std::vector<std::uint8_t> send(64, 9);
                 std::vector<std::uint8_t> recv(64, 0);
@@ -321,7 +321,7 @@ namespace
         {
             threads.emplace_back(
                 run_rank, make_options(rank, peers, 20000),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     const std::size_t size2 = world.size();
                     const std::size_t total = size2 * kBytesPerRank;
@@ -394,7 +394,7 @@ namespace
         {
             threads.emplace_back(
                 run_rank, make_options(rank, peers, 20000),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     const std::size_t size2 = world.size();
                     const std::size_t total = size2 * kBytesPerRank;
@@ -428,7 +428,7 @@ namespace
                             "mixed-sequencing output mismatch, iteration " +
                                 std::to_string(i));
 
-                        tbccl::barrier(world);
+                        boltccl::barrier(world);
                     }
 
                     const RingExecutorStats stats =
@@ -468,7 +468,7 @@ namespace
         {
             threads.emplace_back(
                 run_rank, make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     expect(
                         RingExecutorAccess::stats(world)

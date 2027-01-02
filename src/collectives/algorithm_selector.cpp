@@ -3,7 +3,7 @@
 #include <cstdlib>
 #include <stdexcept>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 namespace
 {
@@ -28,11 +28,11 @@ namespace
         switch (kind)
         {
         case CollectiveKind::AllGather:
-            return "TBCCL_ALL_GATHER_ALGORITHM";
+            return "BOLTCCL_ALL_GATHER_ALGORITHM";
         case CollectiveKind::ReduceScatter:
-            return "TBCCL_REDUCE_SCATTER_ALGORITHM";
+            return "BOLTCCL_REDUCE_SCATTER_ALGORITHM";
         case CollectiveKind::AllReduce:
-            return "TBCCL_ALL_REDUCE_ALGORITHM";
+            return "BOLTCCL_ALL_REDUCE_ALGORITHM";
         }
 
         return "";
@@ -225,9 +225,9 @@ namespace
             return parse_algorithm_mode(per_collective_name, value);
         }
 
-        if (const char *value = std::getenv("TBCCL_ALGORITHM"))
+        if (const char *value = std::getenv("BOLTCCL_ALGORITHM"))
         {
-            return parse_algorithm_mode("TBCCL_ALGORITHM", value);
+            return parse_algorithm_mode("BOLTCCL_ALGORITHM", value);
         }
 
         return AlgorithmMode::Auto;
@@ -345,4 +345,4 @@ namespace
                 SelectionReason::AutoRingThreshold};
     }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

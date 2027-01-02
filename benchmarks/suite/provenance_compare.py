@@ -1,6 +1,6 @@
 """Build identity of a run, and what two identities say about each other.
 
-A record carries the identity of what produced it in three places: the benchmark's executable hash and build commit, each host's TBCCL build (package, C ABI and wire versions), and for
+A record carries the identity of what produced it in three places: the benchmark's executable hash and build commit, each host's BoltCCL build (package, C ABI and wire versions), and for
 framework workloads `environment.providers` (provider and framework versions, the SHA-256 of the compiled extension an adapter wheel bundles, the hashes of the workload scripts).
 Two identities are compared field by field into exactly three states, never two: **matching** (both sides recorded the same value), **different** (both recorded, and they differ) and
 **unknown** (at least one side did not record it). Unknown is not a match: a comparison between builds that were never identified must not read as a comparison between the same build.
@@ -32,10 +32,10 @@ def identity_from_records(records) -> dict:
         for h in e.get("hosts") or []:
             hb = h.get("build") or {}
             role = _host_role(h.get("host_id"))
-            put(f"tbccl.{role}.package_version", hb.get("tbccl_package_version"))
-            put(f"tbccl.{role}.c_abi", hb.get("c_abi"))
-            put(f"tbccl.{role}.wire_protocol", hb.get("wire_protocol"))
-            put(f"tbccl.{role}.executable_sha256", hb.get("executable_sha256"))
+            put(f"boltccl.{role}.package_version", hb.get("boltccl_package_version"))
+            put(f"boltccl.{role}.c_abi", hb.get("c_abi"))
+            put(f"boltccl.{role}.wire_protocol", hb.get("wire_protocol"))
+            put(f"boltccl.{role}.executable_sha256", hb.get("executable_sha256"))
         for p in e.get("providers") or []:
             pid, role = p.get("provider_id"), _host_role(p.get("host"))
             if p.get("status") != "available":
@@ -66,14 +66,14 @@ def compare_identity(baseline: dict, candidate: dict) -> dict:
     return out
 
 
-COMPONENT_TBCCL, COMPONENT_ADAPTER, COMPONENT_FRAMEWORK, COMPONENT_OTHER = "the TBCCL build", "the benchmark provider or adapter", "the framework", "other recorded software"
+COMPONENT_BOLTCCL, COMPONENT_ADAPTER, COMPONENT_FRAMEWORK, COMPONENT_OTHER = "the BoltCCL build", "the benchmark provider or adapter", "the framework", "other recorded software"
 _FRAMEWORK_KEYS = {"torch", "vllm", "vllm-metal", "mlx", "mlx-lm", "exo", "transformers", "psutil", "cuda", "jax"}
 
 
 def component_of(fact: str) -> str:
     """The component a recorded fact belongs to. A new adapter wheel changes its version, its compiled extension and usually its scripts together: those are one component, the adapter."""
-    if fact.startswith(("executable.", "tbccl.")) or fact in ("tbccl", "wire_protocol", "c_abi"):
-        return COMPONENT_TBCCL
+    if fact.startswith(("executable.", "boltccl.")) or fact in ("boltccl", "wire_protocol", "c_abi"):
+        return COMPONENT_BOLTCCL
     if fact.startswith("provider."):
         return COMPONENT_FRAMEWORK if ".framework." in fact else COMPONENT_ADAPTER
     return COMPONENT_FRAMEWORK if fact.split(".")[0].lower() in _FRAMEWORK_KEYS else COMPONENT_OTHER

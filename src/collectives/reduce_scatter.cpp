@@ -1,4 +1,4 @@
-#include <tbccl/collectives.hpp>
+#include <boltccl/collectives.hpp>
 
 #include "algorithm_selector.hpp"
 #include "reduce_scatter_internal.hpp"
@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace tbccl
+namespace boltccl
 {
 
     void reduce_scatter(
@@ -46,9 +46,9 @@ namespace tbccl
         }
     }
 
-} // namespace tbccl
+} // namespace boltccl
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 namespace
 {
@@ -188,4 +188,4 @@ namespace
         });
     }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

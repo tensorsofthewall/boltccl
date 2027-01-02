@@ -1,4 +1,4 @@
-"""Campaign report data for B6 (Exo pipeline-parallel inference: MlxTbccl through exo-tbccl against MlxRing): tables (CSV) and static figures from the runs (tiers) of a campaign.
+"""Campaign report data for B6 (Exo pipeline-parallel inference: MlxBoltccl through exo-boltccl against MlxRing): tables (CSV) and static figures from the runs (tiers) of a campaign.
 
     python3 -m benchmarks.suite.reporting.b6 RESULTS_DIR CAMPAIGN [--out DIR] [--exclude TEXT] [--include-tier PREFIX]
 
@@ -191,7 +191,7 @@ def spread(values):
 
 
 def ab_rows(cells):
-    """MlxTbccl against MlxRing per cell and identical placement, from the per-lifecycle medians. 'Not compared' says why instead of a number."""
+    """MlxBoltccl against MlxRing per cell and identical placement, from the per-lifecycle medians. 'Not compared' says why instead of a number."""
     groups = defaultdict(lambda: defaultdict(list))
     for c in cells:
         if c.get("variant", "default") != "default":  # a fast-path variant never enters the baseline comparison
@@ -201,23 +201,23 @@ def ab_rows(cells):
     for (placement, prompt, o), by in sorted(groups.items()):
         for metric in ("ttft", "tpot", "e2e"):
             row = {"placement": placement, "prompt": prompt, "output_tokens_cfg": o, "metric": metric}
-            lives = {b: [c[f"{metric}_p50_ms"] for c in by.get(b, []) if c.get(f"{metric}_p50_ms") is not None] for b in ("MlxRing", "MlxTbccl")}
-            row.update({"ring_lifecycles": len(lives["MlxRing"]), "tbccl_lifecycles": len(lives["MlxTbccl"])})
+            lives = {b: [c[f"{metric}_p50_ms"] for c in by.get(b, []) if c.get(f"{metric}_p50_ms") is not None] for b in ("MlxRing", "MlxBoltccl")}
+            row.update({"ring_lifecycles": len(lives["MlxRing"]), "boltccl_lifecycles": len(lives["MlxBoltccl"])})
             if min(len(v) for v in lives.values()) < MIN_LIFECYCLES:
                 row["not_compared"] = f"fewer than {MIN_LIFECYCLES} lifecycles on a side with this placement"
                 out.append(row)
                 continue
-            a, b = pystats.median(lives["MlxRing"]), pystats.median(lives["MlxTbccl"])
-            sp = max(spread(lives["MlxRing"]) or 1.0, spread(lives["MlxTbccl"]) or 1.0)
+            a, b = pystats.median(lives["MlxRing"]), pystats.median(lives["MlxBoltccl"])
+            sp = max(spread(lives["MlxRing"]) or 1.0, spread(lives["MlxBoltccl"]) or 1.0)
             ratio = b / a
-            row.update({"ring_p50_ms": a, "tbccl_p50_ms": b, "ratio_tbccl_over_ring": ratio, "lifecycle_spread_max": sp,
+            row.update({"ring_p50_ms": a, "boltccl_p50_ms": b, "ratio_boltccl_over_ring": ratio, "lifecycle_spread_max": sp,
                         "exceeds_variation": bool(abs(ratio - 1.0) > max(sp - 1.0, SPREAD_RATIO - 1.0))})
             out.append(row)
     return out
 
 
 def variant_rows(cells):
-    """Each experimental variant of MlxTbccl against the default MlxTbccl lifecycles (and MlxRing as the reference) per identical placement and cell, from per-lifecycle medians; fewer than two
+    """Each experimental variant of MlxBoltccl against the default MlxBoltccl lifecycles (and MlxRing as the reference) per identical placement and cell, from per-lifecycle medians; fewer than two
     lifecycles on either side of a comparison is 'not compared'."""
     groups = defaultdict(lambda: defaultdict(list))
     for c in cells:
@@ -269,9 +269,9 @@ def sampler_series(run_dir, r):
     for p in sorted(rd.glob("rank*.stdout")):
         rows = []
         for line in p.read_text(errors="replace").splitlines():
-            if line.startswith("TBCCL_EXO_SAMPLE "):
+            if line.startswith("BOLTCCL_EXO_SAMPLE "):
                 try:
-                    rows.append(json.loads(line[len("TBCCL_EXO_SAMPLE "):]))
+                    rows.append(json.loads(line[len("BOLTCCL_EXO_SAMPLE "):]))
                 except ValueError:
                     continue
         if rows:
@@ -335,15 +335,15 @@ def resource_ab(rows):
         groups[(x["placement"], x["host"])][x["backend"]].append(x)
     out = []
     for (placement, host), by in sorted(groups.items()):
-        row = {"placement": placement, "host": host, "ring_lifecycles": len(by.get("MlxRing", [])), "tbccl_lifecycles": len(by.get("MlxTbccl", []))}
-        if min(row["ring_lifecycles"], row["tbccl_lifecycles"]) < MIN_LIFECYCLES:
+        row = {"placement": placement, "host": host, "ring_lifecycles": len(by.get("MlxRing", [])), "boltccl_lifecycles": len(by.get("MlxBoltccl", []))}
+        if min(row["ring_lifecycles"], row["boltccl_lifecycles"]) < MIN_LIFECYCLES:
             row["not_compared"] = f"fewer than {MIN_LIFECYCLES} lifecycles on a side with this placement"
             out.append(row)
             continue
         for key in ("cpu_seconds_per_output_token", "link_bytes_per_output_token", "process_cpu_percent_median"):
             a = pystats.median(x[key] for x in by["MlxRing"] if x.get(key) is not None)
-            b = pystats.median(x[key] for x in by["MlxTbccl"] if x.get(key) is not None)
-            row.update({f"ring_{key}": a, f"tbccl_{key}": b, f"{key}_ratio": b / a if a else None})
+            b = pystats.median(x[key] for x in by["MlxBoltccl"] if x.get(key) is not None)
+            row.update({f"ring_{key}": a, f"boltccl_{key}": b, f"{key}_ratio": b / a if a else None})
         out.append(row)
     return out
 
@@ -372,17 +372,17 @@ def figures(out, ab):
     except ImportError:
         return []
     made = []
-    rows = [r for r in ab if r.get("ratio_tbccl_over_ring") and r["metric"] == "tpot"]
+    rows = [r for r in ab if r.get("ratio_boltccl_over_ring") and r["metric"] == "tpot"]
     if rows:
         out.mkdir(parents=True, exist_ok=True)
         fig, ax = plt.subplots(figsize=(7, 4))
         for placement in sorted({r["placement"] for r in rows}):
-            pts = sorted((r["output_tokens_cfg"], r["prompt"], r["ratio_tbccl_over_ring"]) for r in rows if r["placement"] == placement)
+            pts = sorted((r["output_tokens_cfg"], r["prompt"], r["ratio_boltccl_over_ring"]) for r in rows if r["placement"] == placement)
             ax.plot(range(len(pts)), [p[2] for p in pts], marker="o", label=placement)
             ax.set_xticks(range(len(pts)))
             ax.set_xticklabels([f"{p[1]}/o{p[0]}" for p in pts], rotation=60, fontsize=7)
         ax.axhline(1.0, color="gray", lw=0.8)
-        ax.set_ylabel("TPOT, MlxTbccl / MlxRing (median of lifecycle medians)")
+        ax.set_ylabel("TPOT, MlxBoltccl / MlxRing (median of lifecycle medians)")
         ax.set_title("Exo decode time per output token, by placement")
         ax.legend(fontsize=7)
         fig.tight_layout()

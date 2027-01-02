@@ -1,10 +1,10 @@
 #!/bin/bash
-# Driver for communicator_cuda_stream_chunk_test: starts the two ranks as separate processes on one GPU, each with its own TBCCL_STAGED_CHUNK_BYTES.
+# Driver for communicator_cuda_stream_chunk_test: starts the two ranks as separate processes on one GPU, each with its own BOLTCCL_STAGED_CHUNK_BYTES.
 #   communicator_cuda_stream_chunk_test.sh <test-binary> <rank0 setting|-> <rank1 setting|-> [scenarios]
 # "-" leaves the variable unset for that rank.
 # Exit status: 0 both ranks passed, 1 a rank failed (the other is then terminated), 2 no usable port was found.
-# Test seams (used by communicator_cuda_stream_chunk_driver_test.sh): TBCCL_STREAM_TEST_PORT_RANGE=<lo>:<hi> restricts the candidate base ports,
-# TBCCL_STREAM_TEST_PORT_ATTEMPTS bounds the search, TBCCL_STREAM_TEST_PRINT_PORT=1 prints the chosen port and exits.
+# Test seams (used by communicator_cuda_stream_chunk_driver_test.sh): BOLTCCL_STREAM_TEST_PORT_RANGE=<lo>:<hi> restricts the candidate base ports,
+# BOLTCCL_STREAM_TEST_PORT_ATTEMPTS bounds the search, BOLTCCL_STREAM_TEST_PRINT_PORT=1 prints the chosen port and exits.
 set -u
 bin=${1:-}; s0=${2:-}; s1=${3:-}; scenarios=${4:-zero,producer,delayed,outstanding,war,repeated,collectives,abort}
 
@@ -25,10 +25,10 @@ def ephemeral_floor():
         return 32768
 
 lo, hi = 20000, ephemeral_floor() - 1002
-rng = os.environ.get("TBCCL_STREAM_TEST_PORT_RANGE")
+rng = os.environ.get("BOLTCCL_STREAM_TEST_PORT_RANGE")
 if rng:
     lo, hi = (int(x) for x in rng.split(":"))
-attempts = int(os.environ.get("TBCCL_STREAM_TEST_PORT_ATTEMPTS", "500"))
+attempts = int(os.environ.get("BOLTCCL_STREAM_TEST_PORT_ATTEMPTS", "500"))
 if hi <= lo or lo < 1 or hi + 1001 > 65535:
     sys.exit("no usable base port range [%d, %d) below the ephemeral range" % (lo, hi))
 for _ in range(attempts):
@@ -51,7 +51,7 @@ sys.exit("no free port set (p, p+1, p+1000, p+1001) found in [%d, %d) after %d a
 PY
 ) || { echo "communicator_cuda_stream_chunk_test.sh: could not select a port" >&2; exit 2; }
 case $port in ''|*[!0-9]*) echo "communicator_cuda_stream_chunk_test.sh: invalid port '$port'" >&2; exit 2;; esac
-if [ "${TBCCL_STREAM_TEST_PRINT_PORT:-}" = 1 ]; then echo "$port"; exit 0; fi
+if [ "${BOLTCCL_STREAM_TEST_PRINT_PORT:-}" = 1 ]; then echo "$port"; exit 0; fi
 if [ -z "$bin" ] || [ -z "$s0" ] || [ -z "$s1" ]; then echo "usage: $0 <test-binary> <rank0 setting|-> <rank1 setting|-> [scenarios]" >&2; exit 2; fi
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/cuda_stream_chunk.XXXXXX") || exit 2
@@ -66,8 +66,8 @@ trap 'exit 1' INT TERM
 
 run() { # rank setting
   # exec: the background process id must be the rank itself, so that killing it really stops the rank
-  if [ "$2" = "-" ]; then exec env -u TBCCL_STAGED_CHUNK_BYTES "$bin" --rank "$1" --port "$port" --scenarios "$scenarios";
-  else exec env TBCCL_STAGED_CHUNK_BYTES="$2" "$bin" --rank "$1" --port "$port" --scenarios "$scenarios"; fi
+  if [ "$2" = "-" ]; then exec env -u BOLTCCL_STAGED_CHUNK_BYTES "$bin" --rank "$1" --port "$port" --scenarios "$scenarios";
+  else exec env BOLTCCL_STAGED_CHUNK_BYTES="$2" "$bin" --rank "$1" --port "$port" --scenarios "$scenarios"; fi
 }
 run 0 "$s0" > "$tmp/r0" 2>&1 &
 p0=$!

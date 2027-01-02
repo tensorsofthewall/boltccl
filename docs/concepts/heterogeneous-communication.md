@@ -15,7 +15,7 @@ Each rank advertises its own capabilities during bootstrap, and they differ:
 - What a rank can reduce or move may differ by memory kind. `Host` and `MetalShared` use the same reductions and support every supported type, and so does `Cuda` once its provider is registered. A rank advertises `Cuda` if a provider was registered before the communicator was created, and `MetalShared` on macOS.
 - A `Cuda` buffer must be CUDA device or managed memory. Page-locked (pinned) host memory is rejected with `invalid_argument:`; pass it as `Host`.
 - 16-bit floating-point sums (Float16, BFloat16) use identical arithmetic on Host and CUDA (widen to float32, add once, round once to nearest even); host and device results agree bit for bit.
-- Capability queries (`Communicator::capabilities()`, `tbcclCommSupportsAllReduce`) answer per rank, memory kind, datatype and operation.
+- Capability queries (`Communicator::capabilities()`, `boltcclCommSupportsAllReduce`) answer per rank, memory kind, datatype and operation.
 
 ## Typical pairing
 

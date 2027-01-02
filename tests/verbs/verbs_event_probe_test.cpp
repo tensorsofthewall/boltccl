@@ -8,7 +8,7 @@
 #include <vector>
 
 using namespace verbs_test;
-using namespace tbccl::probe;
+using namespace boltccl::probe;
 
 namespace
 {

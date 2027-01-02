@@ -1,10 +1,10 @@
 #include "../transport/latency_trace.hpp"
 #include "tensor_comm_worker_probe.hpp"
 #include <stdexcept>
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/error.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/error.hpp>
 
-#include <tbccl/transport.hpp>
+#include <boltccl/transport.hpp>
 
 #include <algorithm>
 #include <limits>
@@ -20,7 +20,7 @@
 #include <thread>
 #include <utility>
 
-namespace tbccl
+namespace boltccl
 {
 
 namespace
@@ -35,7 +35,7 @@ namespace
     // captured log, not a value any caller consumes programmatically.
     bool timing_enabled()
     {
-        static const bool enabled = (std::getenv("TBCCL_ASYNC_TIMING") != nullptr);
+        static const bool enabled = (std::getenv("BOLTCCL_ASYNC_TIMING") != nullptr);
         return enabled;
     }
 
@@ -50,7 +50,7 @@ namespace
     // production topology change without justification).
     bool no_staging_thread_enabled()
     {
-        static const bool enabled = (std::getenv("TBCCL_ASYNC_NO_STAGING_THREAD") != nullptr);
+        static const bool enabled = (std::getenv("BOLTCCL_ASYNC_NO_STAGING_THREAD") != nullptr);
         return enabled;
     }
 
@@ -326,7 +326,7 @@ namespace
     // backend to fill it from the source tensor, publish it as ready.
     //
     // Optional per-chunk timeline timing (same
-    // TBCCL_ASYNC_TIMING gate as the direct path's instrumentation) --
+    // BOLTCCL_ASYNC_TIMING gate as the direct path's instrumentation) --
     // this is what lets a benchmark prove device-copy/network overlap
     // from something other than aggregate throughput, item
     // 73's explicit requirement ("do not claim pipeline overlap from
@@ -361,7 +361,7 @@ namespace
             if (timing)
             {
                 std::fprintf(stderr,
-                    "[tbccl_chunk_timing] stage=source_stage_start chunk=%zu transfer_id=%llu t_us=%.1f\n",
+                    "[boltccl_chunk_timing] stage=source_stage_start chunk=%zu transfer_id=%llu t_us=%.1f\n",
                     i, static_cast<unsigned long long>(request.transfer_id), now_us());
             }
             try
@@ -376,7 +376,7 @@ namespace
             if (timing)
             {
                 std::fprintf(stderr,
-                    "[tbccl_chunk_timing] stage=source_stage_end chunk=%zu transfer_id=%llu t_us=%.1f\n",
+                    "[boltccl_chunk_timing] stage=source_stage_end chunk=%zu transfer_id=%llu t_us=%.1f\n",
                     i, static_cast<unsigned long long>(request.transfer_id), now_us());
             }
 
@@ -428,7 +428,7 @@ namespace
             if (timing)
             {
                 std::fprintf(stderr,
-                    "[tbccl_chunk_timing] stage=network_start chunk=%zu transfer_id=%llu t_us=%.1f\n",
+                    "[boltccl_chunk_timing] stage=network_start chunk=%zu transfer_id=%llu t_us=%.1f\n",
                     i, static_cast<unsigned long long>(request.transfer_id), now_us());
             }
             try
@@ -443,7 +443,7 @@ namespace
             if (timing)
             {
                 std::fprintf(stderr,
-                    "[tbccl_chunk_timing] stage=network_end chunk=%zu transfer_id=%llu t_us=%.1f\n",
+                    "[boltccl_chunk_timing] stage=network_end chunk=%zu transfer_id=%llu t_us=%.1f\n",
                     i, static_cast<unsigned long long>(request.transfer_id), now_us());
             }
 
@@ -476,7 +476,7 @@ namespace
             if (timing)
             {
                 std::fprintf(stderr,
-                    "[tbccl_chunk_timing] stage=network_start chunk=%zu transfer_id=%llu t_us=%.1f\n",
+                    "[boltccl_chunk_timing] stage=network_start chunk=%zu transfer_id=%llu t_us=%.1f\n",
                     i, static_cast<unsigned long long>(request.transfer_id), now_us());
             }
             try
@@ -491,7 +491,7 @@ namespace
             if (timing)
             {
                 std::fprintf(stderr,
-                    "[tbccl_chunk_timing] stage=network_end chunk=%zu transfer_id=%llu t_us=%.1f\n",
+                    "[boltccl_chunk_timing] stage=network_end chunk=%zu transfer_id=%llu t_us=%.1f\n",
                     i, static_cast<unsigned long long>(request.transfer_id), now_us());
             }
 
@@ -572,7 +572,7 @@ namespace
                 return false;
             }
             if (timing)
-                std::fprintf(stderr, "[tbccl_chunk_timing] stage=network_start chunk=%zu transfer_id=%llu t_us=%.1f\n", i, static_cast<unsigned long long>(request.transfer_id), now_us());
+                std::fprintf(stderr, "[boltccl_chunk_timing] stage=network_start chunk=%zu transfer_id=%llu t_us=%.1f\n", i, static_cast<unsigned long long>(request.transfer_id), now_us());
             Posted &tail = ring[(head + count) % 2]; // no allocation and nothing that can throw from here on
             tail.chunk = i;
             tail.slot = slot;
@@ -593,7 +593,7 @@ namespace
                 head = (head + 1) % 2;
                 --count;
                 if (timing)
-                    std::fprintf(stderr, "[tbccl_chunk_timing] stage=network_end chunk=%zu transfer_id=%llu t_us=%.1f\n", i, static_cast<unsigned long long>(request.transfer_id), now_us());
+                    std::fprintf(stderr, "[boltccl_chunk_timing] stage=network_end chunk=%zu transfer_id=%llu t_us=%.1f\n", i, static_cast<unsigned long long>(request.transfer_id), now_us());
                 bool already_failed;
                 {
                     std::lock_guard<std::mutex> lock(progress.mutex);
@@ -655,7 +655,7 @@ namespace
             if (timing)
             {
                 std::fprintf(stderr,
-                    "[tbccl_chunk_timing] stage=dest_stage_start chunk=%zu transfer_id=%llu t_us=%.1f\n",
+                    "[boltccl_chunk_timing] stage=dest_stage_start chunk=%zu transfer_id=%llu t_us=%.1f\n",
                     i, static_cast<unsigned long long>(request.transfer_id), now_us());
             }
             try
@@ -670,7 +670,7 @@ namespace
             if (timing)
             {
                 std::fprintf(stderr,
-                    "[tbccl_chunk_timing] stage=dest_stage_end chunk=%zu transfer_id=%llu t_us=%.1f\n",
+                    "[boltccl_chunk_timing] stage=dest_stage_end chunk=%zu transfer_id=%llu t_us=%.1f\n",
                     i, static_cast<unsigned long long>(request.transfer_id), now_us());
             }
 
@@ -970,7 +970,7 @@ struct TensorCommWorker::Impl
 
             if (timing_enabled())
             {
-                std::fprintf(stderr, "[tbccl_timing] dequeued_us=%.1f transfer_id=%llu\n",
+                std::fprintf(stderr, "[boltccl_timing] dequeued_us=%.1f transfer_id=%llu\n",
                              now_us(), static_cast<unsigned long long>(item.first.transfer_id));
             }
 
@@ -988,7 +988,7 @@ struct TensorCommWorker::Impl
 
     // The direct path. Runs entirely on the network thread (the
     // caller of process_request, i.e. network_loop) -- no staging
-    // thread involvement, no StagingPool, no TBCCL-owned memcpy.
+    // thread involvement, no StagingPool, no BoltCCL-owned memcpy.
     // Measured to remove the two-thread handoff/synchronization cost
     // that dominated the staged path's regression for host<->host
     // transfers.
@@ -1001,7 +1001,7 @@ struct TensorCommWorker::Impl
             const bool timing = timing_enabled();
             if (timing)
             {
-                std::fprintf(stderr, "[tbccl_timing] transport_call_start_us=%.1f transfer_id=%llu\n",
+                std::fprintf(stderr, "[boltccl_timing] transport_call_start_us=%.1f transfer_id=%llu\n",
                              now_us(), static_cast<unsigned long long>(request.transfer_id));
             }
             if (request.direction == TransferDirection::Send)
@@ -1036,14 +1036,14 @@ struct TensorCommWorker::Impl
             }
             if (timing)
             {
-                std::fprintf(stderr, "[tbccl_timing] transport_call_end_us=%.1f transfer_id=%llu\n",
+                std::fprintf(stderr, "[boltccl_timing] transport_call_end_us=%.1f transfer_id=%llu\n",
                              now_us(), static_cast<unsigned long long>(request.transfer_id));
             }
             retire(request.direction);
             detail::TransferWorkAccess::complete_ok(state);
             if (timing)
             {
-                std::fprintf(stderr, "[tbccl_timing] complete_ok_returned_us=%.1f transfer_id=%llu\n",
+                std::fprintf(stderr, "[boltccl_timing] complete_ok_returned_us=%.1f transfer_id=%llu\n",
                              now_us(), static_cast<unsigned long long>(request.transfer_id));
             }
             record_stat(true);
@@ -1078,14 +1078,14 @@ struct TensorCommWorker::Impl
 
         if (!staging_allowed)
         {
-            // Safety net: TBCCL_ASYNC_NO_STAGING_THREAD was set but this
+            // Safety net: BOLTCCL_ASYNC_NO_STAGING_THREAD was set but this
             // request needs the staged path, which would otherwise
             // deadlock forever waiting for a staging thread that was
             // never created.
             retire(request.direction);
             detail::TransferWorkAccess::complete_error(
                 state, ErrorCode::Unsupported, "unsupported: staged path requested but staging thread disabled "
-                       "(TBCCL_ASYNC_NO_STAGING_THREAD diagnostic mode)");
+                       "(BOLTCCL_ASYNC_NO_STAGING_THREAD diagnostic mode)");
             record_stat(false);
             return;
         }
@@ -1288,7 +1288,7 @@ TransferWork TensorCommWorker::enqueue(TransferRequest request)
 
     if (timing_enabled())
     {
-        std::fprintf(stderr, "[tbccl_timing] enqueue_start_us=%.1f transfer_id=%llu\n",
+        std::fprintf(stderr, "[boltccl_timing] enqueue_start_us=%.1f transfer_id=%llu\n",
                      now_us(), static_cast<unsigned long long>(request.transfer_id));
     }
 
@@ -1389,4 +1389,4 @@ TensorCommWorker::Stats TensorCommWorker::stats() const
     return total;
 }
 
-} // namespace tbccl
+} // namespace boltccl

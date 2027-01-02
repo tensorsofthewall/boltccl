@@ -8,9 +8,9 @@
 #include "../../src/transport/verbs/bootstrap.hpp"
 #include "../../src/transport/verbs/hub_wire.hpp"
 
-#include <tbccl/communicator.hpp>
-#include <tbccl/peer_capabilities.hpp>
-#include <tbccl/rank_directory.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/peer_capabilities.hpp>
+#include <boltccl/rank_directory.hpp>
 
 #include <array>
 #include <atomic>
@@ -27,15 +27,15 @@
 #include "../../src/transport/verbs/quarantine.hpp"
 
 using namespace verbs_test;
-using tbccl::BufferView;
-using tbccl::Communicator;
-using tbccl::CommunicatorId;
-using tbccl::CommunicatorListeners;
-using tbccl::DataType;
-using tbccl::MemoryKind;
-using tbccl::RankDirectory;
-using tbccl::RankEndpoint;
-using tbccl::ReduceOp;
+using boltccl::BufferView;
+using boltccl::Communicator;
+using boltccl::CommunicatorId;
+using boltccl::CommunicatorListeners;
+using boltccl::DataType;
+using boltccl::MemoryKind;
+using boltccl::RankDirectory;
+using boltccl::RankEndpoint;
+using boltccl::ReduceOp;
 
 namespace
 {
@@ -68,7 +68,7 @@ struct World
     std::size_t rank[2] = {0, 1};
     bool ok() const { return comm[0] && comm[1]; }
     std::size_t peer_rank(int p) const { return rank[1 - p]; }
-    std::shared_ptr<VerbsLink> link(int p) const { return comm[p] ? tbccl::detail::debug_native_link(*comm[p], peer_rank(p)) : nullptr; }
+    std::shared_ptr<VerbsLink> link(int p) const { return comm[p] ? boltccl::detail::debug_native_link(*comm[p], peer_rank(p)) : nullptr; }
     bool native(int p) const { return link(p) != nullptr; }
 };
 
@@ -94,7 +94,7 @@ std::unique_ptr<World> make_world(Proc &a, Proc &b, bool flip = false, int timeo
     }
     Proc *procs[2] = {&a, &b};
     auto make = [&](int p) {
-        tbccl::CommunicatorOptions o;
+        boltccl::CommunicatorOptions o;
         o.rank = w->rank[p];
         o.world_size = 2;
         o.communicator_id = id;
@@ -267,7 +267,7 @@ void test_bootstrap_bytes_unchanged()
         if (i < 28 || i >= 36) INV(h[i] == b[i]);
     INV(h[31] == 2 && h[35] == 32);
     // An old peer shows the marker as an unknown transport; the new side removes it before the application sees it.
-    INV(tbccl::transport_kind_name(static_cast<tbccl::TransportKind>(0x81)) == "unknown");
+    INV(boltccl::transport_kind_name(static_cast<boltccl::TransportKind>(0x81)) == "unknown");
 }
 
 // The cap on pending operations is per channel and direction, so one communicator's burst cannot fail another's operation: 16 communicators
@@ -294,7 +294,7 @@ void test_many_outstanding_operations()
             threads.emplace_back([&, k, p] {
                 World &w = *worlds[k];
                 std::vector<std::vector<std::uint8_t>> out(kOps), in(kOps, std::vector<std::uint8_t>(kBytes));
-                std::vector<tbccl::Work> works;
+                std::vector<boltccl::Work> works;
                 for (int i = 0; i < kOps; ++i)
                 {
                     out[i].assign(kBytes, static_cast<std::uint8_t>(k * 16 + i + w.rank[p]));
@@ -444,7 +444,7 @@ void test_five_communicators_one_queue_pair()
     // The capability record shows no marker to the application.
     for (int p = 0; p < 2; ++p)
         for (std::size_t r = 0; r < 2; ++r)
-            for (auto t : worlds[0]->comm[p]->capabilities().for_rank(r).transports) INV(tbccl::transport_kind_name(t) != "unknown");
+            for (auto t : worlds[0]->comm[p]->capabilities().for_rank(r).transports) INV(boltccl::transport_kind_name(t) != "unknown");
     INV(dev.open_calls == 2); // nothing opened another queue pair while they ran
     worlds.clear();
     INV(quiet(dev)); // grace 0: the hub is closed with its last lease, everything released
@@ -553,48 +553,48 @@ void test_off_by_default_and_mixed_peers()
 void test_environment_switches()
 {
     auto set = [](const char *name, const char *value) { setenv(name, value, 1); };
-    set("TBCCL_TRANSPORT", "auto");
+    set("BOLTCCL_TRANSPORT", "auto");
     INV(!native_setup_from_environment().multi);
-    set("TBCCL_NATIVE_MULTI", "1");
+    set("BOLTCCL_NATIVE_MULTI", "1");
     NativeSetup s = native_setup_from_environment();
     INV(s.multi && s.hub_channels == 32 && s.hub_grace_ms == 2000);
-    set("TBCCL_NATIVE_HUB_CHANNELS", "10");
-    set("TBCCL_NATIVE_HUB_GRACE_MS", "0");
+    set("BOLTCCL_NATIVE_HUB_CHANNELS", "10");
+    set("BOLTCCL_NATIVE_HUB_GRACE_MS", "0");
     s = native_setup_from_environment();
     INV(s.hub_channels == 10 && s.hub_grace_ms == 0);
-    for (const auto &bad : std::vector<std::pair<const char *, const char *>>{{"TBCCL_NATIVE_MULTI", "2"},
-                                                                              {"TBCCL_NATIVE_MULTI", "yes"},
-                                                                              {"TBCCL_NATIVE_HUB_CHANNELS", "3"},
-                                                                              {"TBCCL_NATIVE_HUB_CHANNELS", "9"},
-                                                                              {"TBCCL_NATIVE_HUB_CHANNELS", "300"},
-                                                                              {"TBCCL_NATIVE_HUB_GRACE_MS", "60001"},
-                                                                              {"TBCCL_NATIVE_HUB_GRACE_MS", "-1"}})
+    for (const auto &bad : std::vector<std::pair<const char *, const char *>>{{"BOLTCCL_NATIVE_MULTI", "2"},
+                                                                              {"BOLTCCL_NATIVE_MULTI", "yes"},
+                                                                              {"BOLTCCL_NATIVE_HUB_CHANNELS", "3"},
+                                                                              {"BOLTCCL_NATIVE_HUB_CHANNELS", "9"},
+                                                                              {"BOLTCCL_NATIVE_HUB_CHANNELS", "300"},
+                                                                              {"BOLTCCL_NATIVE_HUB_GRACE_MS", "60001"},
+                                                                              {"BOLTCCL_NATIVE_HUB_GRACE_MS", "-1"}})
     {
         const std::string saved_multi = "1";
-        set("TBCCL_NATIVE_MULTI", saved_multi.c_str());
-        set("TBCCL_NATIVE_HUB_CHANNELS", "10");
-        set("TBCCL_NATIVE_HUB_GRACE_MS", "5");
+        set("BOLTCCL_NATIVE_MULTI", saved_multi.c_str());
+        set("BOLTCCL_NATIVE_HUB_CHANNELS", "10");
+        set("BOLTCCL_NATIVE_HUB_GRACE_MS", "5");
         set(bad.first, bad.second);
         bool threw = false;
         try
         {
             (void)native_setup_from_environment();
         }
-        catch (const tbccl::Error &e)
+        catch (const boltccl::Error &e)
         {
-            threw = e.code() == tbccl::ErrorCode::InvalidArgument;
+            threw = e.code() == boltccl::ErrorCode::InvalidArgument;
         }
         INV(threw);
     }
     // In TCP mode none of it is read, so a bad value cannot break a TCP-only process.
-    set("TBCCL_TRANSPORT", "tcp");
-    set("TBCCL_NATIVE_MULTI", "banana");
+    set("BOLTCCL_TRANSPORT", "tcp");
+    set("BOLTCCL_NATIVE_MULTI", "banana");
     INV(!native_setup_from_environment().multi);
-    unsetenv("TBCCL_TRANSPORT");
+    unsetenv("BOLTCCL_TRANSPORT");
     INV(!native_setup_from_environment().multi);
-    unsetenv("TBCCL_NATIVE_MULTI");
-    unsetenv("TBCCL_NATIVE_HUB_CHANNELS");
-    unsetenv("TBCCL_NATIVE_HUB_GRACE_MS");
+    unsetenv("BOLTCCL_NATIVE_MULTI");
+    unsetenv("BOLTCCL_NATIVE_HUB_CHANNELS");
+    unsetenv("BOLTCCL_NATIVE_HUB_GRACE_MS");
 }
 
 // ----- isolation -------------------------------------------------------------------------------------------------------------
@@ -696,7 +696,7 @@ void test_receive_size_mismatch_stays_with_its_communicator()
 // gate's rejection step is judged by).
 void test_hub_link_report_records_a_rejection()
 {
-    const std::string prefix = (std::filesystem::temp_directory_path() / ("tbccl-hub-report-test-" + std::to_string(static_cast<long>(::getpid())))).string();
+    const std::string prefix = (std::filesystem::temp_directory_path() / ("boltccl-hub-report-test-" + std::to_string(static_cast<long>(::getpid())))).string();
     const std::string path = prefix + "." + std::to_string(static_cast<long>(::getpid()));
     std::filesystem::remove(path);
     for (const bool combined : {true, false})
@@ -764,7 +764,7 @@ void test_link_failure_reaches_every_communicator_then_recovers()
     INV(traffic(*worlds[0], 2));
     dev.qa->kill_peer_silently(); // the data path goes quiet; the IP control paths stay up
     std::vector<std::vector<float>> v(4, std::vector<float>(4000, 1.0f));
-    std::vector<tbccl::Work> works;
+    std::vector<boltccl::Work> works;
     for (int k = 0; k < 4; ++k) works.push_back(worlds[k]->comm[0]->all_reduce(view(v[k]), view(v[k]), v[k].size(), DataType::Float32, ReduceOp::Sum));
     for (auto &w : works)
     {
@@ -951,16 +951,16 @@ int count_of_text(const std::string &hay, const std::string &needle)
     return n;
 }
 
-// BoltCCL lifecycle candidate: a fallback to TCP is visible in the shipped default profile without TBCCL_PROFILE_REPORT, on both ranks and for the hub as well as a session of its own.
+// BoltCCL lifecycle candidate: a fallback to TCP is visible in the shipped default profile without BOLTCCL_PROFILE_REPORT, on both ranks and for the hub as well as a session of its own.
 // A quarantined Linux path is named only when the reason says so, never for another failure. The decision is made once, at initial selection: nothing here switches a communicator.
 void test_fallback_is_visible_without_the_report_switch()
 {
-    ::unsetenv("TBCCL_PROFILE_REPORT");
+    ::unsetenv("BOLTCCL_PROFILE_REPORT");
     for (const bool hub : {false, true})
     {
         MockDevice dev;
         Proc a = make_proc(dev, TransportMode::Auto, hub), b = make_proc(dev, TransportMode::Auto, hub);
-        a.setup.profile_implicit = b.setup.profile_implicit = true; // TBCCL_TRANSPORT unset: the shipped default profile
+        a.setup.profile_implicit = b.setup.profile_implicit = true; // BOLTCCL_TRANSPORT unset: the shipped default profile
         dev.fail_open = true;
         // a failure that is not established as a quarantine: the plain notice, once per rank, with the reason, and no quarantine claim
         dev.open_failure_reason = "ibv_create_qp failed: Input/output error";
@@ -968,7 +968,7 @@ void test_fallback_is_visible_without_the_report_switch()
         auto tcp = make_world(a, b);
         const std::string text = plain.finish();
         INV(tcp->ok() && !tcp->native(0) && !tcp->native(1) && traffic(*tcp, 2));
-        INV(text.find("tbccl: rank 0 uses TCP with rank 1") != std::string::npos && text.find("tbccl: rank 1 uses TCP with rank 0") != std::string::npos);
+        INV(text.find("boltccl: rank 0 uses TCP with rank 1") != std::string::npos && text.find("boltccl: rank 1 uses TCP with rank 0") != std::string::npos);
         INV(text.find("Input/output error") != std::string::npos && text.find("quarantine") == std::string::npos && text.find("WARNING") == std::string::npos);
         // a reason that names the quarantine: the specific warning on both ranks, with the recovery and the second-route requirement
         dev.open_failure_reason = std::string(kQuarantineReasonPrefix) + "ibv_create_qp refused (isolation uncertain=1 tainted=0)";
@@ -1008,11 +1008,11 @@ void test_fallback_is_visible_without_the_report_switch()
     }
 }
 
-// Ordinary TCP-only configurations are silent: TBCCL_TRANSPORT=tcp on both ranks, a build or host that offers no native (no factory), and a native-capable rank paired with a TCP-only
+// Ordinary TCP-only configurations are silent: BOLTCCL_TRANSPORT=tcp on both ranks, a build or host that offers no native (no factory), and a native-capable rank paired with a TCP-only
 // peer that the user chose deliberately is NOT silent (native was available on one rank): covered by the previous test.
 void test_ordinary_tcp_only_configurations_are_silent()
 {
-    ::unsetenv("TBCCL_PROFILE_REPORT");
+    ::unsetenv("BOLTCCL_PROFILE_REPORT");
     for (bool hub : {false, true})
     {
         MockDevice dev;
@@ -1040,23 +1040,23 @@ void test_ordinary_tcp_only_configurations_are_silent()
 // This rank offers native and the peer does not: TCP is used and the offering rank says so; the rank that offers nothing prints nothing.
 void test_fallback_notice_when_the_peer_does_not_offer_native()
 {
-    ::unsetenv("TBCCL_PROFILE_REPORT");
+    ::unsetenv("BOLTCCL_PROFILE_REPORT");
     MockDevice dev;
     Proc a = make_proc(dev, TransportMode::Auto, false), b = make_proc(dev, TransportMode::Tcp, false);
-    a.setup.profile_implicit = false; // an explicit TBCCL_TRANSPORT=auto: the rank that asked for native says that the peer does not offer it
+    a.setup.profile_implicit = false; // an explicit BOLTCCL_TRANSPORT=auto: the rank that asked for native says that the peer does not offer it
     StderrCapture cap;
     auto w = make_world(a, b);
     const std::string t = cap.finish();
     INV(w->ok() && !w->native(0) && !w->native(1) && traffic(*w, 2));
-    INV(count_of_text(t, "tbccl: rank 0 uses TCP with rank 1") == 1 && t.find("does not offer native transport") != std::string::npos);
-    INV(t.find("tbccl: rank 1 uses TCP") == std::string::npos);
+    INV(count_of_text(t, "boltccl: rank 0 uses TCP with rank 1") == 1 && t.find("does not offer native transport") != std::string::npos);
+    INV(t.find("boltccl: rank 1 uses TCP") == std::string::npos);
 }
 
 // The implicit default profile stays silent when this rank's own host has no Verbs device (a Mac without the Thunderbolt RDMA device) and when the peer offers nothing; an explicit auto does not.
 void test_no_device_and_non_offering_peer_are_silent_in_the_implicit_profile()
 {
-    ::unsetenv("TBCCL_PROFILE_REPORT");
-    const std::string none = std::string(kNoDeviceReason) + " (the administrator must arm the Thunderbolt path and attach the device; TBCCL never does that)";
+    ::unsetenv("BOLTCCL_PROFILE_REPORT");
+    const std::string none = std::string(kNoDeviceReason) + " (the administrator must arm the Thunderbolt path and attach the device; BoltCCL never does that)";
     for (bool hub : {false, true})
     {
         {   // both ranks without a device, implicit: silent
@@ -1079,7 +1079,7 @@ void test_no_device_and_non_offering_peer_are_silent_in_the_implicit_profile()
             auto w = make_world(a, b);
             const std::string t = cap.finish();
             INV(w->ok() && !w->native(0) && !w->native(1));
-            INV(count_of_text(t, "tbccl: rank 0 uses TCP with rank 1") == 1 && count_of_text(t, "tbccl: rank 1 uses TCP with rank 0") == 1);
+            INV(count_of_text(t, "boltccl: rank 0 uses TCP with rank 1") == 1 && count_of_text(t, "boltccl: rank 1 uses TCP with rank 0") == 1);
         }
         {   // only rank 0 has no device: rank 0 (its own host has none) is silent, rank 1 (native was available here) says why
             MockDevice dev0, dev1;
@@ -1090,7 +1090,7 @@ void test_no_device_and_non_offering_peer_are_silent_in_the_implicit_profile()
             auto w = make_world(a, b);
             const std::string t = cap.finish();
             INV(w->ok() && !w->native(0) && !w->native(1) && traffic(*w, 2));
-            INV(t.find("tbccl: rank 0 uses TCP") == std::string::npos && count_of_text(t, "tbccl: rank 1 uses TCP with rank 0") == 1 && t.find("no Verbs device") != std::string::npos);
+            INV(t.find("boltccl: rank 0 uses TCP") == std::string::npos && count_of_text(t, "boltccl: rank 1 uses TCP with rank 0") == 1 && t.find("no Verbs device") != std::string::npos);
         }
         {   // implicit, this rank has native, the peer offers nothing: an ordinary TCP-only pair, silent
             MockDevice dev;

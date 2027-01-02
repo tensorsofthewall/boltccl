@@ -4,7 +4,7 @@
 
 #include "wire_protocol.hpp"
 
-#include <tbccl/tcp.hpp>
+#include <boltccl/tcp.hpp>
 
 #include "test_utils.hpp"
 
@@ -15,9 +15,9 @@
 #include <string>
 #include <vector>
 
-using tbccl_test::expect;
-using namespace tbccl;
-using namespace tbccl::detail;
+using boltccl_test::expect;
+using namespace boltccl;
+using namespace boltccl::detail;
 
 namespace
 {
@@ -149,7 +149,7 @@ int main()
         auto c = tcp_connect("127.0.0.1", port);
         if (kind == 0)
         {
-            std::vector<unsigned char> junk(tbccl::detail::kHelloWireSize, 0x7f);
+            std::vector<unsigned char> junk(boltccl::detail::kHelloWireSize, 0x7f);
             c->send(junk.data(), junk.size());
         }
         else if (kind == 1)
@@ -159,7 +159,7 @@ int main()
         }
         acceptor.get();
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
-        expect(has(error, "protocol_mismatch: not a TBCCL peer"), "stranger kind " + std::to_string(kind) + " is rejected: " + error);
+        expect(has(error, "protocol_mismatch: not a BoltCCL peer"), "stranger kind " + std::to_string(kind) + " is rejected: " + error);
         expect(elapsed < std::chrono::seconds(3), "stranger kind " + std::to_string(kind) + " did not stall the acceptor");
         if (kind == 2) expect(has(error, "timeout"), "silence is reported as a timeout: " + error);
     }
@@ -208,7 +208,7 @@ int main()
                 misbehave(*c);
             }
             acceptor.get();
-            expect(has(error, "protocol_mismatch: not a TBCCL peer") && has(error, needle), label + ": " + error);
+            expect(has(error, "protocol_mismatch: not a BoltCCL peer") && has(error, needle), label + ": " + error);
         };
         expect_stranger(
             "first message is not a hello",

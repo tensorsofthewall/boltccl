@@ -1,14 +1,14 @@
 // The standalone reference example for the public
-// TBCCL runtime API. Uses ONLY public, installed headers
-// (<tbccl/communicator.hpp> and friends) -- no benchmark headers, no
-// internal TBCCL classes. This is also the vehicle for the
+// BoltCCL runtime API. Uses ONLY public, installed headers
+// (<boltccl/communicator.hpp> and friends) -- no benchmark headers, no
+// internal BoltCCL classes. This is also the vehicle for the
 // central end-to-end proof: a real N=2 heterogeneous SUM AllReduce
 // (CUDA on Linux <-> Metal-shared on Mac) over the real Thunderbolt
 // link, reached only through Communicator::all_reduce(), reusing the
 // exact, unmodified n2_all_reduce_tensor() engine the
 // benchmarks already use.
 //
-// Build with TBCCL installed (see docs/reference/cpp-api-overview.md) or from this
+// Build with BoltCCL installed (see docs/reference/cpp-api-overview.md) or from this
 // source tree directly:
 //   --backend host         : portable, no device required.
 //   --backend cuda          : requires a CUDA device (Linux) and the
@@ -19,14 +19,14 @@
 //   async_allreduce --rank 0 --peers HOST0:PORT0,HOST1:PORT1 --backend cuda
 //   async_allreduce --rank 1 --peers HOST0:PORT0,HOST1:PORT1 --backend metal-shared
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
-#if defined(TBCCL_EXAMPLE_ENABLE_CUDA)
-#include <tbccl/cuda_support.hpp>
+#if defined(BOLTCCL_EXAMPLE_ENABLE_CUDA)
+#include <boltccl/cuda_support.hpp>
 #include <cuda_runtime.h>
 #endif
 
-#if defined(TBCCL_EXAMPLE_ENABLE_METAL)
+#if defined(BOLTCCL_EXAMPLE_ENABLE_METAL)
 #import <Metal/Metal.h>
 #endif
 
@@ -123,22 +123,22 @@ int main(int argc, char **argv)
         const Options options = parse_args(argc, argv);
         if (options.peers.size() != 2) throw std::runtime_error("--peers must list exactly 2 endpoints");
 
-#if defined(TBCCL_EXAMPLE_ENABLE_CUDA)
-        if (options.backend == "cuda") tbccl::register_cuda_support();
+#if defined(BOLTCCL_EXAMPLE_ENABLE_CUDA)
+        if (options.backend == "cuda") boltccl::register_cuda_support();
 #endif
 
-        tbccl::CommunicatorOptions comm_opts;
+        boltccl::CommunicatorOptions comm_opts;
         comm_opts.rank = options.rank;
         for (const auto &p : options.peers) comm_opts.peers.push_back({p.host, p.port});
 
-        auto comm = tbccl::Communicator::create(comm_opts);
+        auto comm = boltccl::Communicator::create(comm_opts);
         std::cout << "[async_allreduce] rank=" << comm->rank() << " world_size=" << comm->world_size()
                   << " backend=" << options.backend << " count=" << options.count << "\n";
 
         const std::size_t bytes = options.count * sizeof(float);
         const float local_value = static_cast<float>(comm->rank()) + 1.0f;
 
-        std::optional<tbccl::Work> work;
+        std::optional<boltccl::Work> work;
         bool verify_ok = false;
         auto submit_time = std::chrono::steady_clock::now();
         std::chrono::steady_clock::time_point complete_time;
@@ -146,12 +146,12 @@ int main(int argc, char **argv)
         if (options.backend == "host")
         {
             std::vector<float> data(options.count);
-            tbccl::BufferView view{tbccl::MemoryKind::Host, data.data(), bytes, 0};
+            boltccl::BufferView view{boltccl::MemoryKind::Host, data.data(), bytes, 0};
             for (std::size_t round = 0; round < options.rounds; ++round)
             {
                 data.assign(options.count, local_value);
                 const auto round_start = std::chrono::steady_clock::now();
-                work = comm->all_reduce(view, view, options.count, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+                work = comm->all_reduce(view, view, options.count, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
                 if (round == 0) do_other_work(); // overlapped with the in-flight collective
                 work->wait();
                 const auto round_end = std::chrono::steady_clock::now();
@@ -165,19 +165,19 @@ int main(int argc, char **argv)
             complete_time = std::chrono::steady_clock::now();
             verify_ok = !work->has_error() && data[0] == 3.0f; // rank0(1.0) + rank1(2.0)
         }
-#if defined(TBCCL_EXAMPLE_ENABLE_CUDA)
+#if defined(BOLTCCL_EXAMPLE_ENABLE_CUDA)
         else if (options.backend == "cuda")
         {
             void *device_ptr = nullptr;
             cudaMalloc(&device_ptr, bytes);
             std::vector<float> host_init(options.count, local_value);
             cudaMemcpy(device_ptr, host_init.data(), bytes, cudaMemcpyHostToDevice);
-            tbccl::BufferView view{tbccl::MemoryKind::Cuda, device_ptr, bytes, 0};
+            boltccl::BufferView view{boltccl::MemoryKind::Cuda, device_ptr, bytes, 0};
 
             for (std::size_t round = 0; round < options.rounds; ++round)
             {
                 const auto round_start = std::chrono::steady_clock::now();
-                work = comm->all_reduce(view, view, options.count, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+                work = comm->all_reduce(view, view, options.count, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
                 if (round == 0) do_other_work(); // demonstrate overlap on the first round only
                 work->wait();
                 const auto round_end = std::chrono::steady_clock::now();
@@ -202,20 +202,20 @@ int main(int argc, char **argv)
             cudaFree(device_ptr);
         }
 #endif
-#if defined(TBCCL_EXAMPLE_ENABLE_METAL)
+#if defined(BOLTCCL_EXAMPLE_ENABLE_METAL)
         else if (options.backend == "metal-shared")
         {
             id<MTLDevice> device = MTLCreateSystemDefaultDevice();
             if (!device) throw std::runtime_error("no Metal device available");
             id<MTLBuffer> buffer = [device newBufferWithLength:bytes options:MTLResourceStorageModeShared];
             auto *floats = static_cast<float *>(buffer.contents);
-            tbccl::BufferView view{tbccl::MemoryKind::MetalShared, buffer.contents, bytes, 0};
+            boltccl::BufferView view{boltccl::MemoryKind::MetalShared, buffer.contents, bytes, 0};
 
             for (std::size_t round = 0; round < options.rounds; ++round)
             {
                 for (std::size_t i = 0; i < options.count; ++i) floats[i] = local_value;
                 const auto round_start = std::chrono::steady_clock::now();
-                work = comm->all_reduce(view, view, options.count, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+                work = comm->all_reduce(view, view, options.count, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
                 if (round == 0) do_other_work();
                 work->wait();
                 const auto round_end = std::chrono::steady_clock::now();

@@ -180,7 +180,7 @@ def check_config(config, points, ctx, allow_physical=False, dry_run=False):
                 continue
             path = ctx.executable_or_none(exe, host_id)
             if path is None:
-                checks.append(Check(f"{exe}@{host_id}", "fail", "executable not found (build it, or set build_dirs / TBCCL_BUILD_DIR)"))
+                checks.append(Check(f"{exe}@{host_id}", "fail", "executable not found (build it, or set build_dirs / BOLTCCL_BUILD_DIR)"))
             else:
                 build = ctx.build(path)
                 note = f"{path.name} ({build.get('version_text') or 'version unknown'}, build type {build.get('build_type') or 'unknown'})"

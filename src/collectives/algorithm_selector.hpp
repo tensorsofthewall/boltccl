@@ -2,7 +2,7 @@
 
 // Internal (non-installed) algorithm-selection layer for collectives
 // that have both a reference and a ring implementation. Not part of
-// the public tbccl:: surface — kept under src/ and exposed to tests/
+// the public boltccl:: surface — kept under src/ and exposed to tests/
 // benchmark code only via a private include path, not the public
 // include/ tree.
 //
@@ -20,7 +20,7 @@
 #include <cstddef>
 #include <string>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 enum class CollectiveAlgorithm
@@ -77,15 +77,15 @@ AlgorithmMode parse_algorithm_mode(
 // reading the environment fresh at every call (not cached, and never
 // mutated by library code):
 //
-//   per-collective override (TBCCL_ALL_GATHER_ALGORITHM /
-//   TBCCL_REDUCE_SCATTER_ALGORITHM / TBCCL_ALL_REDUCE_ALGORITHM)
-//       > TBCCL_ALGORITHM
+//   per-collective override (BOLTCCL_ALL_GATHER_ALGORITHM /
+//   BOLTCCL_REDUCE_SCATTER_ALGORITHM / BOLTCCL_ALL_REDUCE_ALGORITHM)
+//       > BOLTCCL_ALGORITHM
 //       > AlgorithmMode::Auto (default, if neither is set)
 //
 // Throws if a variable that IS set holds an unrecognized value — an
 // explicitly-provided invalid override is never silently ignored.
 //
-// TBCCL_ALGORITHM and the per-collective override variables must have
+// BOLTCCL_ALGORITHM and the per-collective override variables must have
 // identical values on every rank in a World. Different algorithm
 // selections across ranks are unsupported and may deadlock, since the
 // current synchronous World protocol has no collective-operation
@@ -127,4 +127,4 @@ AlgorithmDecision select_all_reduce_algorithm(
     std::size_t element_count,
     AlgorithmMode mode);
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

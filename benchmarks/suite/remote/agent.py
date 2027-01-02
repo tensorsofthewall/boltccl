@@ -547,7 +547,7 @@ def cmake_cache_info(build_dir):
         return m.group(1).strip() if m else None
 
     info.update(build_type=get("CMAKE_BUILD_TYPE") or "(none)", generator=get("CMAKE_GENERATOR"), compiler=get("CMAKE_CXX_COMPILER"), cxx_flags=get("CMAKE_CXX_FLAGS"),
-                cuda_enabled=get("TBCCL_ENABLE_CUDA"), metal_enabled=get("TBCCL_ENABLE_METAL"), home_directory=get("CMAKE_HOME_DIRECTORY"))
+                cuda_enabled=get("BOLTCCL_ENABLE_CUDA"), metal_enabled=get("BOLTCCL_ENABLE_METAL"), home_directory=get("CMAKE_HOME_DIRECTORY"))
     if info["compiler"]:
         out = _run([info["compiler"], "--version"])
         info["compiler_version"] = out.splitlines()[0].strip() if out else None
@@ -559,7 +559,7 @@ def cmake_cache_info(build_dir):
     return info
 
 
-def tbccl_info(path):
+def boltccl_info(path):
     out = _run([path])
     if not out:
         return {}
@@ -591,8 +591,8 @@ def probe(executables, interface=None, routes=()):
             entry["sha256"] = sha256_file(path)
             build_dir = os.path.dirname(os.path.abspath(path))
             entry["cmake"] = cmake_cache_info(build_dir)
-            tool = os.path.join(build_dir, "tbccl-info")
-            entry["tbccl"] = tbccl_info(tool) if os.path.isfile(tool) else {}
+            tool = os.path.join(build_dir, "boltccl-info")
+            entry["boltccl"] = boltccl_info(tool) if os.path.isfile(tool) else {}
             entry["stamp"] = read_stamp(build_dir)
         out["executables"][name] = entry
     return out
@@ -662,7 +662,7 @@ def describe_provider(python, bench_dir, timeout=30.0):
     if not os.path.isfile(script):
         return {"error": f"{script} is not a file"}
     try:
-        env = {k: v for k, v in os.environ.items() if not k.startswith("TBCCL_")}
+        env = {k: v for k, v in os.environ.items() if not k.startswith("BOLTCCL_")}
         done = subprocess.run([python, script, "describe"], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL, cwd=bench_dir, env=env)
     except (OSError, subprocess.TimeoutExpired) as error:
         return {"error": f"{type(error).__name__}: {error}"}
@@ -675,7 +675,7 @@ def validate_provider(python, bench_dir, configs, timeout=30.0):
     script = os.path.join(bench_dir, "provider.py")
     if not os.path.isfile(script):
         return [{"error": f"{script} is not a file"} for _ in configs]
-    env = {k: v for k, v in os.environ.items() if not k.startswith("TBCCL_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("BOLTCCL_")}
     out = []
     with tempfile.TemporaryDirectory() as tmp:
         for i, config in enumerate(configs):

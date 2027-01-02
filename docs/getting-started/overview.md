@@ -24,7 +24,7 @@ NCCL, RCCL and the Apple-silicon backends remain the right choice for the homoge
 
 ## Which repository do I install?
 
-See the routing table on the [home page](../index.md). In short: use **tbccl** from C or C++, **torch-boltccl** for PyTorch, **vllm-boltccl** for vLLM and **exo-boltccl** for exo. The adapters ship wheels that already contain libtbccl, so you do not install tbccl separately to use them.
+See the routing table on the [home page](../index.md). In short: use **boltccl** from C or C++, **torch-boltccl** for PyTorch, **vllm-boltccl** for vLLM and **exo-boltccl** for exo. The adapters ship wheels that already contain libboltccl, so you do not install boltccl separately to use them.
 
 ## What a BoltCCL program looks like
 

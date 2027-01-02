@@ -1,6 +1,6 @@
 # License and third-party software
 
-tbccl is licensed under the Apache License, Version 2.0. The full text is in the `LICENSE` file at the repository root. Copyright 2026 Sandesh Bharadwaj.
+boltccl is licensed under the Apache License, Version 2.0. The full text is in the `LICENSE` file at the repository root. Copyright 2026 Sandesh Bharadwaj.
 
 Contributions are accepted under the same license (Apache-2.0, section 5).
 

@@ -20,10 +20,10 @@
 #include <set>
 
 using namespace mesh_test;
-using tbccl::BufferView;
-using tbccl::DataType;
-using tbccl::MemoryKind;
-using tbccl::ReduceOp;
+using boltccl::BufferView;
+using boltccl::DataType;
+using boltccl::MemoryKind;
+using boltccl::ReduceOp;
 
 namespace
 {
@@ -156,16 +156,16 @@ namespace
         std::vector<std::vector<T>> results(world);
         std::vector<std::set<std::size_t>> edges(world);
         const std::size_t count = inputs[0].size();
-        const auto body = [&](std::size_t rank, tbccl::Communicator &comm) {
+        const auto body = [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<T> mine = inputs[rank], out(count, T{});
             const std::size_t bytes = count * sizeof(T);
-            tbccl::Work w = in_place ? comm.all_reduce(view(mine.data(), bytes), view(mine.data(), bytes), count, dtype_of<T>(), ReduceOp::Sum)
+            boltccl::Work w = in_place ? comm.all_reduce(view(mine.data(), bytes), view(mine.data(), bytes), count, dtype_of<T>(), ReduceOp::Sum)
                                      : comm.all_reduce(view(mine.data(), bytes), view(out.data(), bytes), count, dtype_of<T>(), ReduceOp::Sum);
             w.wait();
             expect(!w.has_error(), "all_reduce: " + w.error());
             if (!in_place) expect(mine == inputs[rank] || std::is_floating_point_v<T>, "the input of an out-of-place all_reduce is unchanged");
             results[rank] = in_place ? mine : out;
-            auto v = tbccl::detail::debug_connected_data_peers(comm);
+            auto v = boltccl::detail::debug_connected_data_peers(comm);
             edges[rank] = std::set<std::size_t>(v.begin(), v.end());
         };
         if (edges_out) run_world(world, body);
@@ -209,7 +209,7 @@ namespace
             U acc = 0;
             for (const auto &in : inputs) acc = static_cast<U>(acc + static_cast<U>(in[i]));
             for (std::size_t r = 0; r < world; ++r)
-                expect(static_cast<U>(got[r][i]) == acc, std::string("integer all_reduce must be exact: dtype=") + tbccl::datatype_label(dtype_of<T>()) + " world=" + std::to_string(world) + " count=" + std::to_string(count) +
+                expect(static_cast<U>(got[r][i]) == acc, std::string("integer all_reduce must be exact: dtype=") + boltccl::datatype_label(dtype_of<T>()) + " world=" + std::to_string(world) + " count=" + std::to_string(count) +
                        " element " + std::to_string(i) + " rank " + std::to_string(r) + " algorithm=" + cfg.algorithm);
         }
     }
@@ -254,11 +254,11 @@ namespace
             for (std::size_t r = 0; r < world; ++r)
             {
                 std::set<std::size_t> want;
-                if (cfg.algorithm == "ring") { want.insert(tbccl::detail::ring_next(r, world)); want.insert(tbccl::detail::ring_prev(r, world)); }
+                if (cfg.algorithm == "ring") { want.insert(boltccl::detail::ring_next(r, world)); want.insert(boltccl::detail::ring_prev(r, world)); }
                 else if (cfg.algorithm == "tree")
                 {
-                    for (std::size_t c : tbccl::detail::tree_children(r, 0, world)) want.insert(c);
-                    if (r != 0) want.insert(tbccl::detail::tree_parent(r, 0, world));
+                    for (std::size_t c : boltccl::detail::tree_children(r, 0, world)) want.insert(c);
+                    if (r != 0) want.insert(boltccl::detail::tree_parent(r, 0, world));
                 }
                 else for (std::size_t m = 1; m < world; m <<= 1) want.insert(r ^ m);
                 expect(edges[r] == want, "all_reduce " + cfg.algorithm + " world=" + std::to_string(world) + " rank " + std::to_string(r) + " uses exactly its algorithm's data edges");
@@ -271,7 +271,7 @@ namespace
     {
         for (std::size_t world : {std::size_t{3}, std::size_t{4}})
         {
-            run_world(world, [&](std::size_t, tbccl::Communicator &comm) {
+            run_world(world, [&](std::size_t, boltccl::Communicator &comm) {
                 std::vector<std::uint16_t> half(64, 0x3c00);
                 for (auto dt : {DataType::Float16, DataType::BFloat16})
                 {
@@ -284,7 +284,7 @@ namespace
                     {
                         threw = has(e.what(), "N>2 reduction semantics are not defined");
                     }
-                    expect(threw, std::string(tbccl::datatype_label(dt)) + " is still rejected at N>2 with algorithm " + cfg.algorithm + " forced");
+                    expect(threw, std::string(boltccl::datatype_label(dt)) + " is still rejected at N>2 with algorithm " + cfg.algorithm + " forced");
                 }
             });
         }
@@ -296,7 +296,7 @@ namespace
         if (cfg.algorithm != "recursive") return;
         for (std::size_t world : {std::size_t{3}, std::size_t{5}})
         {
-            run_world(world, [&](std::size_t, tbccl::Communicator &comm) {
+            run_world(world, [&](std::size_t, boltccl::Communicator &comm) {
                 std::vector<float> v(64, 1.0f);
                 auto w = comm.all_reduce(view(v.data(), 256), view(v.data(), 256), 64, DataType::Float32, ReduceOp::Sum);
                 w.wait();
@@ -323,7 +323,7 @@ int main(int argc, char **argv)
     Config cfg;
     cfg.algorithm = argv[1];
     cfg.worlds = cfg.algorithm == "recursive" ? std::vector<std::size_t>{4, 8} : std::vector<std::size_t>{3, 4, 5, 8};
-    setenv("TBCCL_ALLREDUCE_ALGORITHM", cfg.algorithm.c_str(), 1);
+    setenv("BOLTCCL_ALLREDUCE_ALGORITHM", cfg.algorithm.c_str(), 1);
     try
     {
         run_matrix(cfg);

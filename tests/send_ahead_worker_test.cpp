@@ -1,4 +1,4 @@
-// Send-ahead at the worker level: one staged Send request whose chunks are released one by one through a detail::SendGate (TBCCL_ALLREDUCE_SEND_AHEAD, the pipelined all_reduce root).
+// Send-ahead at the worker level: one staged Send request whose chunks are released one by one through a detail::SendGate (BOLTCCL_ALLREDUCE_SEND_AHEAD, the pipelined all_reduce root).
 //
 // Properties checked, with no executor to rescue a stuck worker (every scenario runs under a deadline that fails the process instead of blocking it):
 //   * a chunk is staged only after the gate released it, FIFO and byte-exact on the transport, at most two chunks staged and not yet sent (pool depth 2);
@@ -9,9 +9,9 @@
 //   * a staging failure is visible through the gate while the network stage is still inside the transport.
 // The tests link the library only, no hardware and no native endpoints.
 
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/error.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/error.hpp>
+#include <boltccl/transport.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -83,11 +83,11 @@ private:
 };
 
 // A source whose chunks may only be staged after the gate released them; counts what is staged and not yet sent.
-class Source final : public tbccl::AsyncMemoryBackend
+class Source final : public boltccl::AsyncMemoryBackend
 {
 public:
-    explicit Source(std::shared_ptr<tbccl::detail::SendGate> gate) : gate_(std::move(gate)) {}
-    void stage_source_chunk(const tbccl::Chunk &chunk, void *staging) override
+    explicit Source(std::shared_ptr<boltccl::detail::SendGate> gate) : gate_(std::move(gate)) {}
+    void stage_source_chunk(const boltccl::Chunk &chunk, void *staging) override
     {
         {
             std::lock_guard<std::mutex> lock(m);
@@ -97,11 +97,11 @@ public:
             max_unsent = std::max(max_unsent, staged_total - sent_total);
             cv.notify_all();
         }
-        if (fail_stage_at != kNone && fail_stage_at >= chunk.offset && fail_stage_at < chunk.offset + chunk.size) throw tbccl::Error(tbccl::ErrorCode::DeviceError, "injected staging failure");
+        if (fail_stage_at != kNone && fail_stage_at >= chunk.offset && fail_stage_at < chunk.offset + chunk.size) throw boltccl::Error(boltccl::ErrorCode::DeviceError, "injected staging failure");
         auto *p = static_cast<std::uint8_t *>(staging);
         for (std::size_t j = 0; j < chunk.size; ++j) p[j] = pat(chunk.offset + j);
     }
-    void commit_destination_chunk(const tbccl::Chunk &, const void *) override { std::abort(); }
+    void commit_destination_chunk(const boltccl::Chunk &, const void *) override { std::abort(); }
     bool wait_staged(std::size_t n, std::chrono::milliseconds limit)
     {
         std::unique_lock<std::mutex> lock(m);
@@ -120,11 +120,11 @@ public:
     std::size_t fail_stage_at = kNone;
 
 private:
-    std::shared_ptr<tbccl::detail::SendGate> gate_;
+    std::shared_ptr<boltccl::detail::SendGate> gate_;
 };
 
 // The sends are gated by the test (`allow`), recorded in order, and ended by abort(); `fail_send_index` makes that send throw.
-class Transport final : public tbccl::Transport
+class Transport final : public boltccl::Transport
 {
 public:
     explicit Transport(Source &source) : source_(source) {}
@@ -138,8 +138,8 @@ public:
         entered_ = index + 1;
         cv_.notify_all();
         cv_.wait(lock, [&] { return aborted_ || free_running || allowed_ > index; });
-        if (aborted_) throw tbccl::Error(tbccl::ErrorCode::Aborted, "aborted: transport aborted");
-        if (index == fail_send_index) throw tbccl::Error(tbccl::ErrorCode::TransportError, "injected send failure");
+        if (aborted_) throw boltccl::Error(boltccl::ErrorCode::Aborted, "aborted: transport aborted");
+        if (index == fail_send_index) throw boltccl::Error(boltccl::ErrorCode::TransportError, "injected send failure");
         const auto *p = static_cast<const std::uint8_t *>(data);
         const std::size_t at = bytes_.size();
         for (std::size_t j = 0; j < bytes; ++j)
@@ -153,7 +153,7 @@ public:
         cv_.notify_all();
     }
     void recv(void *, std::size_t) override { std::abort(); }
-    tbccl::TransportCapabilities capabilities() const noexcept override { return {}; }
+    boltccl::TransportCapabilities capabilities() const noexcept override { return {}; }
     std::string peer_name() const override { return "gated"; }
     void abort(const std::string &) override
     {
@@ -201,16 +201,16 @@ private:
 
 struct Run
 {
-    std::shared_ptr<tbccl::detail::SendGate> gate = std::make_shared<tbccl::detail::SendGate>(kTotal);
+    std::shared_ptr<boltccl::detail::SendGate> gate = std::make_shared<boltccl::detail::SendGate>(kTotal);
     Source source{gate};
     Transport transport{source};
-    std::unique_ptr<tbccl::TensorCommWorker> worker = std::make_unique<tbccl::TensorCommWorker>(2, tbccl::TensorCommWorker::kUnboundedAdmission, /*duplex=*/true);
+    std::unique_ptr<boltccl::TensorCommWorker> worker = std::make_unique<boltccl::TensorCommWorker>(2, boltccl::TensorCommWorker::kUnboundedAdmission, /*duplex=*/true);
 
-    tbccl::TransferWork submit()
+    boltccl::TransferWork submit()
     {
-        tbccl::TransferRequest r;
+        boltccl::TransferRequest r;
         r.transfer_id = 1;
-        r.direction = tbccl::TransferDirection::Send;
+        r.direction = boltccl::TransferDirection::Send;
         r.backend = &source;
         r.transport = &transport;
         r.total_bytes = kTotal;
@@ -222,7 +222,7 @@ struct Run
     void release_chunk(std::size_t k) { gate->release_to(std::min(kTotal, (k + 1) * kChunk)); }
 };
 
-bool finishes(tbccl::TransferWork &work, std::chrono::milliseconds limit) { return work.wait_for(limit); }
+bool finishes(boltccl::TransferWork &work, std::chrono::milliseconds limit) { return work.wait_for(limit); }
 
 void scenario(const char *name, const std::function<void()> &body)
 {
@@ -296,7 +296,7 @@ void close_wakes_the_waiting_stage()
     expect(run.source.wait_staged(1, 5s), "chunk 0 is staged");
     run.gate->close();
     expect(finishes(work, 10s), "a closed gate ends the request");
-    expect(work.has_error() && work.error_code() == tbccl::ErrorCode::Aborted, "the request fails with Aborted: " + work.error());
+    expect(work.has_error() && work.error_code() == boltccl::ErrorCode::Aborted, "the request fails with Aborted: " + work.error());
     expect(run.source.staged_count() == 1, "nothing was staged after the close");
     run.worker->wait_idle();
     expect(!run.worker->busy(), "the worker is idle again");
@@ -317,7 +317,7 @@ void worker_abort_wakes_the_waiting_stage(bool release_first)
     run.worker->abort("test abort");
     run.transport.abort("test abort"); // the owner interrupts the transport as the communicator's abort does
     expect(finishes(work, 10s), "the worker's abort ends the request");
-    expect(work.has_error() && work.error_code() == tbccl::ErrorCode::Aborted, "the request ends with Aborted: " + work.error());
+    expect(work.has_error() && work.error_code() == boltccl::ErrorCode::Aborted, "the request ends with Aborted: " + work.error());
 }
 
 // A send fails in the network stage while the staging stage waits for the gate: the request fails with the transport error (the cause) and the staging stage does not stay behind.
@@ -329,7 +329,7 @@ void network_failure_wakes_the_waiting_stage()
     auto work = run.submit();
     run.release_chunk(0);
     expect(finishes(work, 10s), "a failed send ends the request although the gate was never completed");
-    expect(work.has_error() && work.error_code() == tbccl::ErrorCode::TransportError, "the transport error is the cause: " + work.error());
+    expect(work.has_error() && work.error_code() == boltccl::ErrorCode::TransportError, "the transport error is the cause: " + work.error());
     expect(run.gate->closed(), "the failure closed the gate");
     expect(run.gate->failed_at() == 0, "the failure point is chunk 0, got " + std::to_string(run.gate->failed_at()));
     run.worker->wait_idle();
@@ -350,7 +350,7 @@ void network_failure_is_not_reported_as_a_staging_failure()
     std::this_thread::sleep_for(100ms); // chunk 2's staging stage is now waiting for a slot
     run.transport.allow(1);             // send 0 fails
     expect(finishes(work, 10s), "the request ends");
-    expect(work.has_error() && work.error_code() == tbccl::ErrorCode::TransportError, "the transport error is the cause, not an abort: " + work.error());
+    expect(work.has_error() && work.error_code() == boltccl::ErrorCode::TransportError, "the transport error is the cause, not an abort: " + work.error());
     expect(!run.gate->stage_failed(), "the woken staging stage's error is a consequence and is not a staging failure");
 }
 
@@ -375,7 +375,7 @@ void staging_failure_is_visible_while_the_network_is_blocked()
     expect(run.gate->failed_at() == kChunk, "the failure point is chunk 1, got " + std::to_string(run.gate->failed_at()));
     run.transport.abort("the owner interrupts the exchange");
     expect(finishes(work, 10s), "the request ends once the transport was interrupted");
-    expect(work.has_error() && work.error_code() == tbccl::ErrorCode::DeviceError, "the device error is the cause: " + work.error());
+    expect(work.has_error() && work.error_code() == boltccl::ErrorCode::DeviceError, "the device error is the cause: " + work.error());
 }
 
 // Destroying the worker while a gated request waits for its first chunk returns (the shutdown closes the gate; the transport was never entered).
@@ -401,9 +401,9 @@ void request_after_abort_fails()
         auto work = run.submit();
         refused = work.wait_for(10s) && work.has_error();
     }
-    catch (const tbccl::Error &e)
+    catch (const boltccl::Error &e)
     {
-        refused = e.code() == tbccl::ErrorCode::Aborted;
+        refused = e.code() == boltccl::ErrorCode::Aborted;
     }
     expect(refused, "a request admitted after the abort is refused with Aborted");
     expect(run.source.staged_count() == 0, "nothing was staged");
@@ -420,13 +420,13 @@ void worker_recovers()
     expect(finishes(w1, 10s) && w1.has_error(), "the first request fails");
     bad.worker->wait_idle();
     // a second request on the same worker with a fresh source, gate and transport
-    auto gate = std::make_shared<tbccl::detail::SendGate>(kTotal);
+    auto gate = std::make_shared<boltccl::detail::SendGate>(kTotal);
     Source source(gate);
     Transport transport(source);
     transport.free_running = true;
-    tbccl::TransferRequest r;
+    boltccl::TransferRequest r;
     r.transfer_id = 2;
-    r.direction = tbccl::TransferDirection::Send;
+    r.direction = boltccl::TransferDirection::Send;
     r.backend = &source;
     r.transport = &transport;
     r.total_bytes = kTotal;

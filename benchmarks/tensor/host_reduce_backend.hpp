@@ -1,24 +1,24 @@
 #pragma once
 
-// The simplest-correct LocalReduceBackend (tbccl/ hetero_allreduce.hpp)
+// The simplest-correct LocalReduceBackend (boltccl/ hetero_allreduce.hpp)
 // -- a plain CPU loop over two caller-supplied pointers. Used for BOTH
 // the host backend and the Metal-shared backend: Metal-shared memory is
 // already CPU-addressable, so no separate GPU-side Metal reduction
 // kernel is needed unless the gate (CPU reduction > 10% of end-to-end
 // time) is actually tripped.
 
-#include <tbccl/hetero_allreduce.hpp>
-#include <tbccl/reduction.hpp>
+#include <boltccl/hetero_allreduce.hpp>
+#include <boltccl/reduction.hpp>
 
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
 #include <type_traits>
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
-class HostReduceBackend final : public tbccl::LocalReduceBackend
+class HostReduceBackend final : public boltccl::LocalReduceBackend
 {
 public:
     // `local_and_output` += `peer`, both `count`-element buffers of
@@ -31,20 +31,20 @@ public:
     {
     }
 
-    void reduce_sum(std::size_t count, tbccl::DataType datatype) override
+    void reduce_sum(std::size_t count, boltccl::DataType datatype) override
     {
         switch (datatype)
         {
-        case tbccl::DataType::Float32:
+        case boltccl::DataType::Float32:
             sum_typed<float>(count);
             return;
-        case tbccl::DataType::Float64:
+        case boltccl::DataType::Float64:
             sum_typed<double>(count);
             return;
-        case tbccl::DataType::Int32:
+        case boltccl::DataType::Int32:
             sum_typed<std::int32_t>(count);
             return;
-        case tbccl::DataType::Int64:
+        case boltccl::DataType::Int64:
             sum_typed<std::int64_t>(count);
             return;
         default:
@@ -71,7 +71,7 @@ private:
                 // never signed-overflow UB (same convention as
                 // src/collectives/reduction_internal.hpp's
                 // wrapping_add, which this isn't allowed to depend on
-                // directly since that header is private to the tbccl
+                // directly since that header is private to the boltccl
                 // library target).
                 using U = std::make_unsigned_t<T>;
                 dst[i] = static_cast<T>(static_cast<U>(dst[i]) + static_cast<U>(src[i]));
@@ -87,4 +87,4 @@ private:
     const void *peer_;
 };
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

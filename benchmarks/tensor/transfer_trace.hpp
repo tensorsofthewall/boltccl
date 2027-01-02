@@ -21,7 +21,7 @@
 #include <pthread.h>
 #endif
 
-namespace tbccl_bench::trace
+namespace boltccl_bench::trace
 {
 
 inline std::int64_t monotonic_ns()
@@ -40,7 +40,7 @@ inline std::int64_t realtime_ns()
     return static_cast<std::int64_t>(value.tv_sec) * 1000000000LL + value.tv_nsec;
 }
 
-// PID/TID of the calling thread. TBCCL's World/transport code is entirely
+// PID/TID of the calling thread. BoltCCL's World/transport code is entirely
 // synchronous on the caller's thread (no background threads in core/
 // transport), so a single PID/TID captured once at Batch construction
 // correctly identifies the thread performing every send/recv in the batch --
@@ -164,7 +164,7 @@ public:
         if (entries_.size() != capacity_)
             throw std::runtime_error("transfer trace batch is incomplete");
         std::ostringstream output;
-        output << "TBCCL_DIAGNOSTIC {\"kind\":\"transfer_trace\""
+        output << "BOLTCCL_DIAGNOSTIC {\"kind\":\"transfer_trace\""
                << ",\"clock\":\"CLOCK_MONOTONIC\""
                << ",\"clock_units\":\"nanoseconds\""
                << ",\"clock_resolution_ns\":" << clock_resolution_ns_
@@ -174,7 +174,7 @@ public:
                << ",\"process_id\":" << process_id_
                << ",\"thread_id\":" << thread_id_
                // Always null: no local socket fd/port is obtainable here
-               // without touching tbccl::World's API, which the
+               // without touching boltccl::World's API, which the
                // the tail-latency tooling explicitly avoids. PID+TID is
                // sufficient to correlate against scheduler/packet evidence
                // for this benchmark, since it is single-threaded and each
@@ -209,26 +209,26 @@ private:
                << ",\"busy_poll_us\":" << busy_poll_us_
                << ",\"timing_scope\":\"" << escape_json(timing_scope_)
                << "\",\"source_gap_us\":" << source_gap_us_;
-#define TBCCL_TRACE_FIELD(name) \
+#define BOLTCCL_TRACE_FIELD(name) \
         output << ",\"" #name "\":"; write_optional(output, entry.name)
-        TBCCL_TRACE_FIELD(iteration_begin_ns);
-        TBCCL_TRACE_FIELD(source_ready_ns);
-        TBCCL_TRACE_FIELD(staging_begin_ns);
-        TBCCL_TRACE_FIELD(staging_end_ns);
-        TBCCL_TRACE_FIELD(send_begin_ns);
-        TBCCL_TRACE_FIELD(send_end_ns);
-        TBCCL_TRACE_FIELD(ack_wait_begin_ns);
-        TBCCL_TRACE_FIELD(ack_received_ns);
-        TBCCL_TRACE_FIELD(recv_begin_ns);
-        TBCCL_TRACE_FIELD(recv_end_ns);
-        TBCCL_TRACE_FIELD(destination_staging_begin_ns);
-        TBCCL_TRACE_FIELD(destination_staging_end_ns);
-        TBCCL_TRACE_FIELD(destination_sync_end_ns);
-        TBCCL_TRACE_FIELD(ack_send_begin_ns);
-        TBCCL_TRACE_FIELD(ack_send_end_ns);
-        TBCCL_TRACE_FIELD(iteration_end_ns);
-        TBCCL_TRACE_FIELD(observed_source_gap_ns);
-#undef TBCCL_TRACE_FIELD
+        BOLTCCL_TRACE_FIELD(iteration_begin_ns);
+        BOLTCCL_TRACE_FIELD(source_ready_ns);
+        BOLTCCL_TRACE_FIELD(staging_begin_ns);
+        BOLTCCL_TRACE_FIELD(staging_end_ns);
+        BOLTCCL_TRACE_FIELD(send_begin_ns);
+        BOLTCCL_TRACE_FIELD(send_end_ns);
+        BOLTCCL_TRACE_FIELD(ack_wait_begin_ns);
+        BOLTCCL_TRACE_FIELD(ack_received_ns);
+        BOLTCCL_TRACE_FIELD(recv_begin_ns);
+        BOLTCCL_TRACE_FIELD(recv_end_ns);
+        BOLTCCL_TRACE_FIELD(destination_staging_begin_ns);
+        BOLTCCL_TRACE_FIELD(destination_staging_end_ns);
+        BOLTCCL_TRACE_FIELD(destination_sync_end_ns);
+        BOLTCCL_TRACE_FIELD(ack_send_begin_ns);
+        BOLTCCL_TRACE_FIELD(ack_send_end_ns);
+        BOLTCCL_TRACE_FIELD(iteration_end_ns);
+        BOLTCCL_TRACE_FIELD(observed_source_gap_ns);
+#undef BOLTCCL_TRACE_FIELD
         output << '}';
     }
 
@@ -252,4 +252,4 @@ private:
     std::vector<Entry> entries_;
 };
 
-} // namespace tbccl_bench::trace
+} // namespace boltccl_bench::trace

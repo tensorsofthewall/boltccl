@@ -1,7 +1,7 @@
 // the CUDA synchronization-audit work standalone CUDA diagnostic: isolates kernel-launch,
 // device-execution, and stream-synchronization costs, and
 // investigates the CUDA tensor-benchmark cuda-pinned H2D latency spikes.
-// No TBCCL networking or TensorBackend involvement -- this is a
+// No BoltCCL networking or TensorBackend involvement -- this is a
 // direct CUDA-only microbenchmark, intentionally decoupled from
 // benchmarks/tensor/cuda_backend.cu so its timing can't be confused
 // with (or accidentally perturbed by) TensorBackend's own machinery.
@@ -11,7 +11,7 @@
 //
 // Every experiment's setup (context init, cudaMalloc, cudaHostAlloc,
 // stream/event creation, warmup) happens outside its timed loop
-// (Part 31). Nothing here changes TBCCL's transport, collectives, or
+// (Part 31). Nothing here changes BoltCCL's transport, collectives, or
 // the tensor backend abstraction; it exists purely to answer Part 18's
 // hypotheses about where CUDA time actually goes.
 
@@ -44,7 +44,7 @@ namespace
 
 } // namespace
 
-#define TBCCL_CUDA_CHECK(expr) check_cuda((expr), #expr)
+#define BOLTCCL_CUDA_CHECK(expr) check_cuda((expr), #expr)
 
 namespace
 {
@@ -97,7 +97,7 @@ namespace
         fill_pattern_kernel<<<blocks, kThreadsPerBlock, 0, stream>>>(
             device_data, count, seed);
 
-        TBCCL_CUDA_CHECK(cudaGetLastError());
+        BOLTCCL_CUDA_CHECK(cudaGetLastError());
     }
 
     // -----------------------------------------------------------------------------
@@ -341,11 +341,11 @@ namespace
         switch (mode)
         {
         case SyncMode::Stream:
-            TBCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
+            BOLTCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
             return result;
 
         case SyncMode::Event:
-            TBCCL_CUDA_CHECK(cudaEventSynchronize(stop_event));
+            BOLTCCL_CUDA_CHECK(cudaEventSynchronize(stop_event));
             return result;
 
         case SyncMode::StreamPoll:
@@ -360,12 +360,12 @@ namespace
 
                 if (status != cudaErrorNotReady)
                 {
-                    TBCCL_CUDA_CHECK(status);
+                    BOLTCCL_CUDA_CHECK(status);
                 }
             }
 
             result.fallback_used = true;
-            TBCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
+            BOLTCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
             return result;
 
         case SyncMode::EventPoll:
@@ -380,12 +380,12 @@ namespace
 
                 if (status != cudaErrorNotReady)
                 {
-                    TBCCL_CUDA_CHECK(status);
+                    BOLTCCL_CUDA_CHECK(status);
                 }
             }
 
             result.fallback_used = true;
-            TBCCL_CUDA_CHECK(cudaEventSynchronize(stop_event));
+            BOLTCCL_CUDA_CHECK(cudaEventSynchronize(stop_event));
             return result;
         }
 
@@ -406,17 +406,17 @@ namespace
         const std::vector<SyncMode> &modes)
     {
         cudaStream_t stream;
-        TBCCL_CUDA_CHECK(cudaStreamCreate(&stream));
+        BOLTCCL_CUDA_CHECK(cudaStreamCreate(&stream));
 
         cudaEvent_t start_event;
         cudaEvent_t stop_event;
-        TBCCL_CUDA_CHECK(cudaEventCreate(&start_event));
-        TBCCL_CUDA_CHECK(cudaEventCreate(&stop_event));
+        BOLTCCL_CUDA_CHECK(cudaEventCreate(&start_event));
+        BOLTCCL_CUDA_CHECK(cudaEventCreate(&stop_event));
 
         for (std::size_t size : sizes)
         {
             std::uint8_t *device_buffer = nullptr;
-            TBCCL_CUDA_CHECK(cudaMalloc(&device_buffer, size));
+            BOLTCCL_CUDA_CHECK(cudaMalloc(&device_buffer, size));
 
             // Warm up every mode once before any measured run, so a
             // cold-start cost never lands specifically on whichever
@@ -427,7 +427,7 @@ namespace
                 {
                     launch_fill_pattern(
                         device_buffer, size, static_cast<std::uint32_t>(i), stream);
-                    TBCCL_CUDA_CHECK(cudaEventRecord(stop_event, stream));
+                    BOLTCCL_CUDA_CHECK(cudaEventRecord(stop_event, stream));
                     wait_for_completion(mode, stream, stop_event, poll_bound);
                 }
             }
@@ -467,9 +467,9 @@ namespace
                         const double thread_cpu_before = thread_cpu_time_us();
                         const auto t0 = std::chrono::steady_clock::now();
 
-                        TBCCL_CUDA_CHECK(cudaEventRecord(start_event, stream));
+                        BOLTCCL_CUDA_CHECK(cudaEventRecord(start_event, stream));
                         launch_fill_pattern(device_buffer, size, seed, stream);
-                        TBCCL_CUDA_CHECK(cudaEventRecord(stop_event, stream));
+                        BOLTCCL_CUDA_CHECK(cudaEventRecord(stop_event, stream));
 
                         const auto t1 = std::chrono::steady_clock::now();
 
@@ -480,7 +480,7 @@ namespace
                         const double thread_cpu_after = thread_cpu_time_us();
 
                         float event_ms = 0.0f;
-                        TBCCL_CUDA_CHECK(
+                        BOLTCCL_CUDA_CHECK(
                             cudaEventElapsedTime(&event_ms, start_event, stop_event));
 
                         enqueue_samples.push_back(us_between(t0, t1));
@@ -512,7 +512,7 @@ namespace
                             static_cast<std::uint32_t>(0x6000 + (iterations - 1));
 
                         std::vector<std::uint8_t> readback(size);
-                        TBCCL_CUDA_CHECK(cudaMemcpy(
+                        BOLTCCL_CUDA_CHECK(cudaMemcpy(
                             readback.data(), device_buffer, size,
                             cudaMemcpyDeviceToHost));
 
@@ -594,17 +594,17 @@ namespace
         int runs)
     {
         cudaStream_t stream;
-        TBCCL_CUDA_CHECK(cudaStreamCreate(&stream));
+        BOLTCCL_CUDA_CHECK(cudaStreamCreate(&stream));
 
         cudaEvent_t start_event;
         cudaEvent_t stop_event;
-        TBCCL_CUDA_CHECK(cudaEventCreate(&start_event));
-        TBCCL_CUDA_CHECK(cudaEventCreate(&stop_event));
+        BOLTCCL_CUDA_CHECK(cudaEventCreate(&start_event));
+        BOLTCCL_CUDA_CHECK(cudaEventCreate(&stop_event));
 
         for (std::size_t size : sizes)
         {
             std::uint8_t *device_buffer = nullptr;
-            TBCCL_CUDA_CHECK(cudaMalloc(&device_buffer, size));
+            BOLTCCL_CUDA_CHECK(cudaMalloc(&device_buffer, size));
 
             // Warmup: excludes first-touch/JIT costs from steady state
             // (Part 31).
@@ -612,7 +612,7 @@ namespace
             {
                 launch_fill_pattern(
                     device_buffer, size, static_cast<std::uint32_t>(i), stream);
-                TBCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
+                BOLTCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
             }
 
             for (int run = 1; run <= runs; ++run)
@@ -633,18 +633,18 @@ namespace
 
                     const auto t0 = std::chrono::steady_clock::now();
 
-                    TBCCL_CUDA_CHECK(cudaEventRecord(start_event, stream));
+                    BOLTCCL_CUDA_CHECK(cudaEventRecord(start_event, stream));
                     launch_fill_pattern(device_buffer, size, seed, stream);
-                    TBCCL_CUDA_CHECK(cudaEventRecord(stop_event, stream));
+                    BOLTCCL_CUDA_CHECK(cudaEventRecord(stop_event, stream));
 
                     const auto t1 = std::chrono::steady_clock::now();
 
-                    TBCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
+                    BOLTCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
 
                     const auto t2 = std::chrono::steady_clock::now();
 
                     float event_ms = 0.0f;
-                    TBCCL_CUDA_CHECK(
+                    BOLTCCL_CUDA_CHECK(
                         cudaEventElapsedTime(&event_ms, start_event, stop_event));
 
                     enqueue_samples.push_back(us_between(t0, t1));
@@ -685,17 +685,17 @@ namespace
     void run_idle_interval_experiment(std::size_t size, int samples_per_level)
     {
         cudaStream_t stream;
-        TBCCL_CUDA_CHECK(cudaStreamCreate(&stream));
+        BOLTCCL_CUDA_CHECK(cudaStreamCreate(&stream));
 
         std::uint8_t *device_buffer = nullptr;
-        TBCCL_CUDA_CHECK(cudaMalloc(&device_buffer, size));
+        BOLTCCL_CUDA_CHECK(cudaMalloc(&device_buffer, size));
 
         // Warmup.
         for (int i = 0; i < 20; ++i)
         {
             launch_fill_pattern(
                 device_buffer, size, static_cast<std::uint32_t>(i), stream);
-            TBCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
+            BOLTCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
         }
 
         const int idle_levels_ms[] = {0, 10, 100, 500};
@@ -717,7 +717,7 @@ namespace
 
                 const auto t0 = std::chrono::steady_clock::now();
                 launch_fill_pattern(device_buffer, size, seed, stream);
-                TBCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
+                BOLTCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
                 const auto t1 = std::chrono::steady_clock::now();
 
                 samples.push_back(us_between(t0, t1));
@@ -749,17 +749,17 @@ namespace
         for (std::size_t size : sizes)
         {
             std::uint8_t *device_src = nullptr;
-            TBCCL_CUDA_CHECK(cudaMalloc(&device_src, size));
+            BOLTCCL_CUDA_CHECK(cudaMalloc(&device_src, size));
 
             cudaStream_t stream;
-            TBCCL_CUDA_CHECK(cudaStreamCreate(&stream));
+            BOLTCCL_CUDA_CHECK(cudaStreamCreate(&stream));
             launch_fill_pattern(device_src, size, 0xABCDu, stream);
-            TBCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
+            BOLTCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
 
             std::vector<std::uint8_t> pageable_host(size);
 
             void *pinned_host = nullptr;
-            TBCCL_CUDA_CHECK(cudaHostAlloc(&pinned_host, size, cudaHostAllocDefault));
+            BOLTCCL_CUDA_CHECK(cudaHostAlloc(&pinned_host, size, cudaHostAllocDefault));
 
             // Real (non-zero) deterministic source content, so the
             // correctness check below the run loop is meaningful -- a
@@ -776,19 +776,19 @@ namespace
 
             std::uint8_t *device_dst_pageable = nullptr;
             std::uint8_t *device_dst_pinned = nullptr;
-            TBCCL_CUDA_CHECK(cudaMalloc(&device_dst_pageable, size));
-            TBCCL_CUDA_CHECK(cudaMalloc(&device_dst_pinned, size));
+            BOLTCCL_CUDA_CHECK(cudaMalloc(&device_dst_pageable, size));
+            BOLTCCL_CUDA_CHECK(cudaMalloc(&device_dst_pinned, size));
 
             // Warmup both paths.
             for (int i = 0; i < warmup; ++i)
             {
-                TBCCL_CUDA_CHECK(cudaMemcpy(
+                BOLTCCL_CUDA_CHECK(cudaMemcpy(
                     device_dst_pageable, pageable_host.data(), size,
                     cudaMemcpyHostToDevice));
-                TBCCL_CUDA_CHECK(cudaMemcpyAsync(
+                BOLTCCL_CUDA_CHECK(cudaMemcpyAsync(
                     device_dst_pinned, pinned_host, size, cudaMemcpyHostToDevice,
                     stream));
-                TBCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
+                BOLTCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
             }
 
             // Alternate pageable/pinned across runs (item 35).
@@ -810,7 +810,7 @@ namespace
                     for (int i = 0; i < iterations; ++i)
                     {
                         const auto t0 = std::chrono::steady_clock::now();
-                        TBCCL_CUDA_CHECK(cudaMemcpy(
+                        BOLTCCL_CUDA_CHECK(cudaMemcpy(
                             device_dst_pageable, pageable_host.data(), size,
                             cudaMemcpyHostToDevice));
                         const auto t1 = std::chrono::steady_clock::now();
@@ -823,11 +823,11 @@ namespace
                     for (int i = 0; i < iterations; ++i)
                     {
                         const auto t0 = std::chrono::steady_clock::now();
-                        TBCCL_CUDA_CHECK(cudaMemcpyAsync(
+                        BOLTCCL_CUDA_CHECK(cudaMemcpyAsync(
                             device_dst_pinned, pinned_host, size,
                             cudaMemcpyHostToDevice, stream));
                         const auto t1 = std::chrono::steady_clock::now();
-                        TBCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
+                        BOLTCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
                         const auto t2 = std::chrono::steady_clock::now();
 
                         pinned_enqueue_samples.push_back(us_between(t0, t1));
@@ -867,10 +867,10 @@ namespace
                 std::vector<std::uint8_t> readback_pageable(size);
                 std::vector<std::uint8_t> readback_pinned(size);
 
-                TBCCL_CUDA_CHECK(cudaMemcpy(
+                BOLTCCL_CUDA_CHECK(cudaMemcpy(
                     readback_pageable.data(), device_dst_pageable, size,
                     cudaMemcpyDeviceToHost));
-                TBCCL_CUDA_CHECK(cudaMemcpy(
+                BOLTCCL_CUDA_CHECK(cudaMemcpy(
                     readback_pinned.data(), device_dst_pinned, size,
                     cudaMemcpyDeviceToHost));
 
@@ -929,26 +929,26 @@ namespace
         for (std::size_t size : sizes)
         {
             std::uint8_t *device_src = nullptr;
-            TBCCL_CUDA_CHECK(cudaMalloc(&device_src, size));
+            BOLTCCL_CUDA_CHECK(cudaMalloc(&device_src, size));
 
             cudaStream_t stream;
-            TBCCL_CUDA_CHECK(cudaStreamCreate(&stream));
+            BOLTCCL_CUDA_CHECK(cudaStreamCreate(&stream));
             launch_fill_pattern(device_src, size, 0xABCDu, stream);
-            TBCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
+            BOLTCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
 
             std::vector<std::uint8_t> pageable_host(size);
 
             void *pinned_host = nullptr;
-            TBCCL_CUDA_CHECK(cudaHostAlloc(&pinned_host, size, cudaHostAllocDefault));
+            BOLTCCL_CUDA_CHECK(cudaHostAlloc(&pinned_host, size, cudaHostAllocDefault));
 
             // Warmup both paths.
             for (int i = 0; i < warmup; ++i)
             {
-                TBCCL_CUDA_CHECK(cudaMemcpy(
+                BOLTCCL_CUDA_CHECK(cudaMemcpy(
                     pageable_host.data(), device_src, size, cudaMemcpyDeviceToHost));
-                TBCCL_CUDA_CHECK(cudaMemcpyAsync(
+                BOLTCCL_CUDA_CHECK(cudaMemcpyAsync(
                     pinned_host, device_src, size, cudaMemcpyDeviceToHost, stream));
-                TBCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
+                BOLTCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
             }
 
             for (int run = 1; run <= runs; ++run)
@@ -969,7 +969,7 @@ namespace
                     for (int i = 0; i < iterations; ++i)
                     {
                         const auto t0 = std::chrono::steady_clock::now();
-                        TBCCL_CUDA_CHECK(cudaMemcpy(
+                        BOLTCCL_CUDA_CHECK(cudaMemcpy(
                             pageable_host.data(), device_src, size,
                             cudaMemcpyDeviceToHost));
                         const auto t1 = std::chrono::steady_clock::now();
@@ -982,11 +982,11 @@ namespace
                     for (int i = 0; i < iterations; ++i)
                     {
                         const auto t0 = std::chrono::steady_clock::now();
-                        TBCCL_CUDA_CHECK(cudaMemcpyAsync(
+                        BOLTCCL_CUDA_CHECK(cudaMemcpyAsync(
                             pinned_host, device_src, size, cudaMemcpyDeviceToHost,
                             stream));
                         const auto t1 = std::chrono::steady_clock::now();
-                        TBCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
+                        BOLTCCL_CUDA_CHECK(cudaStreamSynchronize(stream));
                         const auto t2 = std::chrono::steady_clock::now();
 
                         pinned_enqueue_samples.push_back(us_between(t0, t1));
@@ -1184,13 +1184,13 @@ int main(int argc, char **argv)
                     "unknown --device-schedule: " + device_schedule);
             }
 
-            TBCCL_CUDA_CHECK(cudaSetDeviceFlags(flags));
+            BOLTCCL_CUDA_CHECK(cudaSetDeviceFlags(flags));
         }
 
         // First-use CUDA context initialization happens here, entirely
         // outside every experiment's timed loop (Part 31).
-        TBCCL_CUDA_CHECK(cudaSetDevice(0));
-        TBCCL_CUDA_CHECK(cudaFree(nullptr)); // forces lazy context init
+        BOLTCCL_CUDA_CHECK(cudaSetDevice(0));
+        BOLTCCL_CUDA_CHECK(cudaFree(nullptr)); // forces lazy context init
 
         print_csv_header();
 

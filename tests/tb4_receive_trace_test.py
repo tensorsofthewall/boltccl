@@ -223,7 +223,7 @@ class ReceiveEventDiscoveryTests(unittest.TestCase):
         # must appear in SYSTEM_WIDE_EVENTS, or the capture tool would
         # silently under-report which events are unscoped (the
         # receive-path investigation work item 26: "Do not pretend
-        # system-wide events belong uniquely to TBCCL without additional
+        # system-wide events belong uniquely to BoltCCL without additional
         # correlation").
         for event in cap.RECEIVE_EVENTS:
             self.assertIn(event, cap.SYSTEM_WIDE_EVENTS)

@@ -1,6 +1,6 @@
 #pragma once
 
-// Collective sequencing and descriptor validation, private to libtbccl.
+// Collective sequencing and descriptor validation, private to libboltccl.
 //
 // Every Communicator keeps a collective sequence number (0, 1, 2, ... in the order collectives run) and, for the N-rank
 // reference algorithms, begins every collective with a descriptor exchange: each non-coordinator rank sends a fixed-size
@@ -17,9 +17,9 @@
 // Wire format: fixed-size, big-endian (wire_protocol.hpp helpers). The N=2 specialised paths (all_reduce / broadcast / all_gather at
 // world_size 2) deliberately skip the exchange: its extra round trip would regress them. Their sequence counter still advances.
 
-#include <tbccl/error.hpp>
-#include <tbccl/reduction.hpp>
-#include <tbccl/types.hpp>
+#include <boltccl/error.hpp>
+#include <boltccl/reduction.hpp>
+#include <boltccl/types.hpp>
 
 #include <array>
 #include <cstddef>
@@ -28,7 +28,7 @@
 #include <string>
 #include <vector>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 enum class CollectiveKind : std::uint32_t
@@ -107,4 +107,4 @@ public:
     explicit CollectiveMismatch(const std::string &message) : Error(ErrorCode::ProtocolMismatch, message) {}
 };
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

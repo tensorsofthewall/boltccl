@@ -378,9 +378,9 @@ void test_device_selection()
         reset();
         fake.names[0] = "mlx5_0";
         fake.devices = 2;
-        INV(!open(error) && error.find("TBCCL_VERBS_DEVICE") != std::string::npos);
+        INV(!open(error) && error.find("BOLTCCL_VERBS_DEVICE") != std::string::npos);
         fake.names[0] = "tbrdma0"; fake.names[1] = "tbrdma1";
-        INV(!open(error) && error.find("TBCCL_VERBS_DEVICE") != std::string::npos);
+        INV(!open(error) && error.find("BOLTCCL_VERBS_DEVICE") != std::string::npos);
         fake.names[0] = saved; fake.names[1] = "other0";
     }
     reset();
@@ -603,9 +603,9 @@ void test_link_over_the_adapter()
     {
         VerbsLink link(e->qp(), e->registry(), LinkConfig(), n);
     }
-    catch (const tbccl::Error &ex)
+    catch (const boltccl::Error &ex)
     {
-        threw = ex.code() == tbccl::ErrorCode::ResourceExhausted;
+        threw = ex.code() == boltccl::ErrorCode::ResourceExhausted;
     }
     INV(threw && fake.live == 4); // context, pd, cq, qp: no registration
     e.reset();
@@ -711,7 +711,7 @@ void test_lifecycle_constructor_failure_paths()
         {
             VerbsLink link(e->qp(), e->registry(), cfg, n);
         }
-        catch (const tbccl::Error &ex)
+        catch (const boltccl::Error &ex)
         {
             threw = true;
             (void)ex;
@@ -782,9 +782,9 @@ void test_lifecycle_post_recv_failure_in_constructor()
     {
         VerbsLink link(e->qp(), e->registry(), LinkConfig(), n);
     }
-    catch (const tbccl::Error &ex)
+    catch (const boltccl::Error &ex)
     {
-        threw = ex.code() == tbccl::ErrorCode::ResourceExhausted;
+        threw = ex.code() == boltccl::ErrorCode::ResourceExhausted;
     }
     fake.fail_at.clear();
     INV(threw);
@@ -825,7 +825,7 @@ void test_lifecycle_refusal_after_completion_error_is_a_note()
 void test_lifecycle_close_report_fields()
 {
     namespace fs = std::filesystem;
-    const std::string prefix = (fs::temp_directory_path() / ("tbccl_close_report_" + std::to_string(::getpid()))).string();
+    const std::string prefix = (fs::temp_directory_path() / ("boltccl_close_report_" + std::to_string(::getpid()))).string();
     const std::string file = prefix + "." + std::to_string(static_cast<long>(::getpid()));
     ::unlink(file.c_str());
     std::string error;
@@ -874,7 +874,7 @@ void test_quarantine_reason_is_established_not_assumed()
 {
 #ifndef __APPLE__
     namespace fs = std::filesystem;
-    const fs::path root = fs::temp_directory_path() / ("tbccl_iso_" + std::to_string(::getpid()));
+    const fs::path root = fs::temp_directory_path() / ("boltccl_iso_" + std::to_string(::getpid()));
     fs::create_directories(root / "tbrdma0");
     const std::string root_text = root.string();
     VerbsCalls table = calls;
@@ -926,9 +926,9 @@ void test_quarantine_reason_is_established_not_assumed()
 // and the management-LAN requirement are in the quarantine form; neither form promises a retry or a switch.
 void test_fallback_notice()
 {
-    const std::string generic = native_fallback_notice(0, 1, "no Verbs device (the administrator must arm the Thunderbolt path and attach the device; TBCCL never does that)");
-    INV(generic.find("tbccl: rank 0 uses TCP with rank 1") == 0 && generic.find("no Verbs device") != std::string::npos);
-    INV(generic.find("quarantine") == std::string::npos && generic.find("WARNING") == std::string::npos && generic.find("TBCCL_TRANSPORT=tcp") != std::string::npos);
+    const std::string generic = native_fallback_notice(0, 1, "no Verbs device (the administrator must arm the Thunderbolt path and attach the device; BoltCCL never does that)");
+    INV(generic.find("boltccl: rank 0 uses TCP with rank 1") == 0 && generic.find("no Verbs device") != std::string::npos);
+    INV(generic.find("quarantine") == std::string::npos && generic.find("WARNING") == std::string::npos && generic.find("BOLTCCL_TRANSPORT=tcp") != std::string::npos);
     const std::string eio = native_fallback_notice(1, 0, "rank 0: ibv_create_qp failed: Input/output error"); // an EIO that was not established as a quarantine
     INV(eio.find("quarantine") == std::string::npos && eio.find("Input/output error") != std::string::npos);
     const std::string q = native_fallback_notice(1, 0, std::string("rank 0: ") + kQuarantineReasonPrefix + "ibv_create_qp refused (isolation uncertain=1 tainted=0)");
@@ -945,7 +945,7 @@ void test_fallback_notice()
 void test_rx_ring_capacity()
 {
     namespace fs = std::filesystem;
-    const fs::path root = fs::temp_directory_path() / ("tbccl_ring_" + std::to_string(::getpid()));
+    const fs::path root = fs::temp_directory_path() / ("boltccl_ring_" + std::to_string(::getpid()));
     fs::create_directories(root / "tbrdma0");
     const std::string root_text = root.string();
     VerbsCalls table = calls;

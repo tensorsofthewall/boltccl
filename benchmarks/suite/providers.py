@@ -17,16 +17,16 @@ from pathlib import Path
 
 PROTOCOL_VERSION = 1
 SUPPORTED_PROTOCOLS = (1,)
-SUPPORTED_RESULT_SCHEMAS = ("tbccl-bench-result/1",)
+SUPPORTED_RESULT_SCHEMAS = ("boltccl-bench-result/1",)
 DESCRIBE_TIMEOUT_S = 30.0
 MAX_DESCRIPTION_BYTES = 256 * 1024
 ENTRY_POINT = "provider.py"
 
 # provider id -> (executables key for the interpreter, executables key for the provider directory, adapters that use it)
 PROVIDERS = {
-    "torch-tbccl": {"python": "torch_python", "dir": "torch_bench_dir", "adapters": ("torch_collectives", "torch_p2p", "torch_async", "torch_ddp")},
-    "vllm-tbccl": {"python": "vllm_python", "dir": "vllm_bench_dir", "adapters": ("vllm_startup", "vllm_correctness", "vllm_latency", "vllm_throughput", "vllm_concurrency", "vllm_pipeline", "vllm_backend")},
-    "exo-tbccl": {"python": "exo_python", "dir": "exo_bench_dir", "adapters": ("exo_correctness", "exo_latency", "exo_throughput", "exo_transport_ab", "exo_stage_profile", "exo_large_model", "exo_lifecycle")},
+    "torch-boltccl": {"python": "torch_python", "dir": "torch_bench_dir", "adapters": ("torch_collectives", "torch_p2p", "torch_async", "torch_ddp")},
+    "vllm-boltccl": {"python": "vllm_python", "dir": "vllm_bench_dir", "adapters": ("vllm_startup", "vllm_correctness", "vllm_latency", "vllm_throughput", "vllm_concurrency", "vllm_pipeline", "vllm_backend")},
+    "exo-boltccl": {"python": "exo_python", "dir": "exo_bench_dir", "adapters": ("exo_correctness", "exo_latency", "exo_throughput", "exo_transport_ab", "exo_stage_profile", "exo_large_model", "exo_lifecycle")},
 }
 
 AVAILABILITY = ("available", "environment_missing", "unsupported")
@@ -36,7 +36,7 @@ REQUIRED_FIELDS = {
     "required_model_configuration": dict, "benchmark_configuration_schema": dict, "supported_result_schema_versions": list, "entry_points": dict, "availability": dict,
 }
 # the keys a description may report about the environment it found; anything the provider could not determine is None, never invented
-VERSION_KEYS = ("provider_version", "framework", "framework_version", "adapter_version", "libtbccl_build")
+VERSION_KEYS = ("provider_version", "framework", "framework_version", "adapter_version", "libboltccl_build")
 
 
 def validate_description(desc, expected_id=None) -> list:
@@ -89,7 +89,7 @@ def run_describe(python, bench_dir, timeout=DESCRIBE_TIMEOUT_S, operation="descr
     script = Path(bench_dir) / ENTRY_POINT
     if not script.is_file():
         return {"error": f"{script} is not a file"}
-    env = {k: v for k, v in os.environ.items() if not k.startswith("TBCCL_")}  # a variable in the user's shell must not change what a provider reports
+    env = {k: v for k, v in os.environ.items() if not k.startswith("BOLTCCL_")}  # a variable in the user's shell must not change what a provider reports
     try:
         done = subprocess.run([str(python), str(script), operation], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL, cwd=str(Path(bench_dir)), env=env)
     except (OSError, subprocess.TimeoutExpired) as error:
@@ -212,7 +212,7 @@ def provider_of(adapter_name):
 
 # ---- validate (protocol 1, optional operation): the runner stages each workload configuration on the host that will run it and asks the provider's own interpreter to check it
 _DEVICE = {"host": "cpu", "cuda": "cuda", "mps": "mps", "metal": "metal"}
-_INT_OPTIONS = {"torch-tbccl": ("layers", "width", "batch", "steps"), "vllm-tbccl": (), "exo-tbccl": ()}
+_INT_OPTIONS = {"torch-boltccl": ("layers", "width", "batch", "steps"), "vllm-boltccl": (), "exo-boltccl": ()}
 
 
 def workload_config(point):
@@ -222,8 +222,8 @@ def workload_config(point):
         return None
     o = point.options or {}
     name = point.benchmark.split("_", 1)[1]
-    if pid == "torch-tbccl":
-        config = {"workload": {"collectives": "collectives", "p2p": "p2p", "async": "async", "ddp": "ddp"}[name], "backend": o.get("backend", "tbccl"), "bytes": point.payload_bytes,
+    if pid == "torch-boltccl":
+        config = {"workload": {"collectives": "collectives", "p2p": "p2p", "async": "async", "ddp": "ddp"}[name], "backend": o.get("backend", "boltccl"), "bytes": point.payload_bytes,
                   "warmup": point.warmup, "iterations": point.iterations, "devices": ",".join(_DEVICE.get(b, b) for b in point.backends)}
         for key in _INT_OPTIONS[pid]:
             if isinstance(o.get(key), int) and not isinstance(o.get(key), bool):
@@ -234,12 +234,12 @@ def workload_config(point):
             config.pop("bytes", None)  # a DDP point's size is the gradient volume, not a float32 tensor payload
         return config
     config = {"workload": name}
-    if pid == "exo-tbccl":
+    if pid == "exo-boltccl":
         if o.get("backend"):
             config["backend"] = o["backend"]
         config["tier"] = o.get("tier", "baseline")
         env = {**(o.get("env") or {}), **(o.get("server_env") or {})}
-        mode = str(env.get("EXO_TBCCL_ACTIVITY_MODE", "")).lower()
+        mode = str(env.get("EXO_BOLTCCL_ACTIVITY_MODE", "")).lower()
         if mode and mode != "off":
             config["activity_policy"] = mode
     return config
@@ -251,7 +251,7 @@ def run_validate(python, bench_dir, configs, timeout=DESCRIBE_TIMEOUT_S) -> list
     script = Path(bench_dir) / ENTRY_POINT
     if not script.is_file():
         return [{"error": f"{script} is not a file"} for _ in configs]
-    env = {k: v for k, v in os.environ.items() if not k.startswith("TBCCL_")}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("BOLTCCL_")}
     out = []
     with tempfile.TemporaryDirectory() as tmp:
         for i, config in enumerate(configs):

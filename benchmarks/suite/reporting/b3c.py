@@ -437,7 +437,7 @@ def figures(out, staging, transfer, asyn, sva, cuda_ov, cpu_ov, hetero, recs):
         ax.set_xticks(range(len(cuda_ov)))
         ax.set_xticklabels(labels, fontsize=7.5, color=MUTED)
         ax.set_ylabel("median total time per iteration (us)", color=MUTED)
-        ax.set_title("CUDA kernel compute + TBCCL communication: serialized vs overlapped (Linux CUDA sender)", loc="left", color=INK, fontsize=10)
+        ax.set_title("CUDA kernel compute + BoltCCL communication: serialized vs overlapped (Linux CUDA sender)", loc="left", color=INK, fontsize=10)
         ax.legend(frameon=False, fontsize=8, labelcolor=MUTED)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)

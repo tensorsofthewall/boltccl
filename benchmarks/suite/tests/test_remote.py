@@ -429,14 +429,14 @@ class PortableProcessTable(unittest.TestCase):
 from benchmarks.suite import inventory  # noqa: E402
 
 
-@unittest.skipUnless(inventory.find_executable("tbccl_collective_bench", ["build-release", "build-bench", "build"]) or os.environ.get("TBCCL_BUILD_DIR"),
-                     "no built TBCCL benchmark executables (set TBCCL_BUILD_DIR)")
+@unittest.skipUnless(inventory.find_executable("boltccl_collective_bench", ["build-release", "build-bench", "build"]) or os.environ.get("BOLTCCL_BUILD_DIR"),
+                     "no built BoltCCL benchmark executables (set BOLTCCL_BUILD_DIR)")
 class NativeBenchmarksThroughTheSupervisor(SuiteTestCase):
     """The real executables with rank 1 started through the supervised launcher path (still all on this machine): a functional check of the supervision,
     readiness and per-rank capture with real software. It does not exercise a network and is not a remote-host validation."""
 
     def test_every_integrated_benchmark_with_rank_1_supervised(self):
-        exe = inventory.find_executable("tbccl_collective_bench", ["build-release", "build-bench", "build"]).parent
+        exe = inventory.find_executable("boltccl_collective_bench", ["build-release", "build-bench", "build"]).parent
         wl = [{"name": "tcp", "benchmark": "tcp_pingpong", "operation": "pingpong", "sizes": [64]},
               {"name": "small", "benchmark": "small_message_latency", "operation": "p2p", "sizes": [64]},
               {"name": "tensor", "benchmark": "tensor_transfer", "operation": "latency_floor", "sizes": [64]},
@@ -451,7 +451,7 @@ class NativeBenchmarksThroughTheSupervisor(SuiteTestCase):
             self.assertTrue(ranks[1]["cleanup_confirmed"], ranks[1])
             self.assertEqual(schema.validate_record(r), [])
         self.assertEqual(manifest["cleanup_unconfirmed"], [])
-        self.assertEqual(manifest["host_provenance"]["far"]["executables"]["tbccl_collective_bench"]["build_type"], "Release")
+        self.assertEqual(manifest["host_provenance"]["far"]["executables"]["boltccl_collective_bench"]["build_type"], "Release")
 
     def test_tcp_server_on_the_supervised_host_is_stopped_after_the_client_finishes(self):
         exe = inventory.find_executable("tb_pingpong", ["build-release", "build-bench", "build"]).parent

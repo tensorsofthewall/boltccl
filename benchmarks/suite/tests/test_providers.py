@@ -14,10 +14,10 @@ from benchmarks.suite.adapters.base import Point
 from benchmarks.suite.tests.common import REPO, SuiteTestCase, make_config
 
 GOOD = {
-    "provider_id": "torch-tbccl", "provider_protocol_version": 1, "provider_version": "0.2.0", "supported_workloads": ["p2p"], "supported_platforms": ["linux"],
+    "provider_id": "torch-boltccl", "provider_protocol_version": 1, "provider_version": "0.2.0", "supported_workloads": ["p2p"], "supported_platforms": ["linux"],
     "supported_memory_kinds": ["host"], "supported_device_pairings": ["cpu-cpu"], "required_framework_versions": {"torch": ">=2.13,<2.14"},
     "required_runtime_capabilities": [], "optional_dependencies": [], "required_model_configuration": {"required": False}, "benchmark_configuration_schema": {"type": "object"},
-    "supported_result_schema_versions": ["tbccl-bench-result/1"], "entry_points": {"communication": "comm_bench.py"}, "entry_point_sha256": {"communication": "a" * 64},
+    "supported_result_schema_versions": ["boltccl-bench-result/1"], "entry_points": {"communication": "comm_bench.py"}, "entry_point_sha256": {"communication": "a" * 64},
     "availability": {"status": "available", "reasons": [], "detected": {"torch": "2.13.0"}},
 }
 
@@ -42,7 +42,7 @@ def write_provider(directory, body):
 
 class Validation(unittest.TestCase):
     def test_a_complete_description_is_accepted(self):
-        self.assertEqual(providers.validate_description(GOOD, "torch-tbccl"), [])
+        self.assertEqual(providers.validate_description(GOOD, "torch-boltccl"), [])
 
     def test_every_required_field_is_required(self):
         for key in providers.REQUIRED_FIELDS:
@@ -60,10 +60,10 @@ class Validation(unittest.TestCase):
         self.assertTrue(any("protocol 2 is not supported" in p for p in problems))
 
     def test_a_provider_that_writes_no_readable_result_schema_is_rejected(self):
-        self.assertTrue(providers.validate_description(description(supported_result_schema_versions=["tbccl-bench-result/9"])))
+        self.assertTrue(providers.validate_description(description(supported_result_schema_versions=["boltccl-bench-result/9"])))
 
     def test_the_provider_id_must_match_what_was_configured(self):
-        self.assertTrue(any("expected 'vllm-tbccl'" in p for p in providers.validate_description(GOOD, "vllm-tbccl")))
+        self.assertTrue(any("expected 'vllm-boltccl'" in p for p in providers.validate_description(GOOD, "vllm-boltccl")))
 
     def test_an_unavailable_provider_must_say_why(self):
         self.assertTrue(providers.validate_description(description(availability={"status": "environment_missing", "reasons": []})))
@@ -92,7 +92,7 @@ class Validation(unittest.TestCase):
 
 
 class Describe(SuiteTestCase):
-    def run_provider(self, body, expected="torch-tbccl", timeout=10):
+    def run_provider(self, body, expected="torch-boltccl", timeout=10):
         directory = write_provider(self.dir / "p", body)
         return providers.interpret(expected, providers.run_describe(sys.executable, directory, timeout))
 
@@ -122,7 +122,7 @@ class Describe(SuiteTestCase):
 
     def test_a_directory_without_an_entry_point_is_reported(self):
         (self.dir / "empty").mkdir()
-        row = providers.interpret("torch-tbccl", providers.run_describe(sys.executable, self.dir / "empty"))
+        row = providers.interpret("torch-boltccl", providers.run_describe(sys.executable, self.dir / "empty"))
         self.assertEqual(row["status"], "describe_failed")
 
     def test_describe_runs_in_the_provider_directory_with_no_shell_and_no_stdin(self):
@@ -138,21 +138,21 @@ def far_config(hosts):
 
 
 class Environment(SuiteTestCase):
-    def test_describe_does_not_see_tbccl_variables_from_the_shell(self):
+    def test_describe_does_not_see_boltccl_variables_from_the_shell(self):
         import os
-        body = "import json, os\nd = %r\nd['availability']['detected'] = {'tbccl_vars': sorted(k for k in os.environ if k.startswith('TBCCL_')), 'other': os.environ.get('TBCCL_TEST_KEEP', 'unset')}\nprint(json.dumps(d))\n" % GOOD
+        body = "import json, os\nd = %r\nd['availability']['detected'] = {'boltccl_vars': sorted(k for k in os.environ if k.startswith('BOLTCCL_')), 'other': os.environ.get('BOLTCCL_TEST_KEEP', 'unset')}\nprint(json.dumps(d))\n" % GOOD
         directory = write_provider(self.dir / "p", body)
-        os.environ["TBCCL_PROVIDER_PROBE"] = "1"
-        self.addCleanup(os.environ.pop, "TBCCL_PROVIDER_PROBE", None)
-        row = providers.interpret("torch-tbccl", providers.run_describe(sys.executable, directory))
-        self.assertEqual(row["description"]["availability"]["detected"]["tbccl_vars"], [])
+        os.environ["BOLTCCL_PROVIDER_PROBE"] = "1"
+        self.addCleanup(os.environ.pop, "BOLTCCL_PROVIDER_PROBE", None)
+        row = providers.interpret("torch-boltccl", providers.run_describe(sys.executable, directory))
+        self.assertEqual(row["description"]["availability"]["detected"]["boltccl_vars"], [])
 
     def test_the_remote_helper_strips_them_too(self):
         import os
         from benchmarks.suite.remote import agent
-        directory = write_provider(self.dir / "q", "import json, os\nprint(json.dumps({'vars': sorted(k for k in os.environ if k.startswith('TBCCL_'))}))\n")
-        os.environ["TBCCL_PROVIDER_PROBE"] = "1"
-        self.addCleanup(os.environ.pop, "TBCCL_PROVIDER_PROBE", None)
+        directory = write_provider(self.dir / "q", "import json, os\nprint(json.dumps({'vars': sorted(k for k in os.environ if k.startswith('BOLTCCL_'))}))\n")
+        os.environ["BOLTCCL_PROVIDER_PROBE"] = "1"
+        self.addCleanup(os.environ.pop, "BOLTCCL_PROVIDER_PROBE", None)
         out = agent.describe_provider(sys.executable, str(directory))
         self.assertEqual(json.loads(out["stdout"]), {"vars": []})
 
@@ -181,7 +181,7 @@ class SharedPaths(SuiteTestCase):
         self.assertIn("(see log)", out)
 
     def test_the_entry_keeps_every_other_fact(self):
-        entry = {"provider_id": "torch-tbccl", "host": "a", "interpreter": "/home/someone/venv/bin/python", "directory": "/mnt/x/y/z/benchmarks/provider",
+        entry = {"provider_id": "torch-boltccl", "host": "a", "interpreter": "/home/someone/venv/bin/python", "directory": "/mnt/x/y/z/benchmarks/provider",
                  "note": None, "entry_point_sha256": {"s.py": "ab"}, "framework_versions": {"torch": "2.13.0"}}
         out = providers.shareable_entry(entry)
         self.assertNotIn("someone", json.dumps(out))
@@ -219,9 +219,9 @@ class Discovery(SuiteTestCase):
         bad = write_provider(self.dir / "bad", "raise SystemExit(5)\n")
         rows = providers.discover(self.config({"torch_python": sys.executable, "torch_bench_dir": str(good), "vllm_python": sys.executable, "vllm_bench_dir": str(bad)}), None)
         by = {r["provider_id"]: r for r in rows}
-        self.assertEqual(by["torch-tbccl"]["status"], "available")
-        self.assertEqual(by["vllm-tbccl"]["status"], "describe_failed")
-        self.assertEqual(by["exo-tbccl"]["status"], "not_configured")
+        self.assertEqual(by["torch-boltccl"]["status"], "available")
+        self.assertEqual(by["vllm-boltccl"]["status"], "describe_failed")
+        self.assertEqual(by["exo-boltccl"]["status"], "not_configured")
         self.assertEqual(by["native"]["status"], "available")
 
     def test_no_probe_runs_nothing(self):
@@ -229,13 +229,13 @@ class Discovery(SuiteTestCase):
         d = write_provider(self.dir / "p", f"open({str(marker)!r}, 'w').close()\n")
         rows = providers.discover(self.config({"torch_python": sys.executable, "torch_bench_dir": str(d)}), None, probe=False)
         self.assertFalse(marker.exists())
-        self.assertEqual({r["provider_id"]: r["status"] for r in rows}["torch-tbccl"], "configured")
+        self.assertEqual({r["provider_id"]: r["status"] for r in rows}["torch-boltccl"], "configured")
 
     def test_a_remote_host_without_a_helper_is_reported_unprobed(self):
         hosts = {"far": {"launcher": {"kind": "prefix", "argv": ["ssh", "far"]}, "address": "192.0.2.9", "interface": "eth0",
                          "executables": {"torch_python": "/venv/bin/python", "torch_bench_dir": "/provider"}}}
         rows = providers.discover(far_config(hosts), None)
-        self.assertEqual({(r["provider_id"], r["status"]) for r in rows if r.get("host") == "far"}, {("torch-tbccl", "configured"), ("vllm-tbccl", "not_configured"), ("exo-tbccl", "not_configured")})
+        self.assertEqual({(r["provider_id"], r["status"]) for r in rows if r.get("host") == "far"}, {("torch-boltccl", "configured"), ("vllm-boltccl", "not_configured"), ("exo-boltccl", "not_configured")})
 
     def test_a_remote_host_is_described_through_the_injected_helper(self):
         hosts = {"far": {"launcher": {"kind": "prefix", "argv": ["ssh", "far"]}, "address": "192.0.2.9", "interface": "eth0",
@@ -248,7 +248,7 @@ class Discovery(SuiteTestCase):
 
         rows = providers.discover(far_config(hosts), None, remote_describe=helper)
         self.assertEqual(seen, [("far", "/venv/bin/python", "/provider")])
-        self.assertEqual({r["provider_id"]: r["status"] for r in rows if r.get("host") == "far"}["torch-tbccl"], "available")
+        self.assertEqual({r["provider_id"]: r["status"] for r in rows if r.get("host") == "far"}["torch-boltccl"], "available")
 
     def test_adapters_map_to_exactly_one_provider(self):
         from benchmarks.suite.adapters import REGISTRY
@@ -256,9 +256,9 @@ class Discovery(SuiteTestCase):
         self.assertEqual(len(owned), len(set(owned)))
         self.assertTrue(set(owned) <= set(REGISTRY), set(owned) - set(REGISTRY))
         self.assertIsNone(providers.provider_of("tcp_pingpong"))
-        self.assertEqual(providers.provider_of("torch_ddp"), "torch-tbccl")
-        self.assertEqual(providers.provider_of("vllm_pipeline"), "vllm-tbccl")
-        self.assertEqual(providers.provider_of("exo_transport_ab"), "exo-tbccl")
+        self.assertEqual(providers.provider_of("torch_ddp"), "torch-boltccl")
+        self.assertEqual(providers.provider_of("vllm_pipeline"), "vllm-boltccl")
+        self.assertEqual(providers.provider_of("exo_transport_ab"), "exo-boltccl")
 
 
 class Provenance(SuiteTestCase):
@@ -269,19 +269,19 @@ class Provenance(SuiteTestCase):
         entries = ctx.provider_entries(point("torch_p2p", "p2p_ack", 4096))
         self.assertEqual(len(entries), 1)
         e = entries[0]
-        self.assertEqual((e["provider_id"], e["protocol_version"], e["provider_version"], e["status"]), ("torch-tbccl", 1, "0.2.0", "available"))
+        self.assertEqual((e["provider_id"], e["protocol_version"], e["provider_version"], e["status"]), ("torch-boltccl", 1, "0.2.0", "available"))
         self.assertEqual(e["framework_versions"], {"torch": "2.13.0"})
         self.assertEqual(e["entry_point_sha256"], {"communication": "a" * 64})
         self.assertEqual(e["interpreter"], providers.shareable_path(sys.executable))  # shared results carry no absolute path
         self.assertIs(ctx.provider_entries(point("torch_p2p", "p2p_rtt", 64))[0], entries[0])  # described once per host
 
     def test_the_compiled_extension_of_an_adapter_wheel_is_recorded_by_hash_apart_from_the_versions(self):
-        d = description(availability={"status": "available", "reasons": [], "detected": {"torch": "2.13.0", "native_modules": {"torch_tbccl/_C.so": {"sha256": "ab" * 32, "bytes": 7}}}})
+        d = description(availability={"status": "available", "reasons": [], "detected": {"torch": "2.13.0", "native_modules": {"torch_boltccl/_C.so": {"sha256": "ab" * 32, "bytes": 7}}}})
         p = write_provider(self.dir / "p", f"import json\nprint(json.dumps({d!r}))\n")
         hosts = {"local": {"launcher": {"kind": "local"}, "address": "127.0.0.1", "interface": "lo", "executables": {"torch_python": sys.executable, "torch_bench_dir": str(p)}}}
         e = RunContext(make_config(hosts=hosts)).provider_entries(point("torch_p2p", "p2p_ack", 4096))[0]
         self.assertEqual(e["framework_versions"], {"torch": "2.13.0"})
-        self.assertEqual(e["native_modules"], {"torch_tbccl/_C.so": {"sha256": "ab" * 32, "bytes": 7}})
+        self.assertEqual(e["native_modules"], {"torch_boltccl/_C.so": {"sha256": "ab" * 32, "bytes": 7}})
 
     def test_a_provider_that_could_not_report_native_modules_records_none_not_an_empty_set(self):
         d = description(availability={"status": "available", "reasons": [], "detected": {"torch": "2.13.0", "native_modules": None}})
@@ -309,7 +309,7 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures" / "providers"
 
 class Contract(unittest.TestCase):
     """The shared suite against the recorded descriptions of the three framework providers. The fixtures are content-pinned (the hash of each provider.py), never a branch or a commit, so
-    this test does not follow the moving head of another repository. TBCCL_PROVIDER_CHECKOUTS (provider directories joined by the path separator) additionally compares live checkouts with the pins."""
+    this test does not follow the moving head of another repository. BOLTCCL_PROVIDER_CHECKOUTS (provider directories joined by the path separator) additionally compares live checkouts with the pins."""
 
     def fixture(self, provider_id):
         return json.loads((FIXTURES / f"{provider_id}.describe.json").read_text())
@@ -355,18 +355,18 @@ class Contract(unittest.TestCase):
 
     def test_the_suite_reads_the_scripts_every_provider_ships_from_one_directory(self):
         # the runner finds comm_bench.py, client.py and so on beside provider.py; a provider that moved them would break the adapters
-        needed = {"torch-tbccl": {"comm_bench.py", "ddp_bench.py"}, "vllm-tbccl": {"client.py", "sampler.py", "fault.py", "pg_pingpong.py"}, "exo-tbccl": {"client.py", "sampler.py"}}
+        needed = {"torch-boltccl": {"comm_bench.py", "ddp_bench.py"}, "vllm-boltccl": {"client.py", "sampler.py", "fault.py", "pg_pingpong.py"}, "exo-boltccl": {"client.py", "sampler.py"}}
         for pid, names in needed.items():
             shipped = {Path(rel).name for rel in self.fixture(pid)["entry_points"].values()}
             self.assertTrue(names <= shipped, (pid, names - shipped))
 
-    @unittest.skipUnless(__import__("os").environ.get("TBCCL_PROVIDER_CHECKOUTS"), "set TBCCL_PROVIDER_CHECKOUTS to compare live provider checkouts with the pins")
+    @unittest.skipUnless(__import__("os").environ.get("BOLTCCL_PROVIDER_CHECKOUTS"), "set BOLTCCL_PROVIDER_CHECKOUTS to compare live provider checkouts with the pins")
     def test_live_checkouts_match_the_pins(self):
         import hashlib
         import os
         pins = json.loads((FIXTURES / "PINNED.json").read_text())["providers"]
         found = {}
-        for directory in os.environ["TBCCL_PROVIDER_CHECKOUTS"].split(os.pathsep):
+        for directory in os.environ["BOLTCCL_PROVIDER_CHECKOUTS"].split(os.pathsep):
             script = Path(directory) / providers.ENTRY_POINT
             raw = providers.run_describe(sys.executable, directory)
             d = json.loads(raw["stdout"])
@@ -389,7 +389,7 @@ class Preflight(SuiteTestCase):
         from benchmarks.suite.preflight import check_config, failed
         config, ctx, points = self.planned({})
         checks = [c for c in check_config(config, points, ctx) if c.name.startswith("provider ")]
-        self.assertEqual([(c.name, c.status) for c in checks], [("provider torch-tbccl@local", "fail")])
+        self.assertEqual([(c.name, c.status) for c in checks], [("provider torch-boltccl@local", "fail")])
         self.assertIn("torch_python and torch_bench_dir", checks[0].detail)
         self.assertTrue(failed(checks))
 
@@ -432,15 +432,15 @@ class Preflight(SuiteTestCase):
     def test_doctor_probe_reports_the_provider(self):
         good = write_provider(self.dir / "good", f"import json\nprint(json.dumps({GOOD!r}))\n")
         import yaml
-        raw = {"schema": "tbccl-bench-config/1", "name": "t", "defaults": {"warmup": 1, "iterations": 5, "repetitions": 1, "timeout_s": 20},
+        raw = {"schema": "boltccl-bench-config/1", "name": "t", "defaults": {"warmup": 1, "iterations": 5, "repetitions": 1, "timeout_s": 20},
                "topology": {"kind": "loopback", "interconnect": "loopback", "transport": "tcp", "physical": False},
                "hosts": {"local": {"launcher": {"kind": "local"}, "address": "127.0.0.1", "interface": "lo", "executables": {"torch_python": sys.executable, "torch_bench_dir": str(good)}}},
                "ranks": [{"rank": 0, "host": "local", "memory_backend": "host"}, {"rank": 1, "host": "local", "memory_backend": "host"}],
                "workloads": [{"name": "w", "benchmark": "torch_p2p", "operations": ["p2p_ack"], "sizes": [4096]}]}
         (self.dir / "c.yaml").write_text(yaml.safe_dump(raw))
         out = subprocess.run([sys.executable, "-m", "benchmarks.suite", "doctor", str(self.dir / "c.yaml"), "--probe"], capture_output=True, text=True, cwd=str(REPO))
-        self.assertIn("provider torch-tbccl@local", out.stdout)
-        self.assertIn("torch-tbccl 0.2.0 (protocol 1)", out.stdout)
+        self.assertIn("provider torch-boltccl@local", out.stdout)
+        self.assertIn("torch-boltccl 0.2.0 (protocol 1)", out.stdout)
 
 
 class ValidatePreflight(SuiteTestCase):
@@ -467,7 +467,7 @@ class ValidatePreflight(SuiteTestCase):
     def test_an_accepted_configuration_passes(self):
         d = self.provider("print(json.dumps({'ok': True, 'errors': []}))\n")
         (c,) = self.checks(d)
-        self.assertEqual((c.status, c.name), ("ok", "validate torch-tbccl@local"))
+        self.assertEqual((c.status, c.name), ("ok", "validate torch-boltccl@local"))
 
     def test_a_rejected_configuration_fails_with_the_providers_reasons_before_anything_launches(self):
         from benchmarks.suite.preflight import failed
@@ -527,16 +527,16 @@ class ValidatePreflight(SuiteTestCase):
 
     def test_exo_activity_policy_maps_to_the_experimental_key(self):
         pt = point("exo_latency", "single_request", 1)
-        pt.options = {"backend": "MlxTbccl", "env": {"EXO_TBCCL_ACTIVITY_MODE": "step"}, "tier": "fastpath"}
-        self.assertEqual(providers.workload_config(pt), {"workload": "latency", "backend": "MlxTbccl", "tier": "fastpath", "activity_policy": "step"})
-        pt.options = {"backend": "MlxTbccl"}
-        self.assertEqual(providers.workload_config(pt), {"workload": "latency", "backend": "MlxTbccl", "tier": "baseline"})
+        pt.options = {"backend": "MlxBoltccl", "env": {"EXO_BOLTCCL_ACTIVITY_MODE": "step"}, "tier": "fastpath"}
+        self.assertEqual(providers.workload_config(pt), {"workload": "latency", "backend": "MlxBoltccl", "tier": "fastpath", "activity_policy": "step"})
+        pt.options = {"backend": "MlxBoltccl"}
+        self.assertEqual(providers.workload_config(pt), {"workload": "latency", "backend": "MlxBoltccl", "tier": "baseline"})
         self.assertIsNone(providers.workload_config(point("tcp_pingpong", "pingpong", 64)))
 
 
 class Isolation(unittest.TestCase):
     def test_the_core_imports_no_framework(self):
-        code = "import sys, benchmarks.suite.cli, benchmarks.suite.providers; print(sorted(m for m in ('torch','vllm','exo','mlx','torch_tbccl','vllm_tbccl','exo_tbccl') if m in sys.modules))"
+        code = "import sys, benchmarks.suite.cli, benchmarks.suite.providers; print(sorted(m for m in ('torch','vllm','exo','mlx','torch_boltccl','vllm_boltccl','exo_boltccl') if m in sys.modules))"
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=str(REPO))
         self.assertEqual(out.stdout.strip(), "[]", out.stderr)
 

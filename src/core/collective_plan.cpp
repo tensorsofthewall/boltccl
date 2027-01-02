@@ -1,12 +1,12 @@
 // CollectivePlanner (collective_plan.hpp).
 
-#include <tbccl/error.hpp>
+#include <boltccl/error.hpp>
 #include "collective_plan.hpp"
 
 #include <cstdlib>
 #include <stdexcept>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 const char *comm_algorithm_name(CommAlgorithm a) noexcept
@@ -62,10 +62,10 @@ bool is_power_of_two(std::size_t n) { return n != 0 && (n & (n - 1)) == 0; }
 PlannerOverrides planner_overrides_from_environment()
 {
     PlannerOverrides o;
-    o.barrier = parse_override("TBCCL_BARRIER_ALGORITHM");
-    o.broadcast = parse_override("TBCCL_BROADCAST_ALGORITHM");
-    o.all_gather = parse_override("TBCCL_ALLGATHER_ALGORITHM");
-    o.all_reduce = parse_override("TBCCL_ALLREDUCE_ALGORITHM");
+    o.barrier = parse_override("BOLTCCL_BARRIER_ALGORITHM");
+    o.broadcast = parse_override("BOLTCCL_BROADCAST_ALGORITHM");
+    o.all_gather = parse_override("BOLTCCL_ALLGATHER_ALGORITHM");
+    o.all_reduce = parse_override("BOLTCCL_ALLREDUCE_ALGORITHM");
     return o;
 }
 
@@ -143,4 +143,4 @@ CollectivePlan plan_collective(
     return plan;
 }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

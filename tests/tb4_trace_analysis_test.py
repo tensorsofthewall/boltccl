@@ -80,7 +80,7 @@ class AnalysisTests(unittest.TestCase):
             analysis.correlate_kernel_events(trace(1,boot='old'),before,after)
 
 
-def sched_line(ts,kind,pid,comm='tbccl_tensor_tr',other_pid=999,state='S'):
+def sched_line(ts,kind,pid,comm='boltccl_tensor_tr',other_pid=999,state='S'):
     """Builds one synthetic ftrace text line matching this kernel's actual
     sched_switch/sched_wakeup format (verified against real captured
     output in the tail-latency investigation's manual analysis)."""

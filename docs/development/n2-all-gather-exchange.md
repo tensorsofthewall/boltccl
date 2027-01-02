@@ -26,7 +26,7 @@ AllGather is still one collective job. The executor runs the next collective onl
 
 ## Staged chunking
 
-Each direction takes its chunk size from the memory it moves, exactly as the sequential schedule did. Host and Metal-shared memory is read and written in place. For memory that must be staged, `TBCCL_STAGED_CHUNK_BYTES` applies to the send and the receive independently; the two ranks may use different values.
+Each direction takes its chunk size from the memory it moves, exactly as the sequential schedule did. Host and Metal-shared memory is read and written in place. For memory that must be staged, `BOLTCCL_STAGED_CHUNK_BYTES` applies to the send and the receive independently; the two ranks may use different values.
 
 ## Buffers
 

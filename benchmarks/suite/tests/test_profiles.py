@@ -35,9 +35,9 @@ class Profiles(unittest.TestCase):
 
     def test_profiles_map_to_providers_and_native_ones_need_none(self):
         by = {r["name"]: r for r in profiles.list_profiles()}
-        self.assertEqual(by["pytorch"]["providers"], ["torch-tbccl"])
-        self.assertEqual(by["vllm"]["providers"], ["vllm-tbccl"])
-        self.assertEqual(by["exo"]["providers"], ["exo-tbccl"])
+        self.assertEqual(by["pytorch"]["providers"], ["torch-boltccl"])
+        self.assertEqual(by["vllm"]["providers"], ["vllm-boltccl"])
+        self.assertEqual(by["exo"]["providers"], ["exo-boltccl"])
         for name in ("quick", "native", "device", "custom"):
             self.assertEqual(by[name]["providers"], [], name)
 

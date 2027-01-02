@@ -1,6 +1,6 @@
 #include "link.hpp"
 
-#include <tbccl/error.hpp>
+#include <boltccl/error.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -13,7 +13,7 @@
 #include <poll.h>
 #include <unistd.h>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 namespace
 {
@@ -22,7 +22,7 @@ inline std::uint64_t tick()
 {
     return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
 }
-// TBCCL_VERBS_LINK_REPORT: one JSON line per event ("open" when the link is created, "first_framed_recv" at the first combined receive, "close" as it is destroyed) appended to <prefix>.<pid>.
+// BOLTCCL_VERBS_LINK_REPORT: one JSON line per event ("open" when the link is created, "first_framed_recv" at the first combined receive, "close" as it is destroyed) appended to <prefix>.<pid>.
 // An event that never comes (a process killed before it destroyed its link) is absent, which a checker must treat as missing evidence. Never throws.
 struct CloseOutcome
 {
@@ -107,30 +107,30 @@ const char *link_err_name(LinkErr e) noexcept
     return "?";
 }
 
-tbccl::ErrorCode link_error_code(LinkErr e) noexcept
+boltccl::ErrorCode link_error_code(LinkErr e) noexcept
 {
     switch (e)
     {
-    case LinkErr::Ok: return tbccl::ErrorCode::Success;
-    case LinkErr::InvalidArgument: return tbccl::ErrorCode::InvalidArgument;
-    case LinkErr::ResourceExhausted: return tbccl::ErrorCode::ResourceExhausted;
+    case LinkErr::Ok: return boltccl::ErrorCode::Success;
+    case LinkErr::InvalidArgument: return boltccl::ErrorCode::InvalidArgument;
+    case LinkErr::ResourceExhausted: return boltccl::ErrorCode::ResourceExhausted;
     case LinkErr::ProtocolViolation:
-    case LinkErr::CreditViolation: return tbccl::ErrorCode::ProtocolMismatch;
+    case LinkErr::CreditViolation: return boltccl::ErrorCode::ProtocolMismatch;
     case LinkErr::MessageLoss:
     case LinkErr::UnexpectedCompletion:
     case LinkErr::SendCompletionTimeout:
-    case LinkErr::LocalFailure: return tbccl::ErrorCode::TransportError;
+    case LinkErr::LocalFailure: return boltccl::ErrorCode::TransportError;
     case LinkErr::PeerTimeout:
     case LinkErr::NoProgressTimeout:
-    case LinkErr::ShutdownTimeout: return tbccl::ErrorCode::Timeout;
-    case LinkErr::PeerClosed: return tbccl::ErrorCode::PeerFailure;
+    case LinkErr::ShutdownTimeout: return boltccl::ErrorCode::Timeout;
+    case LinkErr::PeerClosed: return boltccl::ErrorCode::PeerFailure;
     case LinkErr::Closed:
     case LinkErr::Cancelled:
     case LinkErr::CancelledMidTransfer:
     case LinkErr::PeerAborted:
-    case LinkErr::LocalAbort: return tbccl::ErrorCode::Aborted;
+    case LinkErr::LocalAbort: return boltccl::ErrorCode::Aborted;
     }
-    return tbccl::ErrorCode::InternalError;
+    return boltccl::ErrorCode::InternalError;
 }
 
 LinkParams local_link_params(const LinkConfig &c)
@@ -1243,20 +1243,20 @@ VerbsLink::VerbsLink(QueuePair &qp, MemoryRegistry &registry, const LinkConfig &
     if (cfg.recv_data_slots == 0 || cfg.recv_ctl_slots < 2 * kMaxUnackedPureControl || cfg.credit_return_threshold == 0 ||
         cfg.credit_return_threshold > cfg.recv_data_slots || cfg.send_slots < 3 || neg.channels == 0 || cfg.channels == 0 ||
         !link_slot_bytes_allowed(cfg.slot_bytes) || (cfg.link_version != kLinkVersion && cfg.link_version != kLinkVersionLeased))
-        throw tbccl::Error(tbccl::ErrorCode::InvalidArgument, "invalid_argument: invalid VerbsLink configuration");
+        throw boltccl::Error(boltccl::ErrorCode::InvalidArgument, "invalid_argument: invalid VerbsLink configuration");
     const QueuePairCaps caps = qp.caps();
     if (m.recv_total() > caps.max_recv_wr || cfg.send_slots > caps.max_send_wr || cfg.slot_bytes > caps.max_msg_bytes)
-        throw tbccl::Error(tbccl::ErrorCode::ResourceExhausted, "resource_exhausted: link queue depths exceed the QP capabilities");
+        throw boltccl::Error(boltccl::ErrorCode::ResourceExhausted, "resource_exhausted: link queue depths exceed the QP capabilities");
     m.send_pool.reset(new AlignedBuf(std::size_t(cfg.send_slots) * cfg.slot_bytes));
     m.recv_pool.reset(new AlignedBuf(std::size_t(m.recv_total()) * cfg.slot_bytes));
     if (m.send_pool->p == nullptr || m.recv_pool->p == nullptr)
-        throw tbccl::Error(tbccl::ErrorCode::ResourceExhausted, "resource_exhausted: cannot allocate the registered pools");
+        throw boltccl::Error(boltccl::ErrorCode::ResourceExhausted, "resource_exhausted: cannot allocate the registered pools");
     if (!registry.register_region(m.send_pool->p, m.send_pool->size))
-        throw tbccl::Error(tbccl::ErrorCode::ResourceExhausted, "resource_exhausted: cannot register the send pool");
+        throw boltccl::Error(boltccl::ErrorCode::ResourceExhausted, "resource_exhausted: cannot register the send pool");
     if (!registry.register_region(m.recv_pool->p, m.recv_pool->size))
     {
         if (registry.unregister_region(m.send_pool->p) != 0) (void)m.send_pool.release(); // still registered: the memory must outlive the registration
-        throw tbccl::Error(tbccl::ErrorCode::ResourceExhausted, "resource_exhausted: cannot register the receive pool");
+        throw boltccl::Error(boltccl::ErrorCode::ResourceExhausted, "resource_exhausted: cannot register the receive pool");
     }
     m.regs_done = true;
     m.sslots.resize(cfg.send_slots);
@@ -1284,7 +1284,7 @@ VerbsLink::VerbsLink(QueuePair &qp, MemoryRegistry &registry, const LinkConfig &
                 (void)m.send_pool.release(); // receives already posted may still name the pool
                 (void)m.recv_pool.release();
             }
-            throw tbccl::Error(tbccl::ErrorCode::ResourceExhausted, "resource_exhausted: post_recv failed during setup");
+            throw boltccl::Error(boltccl::ErrorCode::ResourceExhausted, "resource_exhausted: post_recv failed during setup");
         }
         ++m.posted_recv_count;
         m.st.max_posted_recvs = std::max(m.st.max_posted_recvs, m.posted_recv_count);
@@ -1965,4 +1965,4 @@ std::uint32_t VerbsLink::quarantined_send_slots() const
     return impl_->quarantined();
 }
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

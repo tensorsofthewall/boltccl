@@ -24,7 +24,7 @@ permissions:
 
 concurrency:
   group: clean-install-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   UV_VERSION: "0.13.5"

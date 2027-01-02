@@ -7,9 +7,9 @@
 #include <cstdlib>
 #include <iostream>
 
-using tbccl_test::expect;
-using namespace tbccl;
-using namespace tbccl::detail;
+using boltccl_test::expect;
+using namespace boltccl;
+using namespace boltccl::detail;
 
 namespace
 {
@@ -78,14 +78,14 @@ int main()
             expect(plan_collective(CollectiveKind::AllReduce, n, bytes, CommAlgorithm::Unspecified, th).algorithm == plan_collective(CollectiveKind::AllReduce, n, bytes, CommAlgorithm::Unspecified, th).algorithm, "deterministic");
 
     // environment parsing
-    setenv("TBCCL_ALLREDUCE_ALGORITHM", "ring", 1);
-    setenv("TBCCL_BARRIER_ALGORITHM", "dissemination", 1);
+    setenv("BOLTCCL_ALLREDUCE_ALGORITHM", "ring", 1);
+    setenv("BOLTCCL_BARRIER_ALGORITHM", "dissemination", 1);
     auto o = planner_overrides_from_environment();
     expect(o.all_reduce == CommAlgorithm::Ring && o.barrier == CommAlgorithm::Dissemination && o.broadcast == CommAlgorithm::Unspecified && o.for_kind(CollectiveKind::AllReduce) == CommAlgorithm::Ring, "overrides read from the environment");
-    setenv("TBCCL_ALLREDUCE_ALGORITHM", "rnig", 1);
-    expect(throws_with([] { planner_overrides_from_environment(); }, "invalid_argument: TBCCL_ALLREDUCE_ALGORITHM='rnig'"), "a typo is rejected, never silently defaulted");
-    unsetenv("TBCCL_ALLREDUCE_ALGORITHM");
-    unsetenv("TBCCL_BARRIER_ALGORITHM");
+    setenv("BOLTCCL_ALLREDUCE_ALGORITHM", "rnig", 1);
+    expect(throws_with([] { planner_overrides_from_environment(); }, "invalid_argument: BOLTCCL_ALLREDUCE_ALGORITHM='rnig'"), "a typo is rejected, never silently defaulted");
+    unsetenv("BOLTCCL_ALLREDUCE_ALGORITHM");
+    unsetenv("BOLTCCL_BARRIER_ALGORITHM");
 
     // wire: the verdict carries the algorithm, the descriptor carries the override
     {

@@ -30,7 +30,7 @@ def pid_alive(pid):
 REPO = Path(__file__).resolve().parents[3]
 
 BASE = {
-    "schema": "tbccl-bench-config/1", "name": "t", "defaults": {"warmup": 1, "iterations": 5, "repetitions": 2, "timeout_s": 20, "startup_wait_s": 2},
+    "schema": "boltccl-bench-config/1", "name": "t", "defaults": {"warmup": 1, "iterations": 5, "repetitions": 2, "timeout_s": 20, "startup_wait_s": 2},
     "topology": {"kind": "loopback", "interconnect": "loopback", "transport": "tcp", "physical": False},
     "hosts": {"local": {"launcher": {"kind": "local"}, "address": "127.0.0.1", "interface": LOOPBACK_IF}},
     "ranks": [{"rank": 0, "host": "local", "memory_backend": "host"}, {"rank": 1, "host": "local", "memory_backend": "host"}],

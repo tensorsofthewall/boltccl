@@ -1,4 +1,4 @@
-#include <tbccl/collectives.hpp>
+#include <boltccl/collectives.hpp>
 
 #include "algorithm_selector.hpp"
 #include "all_gather_internal.hpp"
@@ -8,7 +8,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace tbccl
+namespace boltccl
 {
 
     void all_gather(
@@ -39,9 +39,9 @@ namespace tbccl
         }
     }
 
-} // namespace tbccl
+} // namespace boltccl
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
     void validate_all_gather_args(
@@ -133,4 +133,4 @@ namespace tbccl::detail
         broadcast(world, recv_buffer, total_bytes, 0);
     }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

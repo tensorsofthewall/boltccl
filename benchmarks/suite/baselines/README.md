@@ -4,7 +4,7 @@ Case definitions (`definitions/`), the catalog schema (`schema.json`) and the of
 
 | file | role |
 |---|---|
-| `schema.json` | schema of definition and snapshot catalogs (`tbccl-bench-baseline/1`) |
+| `schema.json` | schema of definition and snapshot catalogs (`boltccl-bench-baseline/1`) |
 | `catalog.py` | loading, validation, privacy check of public definitions, provenance of source artifacts |
 | `comparability.py` | which cases may be compared, for which purpose, and why not |
 | `comparison.py` | exact tests, tolerance, classification, per-lifecycle aggregation, report text |

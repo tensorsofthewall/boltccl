@@ -2,7 +2,7 @@
 
 // The records two ranks exchange on their communicator's native-bootstrap connection to share one native link between several
 // communicators (the hub). Only ranks that both advertised the multi-communicator capability marker ever send or read one, so a peer that
-// does not know them never sees them, and neither the TBCCL wire protocol (4) nor the native bootstrap record (version 1) changes.
+// does not know them never sees them, and neither the BoltCCL wire protocol (4) nor the native bootstrap record (version 1) changes.
 //
 // Fixed size, big endian, one record per message:
 //   HELLO    both       instance id, link version and channel pool wanted, transport mode
@@ -12,14 +12,14 @@
 //   CONFIRM  high -> low   the pair is open on the high side (or not, with a reason)
 // "low" is the rank of the process whose instance id is smaller; it allocates channel pairs and decides who creates the hub.
 
-#include <tbccl/rank_directory.hpp>
+#include <boltccl/rank_directory.hpp>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 
 constexpr std::uint32_t kHubMagic = 0x54424d48u; // "TBMH"
@@ -65,4 +65,4 @@ void encode_hub_record(const HubRecord &record, std::uint8_t *out) noexcept; // 
 // False (with `why`) for bytes that are not a record of this protocol, are malformed, or are of another version.
 bool decode_hub_record(const std::uint8_t *in, HubRecord &out, std::string &why);
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

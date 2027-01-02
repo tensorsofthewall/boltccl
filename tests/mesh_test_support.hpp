@@ -4,7 +4,7 @@
 // Ports are never hard-coded: each rank pre-binds CommunicatorListeners on port 0 (the kernel picks), publishes the actual control/data
 // endpoints into the shared directory, and only then calls Communicator::create(). Tests built on this need no ctest port lock.
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -70,12 +70,12 @@ namespace mesh_test
     {
         std::size_t rank = 0;
         std::size_t world = 0;
-        tbccl::CommunicatorId id;
+        boltccl::CommunicatorId id;
     };
 
     struct RankResult
     {
-        std::unique_ptr<tbccl::Communicator> comm;
+        std::unique_ptr<boltccl::Communicator> comm;
         std::string error; // empty on success
     };
 
@@ -85,17 +85,17 @@ namespace mesh_test
     {
         std::size_t max_world = 0;
         for (const auto &s : slots) max_world = std::max(max_world, s.world);
-        std::vector<std::shared_ptr<tbccl::CommunicatorListeners>> listeners(slots.size());
-        std::vector<tbccl::RankDirectory> directories(slots.size());
+        std::vector<std::shared_ptr<boltccl::CommunicatorListeners>> listeners(slots.size());
+        std::vector<boltccl::RankDirectory> directories(slots.size());
         // Per-slot directories: slot i sees its own world size, and the endpoints published by slots claiming each rank.
-        std::vector<tbccl::RankEndpoint> published(max_world);
+        std::vector<boltccl::RankEndpoint> published(max_world);
         std::vector<bool> have(max_world, false);
         for (std::size_t i = 0; i < slots.size(); ++i)
         {
             const auto &s = slots[i];
-            if (tbccl::rank_accepts_connections(s.rank, s.world))
+            if (boltccl::rank_accepts_connections(s.rank, s.world))
             {
-                listeners[i] = tbccl::CommunicatorListeners::bind("127.0.0.1");
+                listeners[i] = boltccl::CommunicatorListeners::bind("127.0.0.1");
                 published[s.rank] = {s.rank, listeners[i]->control(), listeners[i]->data()};
                 have[s.rank] = true;
             }
@@ -105,11 +105,11 @@ namespace mesh_test
             const auto &s = slots[i];
             for (std::size_t r = 0; r < s.world; ++r)
             {
-                tbccl::RankEndpoint e;
+                boltccl::RankEndpoint e;
                 if (r < max_world && have[r]) e = published[r];
                 else e = {r, {"127.0.0.1", static_cast<std::uint16_t>(r + 1)}, {"127.0.0.1", static_cast<std::uint16_t>(r + 100)}};
                 e.rank = r;
-                if (!tbccl::rank_accepts_connections(r, s.world)) e = {r, {}, {}};
+                if (!boltccl::rank_accepts_connections(r, s.world)) e = {r, {}, {}};
                 directories[i].entries.push_back(e);
             }
         }
@@ -118,7 +118,7 @@ namespace mesh_test
         for (std::size_t i = 0; i < slots.size(); ++i)
         {
             threads.emplace_back([&, i] {
-                tbccl::CommunicatorOptions o;
+                boltccl::CommunicatorOptions o;
                 o.rank = slots[i].rank;
                 o.world_size = slots[i].world;
                 o.communicator_id = slots[i].id;
@@ -127,7 +127,7 @@ namespace mesh_test
                 o.bootstrap_timeout = timeout;
                 try
                 {
-                    results[i].comm = tbccl::Communicator::create(o);
+                    results[i].comm = boltccl::Communicator::create(o);
                 }
                 catch (const std::exception &e)
                 {
@@ -138,12 +138,12 @@ namespace mesh_test
         for (auto &t : threads) t.join();
         // Optional pacing for hosts with a small ephemeral-port range (macOS: ~16k ports, long TIME_WAIT): thousands of short-lived worlds per second exhaust it
         // ("Can't assign requested address"). Off by default.
-        static const long pace_ms = [] { const char *v = std::getenv("TBCCL_TEST_WORLD_PACE_MS"); return v ? std::atol(v) : 0L; }();
+        static const long pace_ms = [] { const char *v = std::getenv("BOLTCCL_TEST_WORLD_PACE_MS"); return v ? std::atol(v) : 0L; }();
         if (pace_ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(pace_ms));
         return results;
     }
 
-    inline std::vector<Slot> healthy_slots(std::size_t world, const tbccl::CommunicatorId &id = tbccl::CommunicatorId::generate())
+    inline std::vector<Slot> healthy_slots(std::size_t world, const boltccl::CommunicatorId &id = boltccl::CommunicatorId::generate())
     {
         std::vector<Slot> slots;
         for (std::size_t r = 0; r < world; ++r) slots.push_back({r, world, id});
@@ -163,7 +163,7 @@ namespace mesh_test
             for (std::size_t r = 0; r < world; ++r) expect(results_[r].comm != nullptr, "rank " + std::to_string(r) + " bootstrap failed: " + results_[r].error);
         }
 
-        void run(const std::function<void(std::size_t, tbccl::Communicator &)> &body)
+        void run(const std::function<void(std::size_t, boltccl::Communicator &)> &body)
         {
             Latch done(world_);
             std::vector<std::string> errors(world_);
@@ -193,7 +193,7 @@ namespace mesh_test
     };
 
     // Runs `body(rank, comm)` on one thread per rank of a fresh healthy world, then destroys every communicator.
-    inline void run_world(std::size_t world, const std::function<void(std::size_t, tbccl::Communicator &)> &body, std::chrono::milliseconds timeout = std::chrono::seconds(20))
+    inline void run_world(std::size_t world, const std::function<void(std::size_t, boltccl::Communicator &)> &body, std::chrono::milliseconds timeout = std::chrono::seconds(20))
     {
         World(world, timeout).run(body);
     }

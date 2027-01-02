@@ -311,7 +311,7 @@ static void test_resource_limits_and_registration()
         std::string why;
         negotiate_link(local_link_params(c), local_link_params(c), n, why);
         bool threw = false;
-        try { VerbsLink l(*p.first, fab, c, n); } catch (const tbccl::Error &e) { threw = e.code() == tbccl::ErrorCode::ResourceExhausted; }
+        try { VerbsLink l(*p.first, fab, c, n); } catch (const boltccl::Error &e) { threw = e.code() == boltccl::ErrorCode::ResourceExhausted; }
         INV(threw);
         INV(fab.region_count() == 0);
     }
@@ -325,7 +325,7 @@ static void test_resource_limits_and_registration()
         std::string why;
         negotiate_link(local_link_params(c), local_link_params(c), n, why);
         bool threw = false;
-        try { VerbsLink l(*p.first, fab, c, n); } catch (const tbccl::Error &) { threw = true; }
+        try { VerbsLink l(*p.first, fab, c, n); } catch (const boltccl::Error &) { threw = true; }
         INV(threw);
         INV(fab.region_count() == 0);
     }
@@ -339,7 +339,7 @@ static void test_resource_limits_and_registration()
         std::string why;
         negotiate_link(local_link_params(c), local_link_params(c), n, why);
         bool threw = false;
-        try { VerbsLink l(*p.first, fab, bad, n); } catch (const tbccl::Error &e) { threw = e.code() == tbccl::ErrorCode::InvalidArgument; }
+        try { VerbsLink l(*p.first, fab, bad, n); } catch (const boltccl::Error &e) { threw = e.code() == boltccl::ErrorCode::InvalidArgument; }
         INV(threw);
     }
     // Drain the admitted operations so the rig can be destroyed cleanly.
@@ -415,9 +415,9 @@ static void test_terminal_failure_propagation()
     StreamOpPtr late;
     INV(r.a->post_send(0, s.data(), 10, late) == LinkErr::Closed);
     INV(r.b->post_recv(0, d.data(), 10, late) == LinkErr::Closed);
-    INV(link_error_code(LinkErr::PeerAborted) == tbccl::ErrorCode::Aborted);
-    INV(link_error_code(LinkErr::MessageLoss) == tbccl::ErrorCode::TransportError);
-    INV(link_error_code(LinkErr::PeerTimeout) == tbccl::ErrorCode::Timeout);
+    INV(link_error_code(LinkErr::PeerAborted) == boltccl::ErrorCode::Aborted);
+    INV(link_error_code(LinkErr::MessageLoss) == boltccl::ErrorCode::TransportError);
+    INV(link_error_code(LinkErr::PeerTimeout) == boltccl::ErrorCode::Timeout);
 }
 
 static void test_shutdown()
@@ -1108,9 +1108,9 @@ static void test_slot_size_negotiation_and_limits()
         {
             VerbsLink l(*p.first, fab, c, n);
         }
-        catch (const tbccl::Error &e)
+        catch (const boltccl::Error &e)
         {
-            threw = e.code() == (small_device ? tbccl::ErrorCode::ResourceExhausted : tbccl::ErrorCode::InvalidArgument);
+            threw = e.code() == (small_device ? boltccl::ErrorCode::ResourceExhausted : boltccl::ErrorCode::InvalidArgument);
         }
         INV(threw);
         INV(fab.region_count() == 0);

@@ -13,7 +13,7 @@ Memory that the transport cannot read or write directly (CUDA device memory, or 
 
 The network thread submits the staging role, runs its own role, then waits for the staging job (`wait_job()`) before it completes the `Work`. `Communicator::abort()` and the worker destructor wait for the lane to become idle.
 
-With the default one chunk per transfer the pool has one slot and each stage acquires at most once, so the pipeline cannot run out of slots. A transfer split into three or more chunks (`TBCCL_STAGED_CHUNK_BYTES`) can.
+With the default one chunk per transfer the pool has one slot and each stage acquires at most once, so the pipeline cannot run out of slots. A transfer split into three or more chunks (`BOLTCCL_STAGED_CHUNK_BYTES`) can.
 
 ## What used to go wrong
 

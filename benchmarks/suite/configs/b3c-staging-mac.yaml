@@ -1,5 +1,5 @@
 # B3C preset: local device staging on the Metal host (single process, no network traffic). The real paths and launcher live in a git-ignored overlay.
-schema: tbccl-bench-config/1
+schema: boltccl-bench-config/1
 name: b3c-staging-mac
 description: "local Metal staging: host, shared and private-staged memory, device-to-host and host-to-device, no network"
 defaults:

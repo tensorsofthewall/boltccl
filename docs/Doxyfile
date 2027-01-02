@@ -1,7 +1,7 @@
 # Doxygen configuration used only to extract XML for Sphinx (Breathe); no HTML is generated.
-PROJECT_NAME           = "TBCCL"
+PROJECT_NAME           = "BoltCCL"
 OUTPUT_DIRECTORY       = _build/doxygen
-INPUT                  = ../include/tbccl
+INPUT                  = ../include/boltccl
 FILE_PATTERNS          = *.h *.hpp
 RECURSIVE              = NO
 GENERATE_XML           = YES
@@ -17,5 +17,5 @@ WARN_AS_ERROR          = YES
 ENABLE_PREPROCESSING   = YES
 MACRO_EXPANSION        = YES
 EXPAND_ONLY_PREDEF     = YES
-PREDEFINED             = "TBCCL_API=" "TBCCL_CALL="
-EXCLUDE_SYMBOLS         = tbccl::detail tbccl::detail::*
+PREDEFINED             = "BOLTCCL_API=" "BOLTCCL_CALL="
+EXCLUDE_SYMBOLS         = boltccl::detail boltccl::detail::*

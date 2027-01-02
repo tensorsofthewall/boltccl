@@ -1,10 +1,10 @@
-#include <tbccl/collectives.hpp>
+#include <boltccl/collectives.hpp>
 
 #include <cstdint>
 #include <stdexcept>
 #include <string>
 
-namespace tbccl
+namespace boltccl
 {
 namespace
 {
@@ -83,4 +83,4 @@ namespace
         }
     }
 
-} // namespace tbccl
+} // namespace boltccl

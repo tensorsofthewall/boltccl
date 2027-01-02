@@ -6,7 +6,7 @@
 #include <cstring>
 #include <string>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 
 // The text a quarantine reason starts with. It travels in the bootstrap record (87 characters) and the peer's rank recognises it, so it comes FIRST and the whole reason stays short.
@@ -71,7 +71,7 @@ inline std::string quarantine_reason(const std::string &sysfs_root, const std::s
     return std::string(kQuarantineReasonPrefix) + step + " refused (isolation uncertain=" + std::to_string(s.uncertain) + " tainted=" + std::to_string(s.tainted) + ")";
 }
 
-// The line a rank prints when it uses TCP although both ranks offered native transport. Shown without TBCCL_PROFILE_REPORT. It is a statement about initial selection only: a
+// The line a rank prints when it uses TCP although both ranks offered native transport. Shown without BOLTCCL_PROFILE_REPORT. It is a statement about initial selection only: a
 // transport is never switched after communication has begun. A quarantine is named only when the reason says so.
 // The reason text of an endpoint that found no Verbs device at all (an ordinary TCP-only host: nothing to attempt). The adapter produces it, the fallback decision reads its prefix.
 inline constexpr const char *kNoDeviceReason = "no Verbs device";
@@ -79,12 +79,12 @@ inline bool reason_is_own_no_device(const std::string &reason) { return reason.c
 
 inline std::string native_fallback_notice(std::size_t rank, std::size_t peer, const std::string &declined)
 {
-    const std::string head = "tbccl: rank " + std::to_string(rank) + " uses TCP with rank " + std::to_string(peer);
+    const std::string head = "boltccl: rank " + std::to_string(rank) + " uses TCP with rank " + std::to_string(peer);
     if (reason_names_quarantine(declined))
-        return "tbccl: WARNING: rank " + std::to_string(rank) + " uses TCP with rank " + std::to_string(peer) + " because the Linux Thunderbolt RDMA path is quarantined after an uncertain connection loss (" + declined +
+        return "boltccl: WARNING: rank " + std::to_string(rank) + " uses TCP with rank " + std::to_string(peer) + " because the Linux Thunderbolt RDMA path is quarantined after an uncertain connection loss (" + declined +
                "). TCP between these ranks works only over a route that does not depend on the Thunderbolt interface (the management LAN) while the DMA transport is armed. Recovery: stop every native application on both hosts, "
                "tear the transport down with confirmation and arm it again (a detach and attach alone does not clear it); see docs/guides/native-verbs.md, section Recovery. Native is not retried for this communicator.";
-    return head + " although native transport was available or attempted on this rank, because it could not be selected: " + declined + ". To use native, correct that cause on the rank(s) concerned and create the communicator again; to run on TCP deliberately and without this notice, set TBCCL_TRANSPORT=tcp on both ranks. Native is not retried for this communicator.";
+    return head + " although native transport was available or attempted on this rank, because it could not be selected: " + declined + ". To use native, correct that cause on the rank(s) concerned and create the communicator again; to run on TCP deliberately and without this notice, set BOLTCCL_TRANSPORT=tcp on both ranks. Native is not retried for this communicator.";
 }
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

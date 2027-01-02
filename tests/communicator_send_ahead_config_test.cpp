@@ -1,4 +1,4 @@
-// TBCCL_ALLREDUCE_SEND_AHEAD validation. The setting is read once per process, so ctest runs this program once per value: `valid` must create a communicator,
+// BOLTCCL_ALLREDUCE_SEND_AHEAD validation. The setting is read once per process, so ctest runs this program once per value: `valid` must create a communicator,
 // `invalid` must fail Communicator::create with invalid_argument naming the variable (never silently run without it).
 
 #include "mesh_test_support.hpp"
@@ -17,19 +17,19 @@ int late_mode(const char *mode)
     {
         if (std::strcmp(mode, "late-ignored") == 0)
         {
-            { World w(2); w.run([](std::size_t, tbccl::Communicator &comm) { comm.barrier().wait(); }); }
-            ::setenv("TBCCL_ALLREDUCE_SEND_AHEAD", "yes", 1);
-            { World w(2); w.run([](std::size_t, tbccl::Communicator &comm) { comm.barrier().wait(); }); }
+            { World w(2); w.run([](std::size_t, boltccl::Communicator &comm) { comm.barrier().wait(); }); }
+            ::setenv("BOLTCCL_ALLREDUCE_SEND_AHEAD", "yes", 1);
+            { World w(2); w.run([](std::size_t, boltccl::Communicator &comm) { comm.barrier().wait(); }); }
             std::printf("a value set after the first communicator was ignored\n");
         }
         else
         {
-            ::setenv("TBCCL_ALLREDUCE_SEND_AHEAD", "yes", 1);
+            ::setenv("BOLTCCL_ALLREDUCE_SEND_AHEAD", "yes", 1);
             bool rejected = false;
             try { World w(2); } catch (const std::exception &) { rejected = true; }
             if (!rejected) { std::fprintf(stderr, "FAILED: invalid value accepted\n"); return 1; }
-            ::setenv("TBCCL_ALLREDUCE_SEND_AHEAD", "1", 1);
-            { World w(2); w.run([](std::size_t, tbccl::Communicator &comm) { comm.barrier().wait(); }); }
+            ::setenv("BOLTCCL_ALLREDUCE_SEND_AHEAD", "1", 1);
+            { World w(2); w.run([](std::size_t, boltccl::Communicator &comm) { comm.barrier().wait(); }); }
             std::printf("creation succeeded after the variable was fixed\n");
         }
     }
@@ -51,12 +51,12 @@ int main(int argc, char **argv)
         return 2;
     }
     const bool want_valid = std::strcmp(argv[1], "valid") == 0;
-    const char *value = std::getenv("TBCCL_ALLREDUCE_SEND_AHEAD");
-    std::printf("TBCCL_ALLREDUCE_SEND_AHEAD=%s expecting %s\n", value ? ("'" + std::string(value) + "'").c_str() : "(unset)", argv[1]);
+    const char *value = std::getenv("BOLTCCL_ALLREDUCE_SEND_AHEAD");
+    std::printf("BOLTCCL_ALLREDUCE_SEND_AHEAD=%s expecting %s\n", value ? ("'" + std::string(value) + "'").c_str() : "(unset)", argv[1]);
     try
     {
         World w(2);
-        w.run([](std::size_t, tbccl::Communicator &comm) { comm.barrier().wait(); });
+        w.run([](std::size_t, boltccl::Communicator &comm) { comm.barrier().wait(); });
         if (!want_valid)
         {
             std::fprintf(stderr, "FAILED: an invalid value was accepted\n");
@@ -71,7 +71,7 @@ int main(int argc, char **argv)
             std::fprintf(stderr, "FAILED: a valid value was rejected: %s\n", what.c_str());
             return 1;
         }
-        if (what.find("invalid_argument: TBCCL_ALLREDUCE_SEND_AHEAD=") == std::string::npos)
+        if (what.find("invalid_argument: BOLTCCL_ALLREDUCE_SEND_AHEAD=") == std::string::npos)
         {
             std::fprintf(stderr, "FAILED: wrong error: %s\n", what.c_str());
             return 1;

@@ -1,8 +1,8 @@
 // StagingPool cancellation: acquire()/release() keep their behaviour, and cancel() ends the pool's use for good (wakes every waiter, no slot is handed out afterwards).
 // Every scenario has a bounded wait; a thread that is still blocked at the deadline fails the test (and ends the process) instead of hanging it.
 
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/error.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/error.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -59,7 +59,7 @@ struct Waiter
     std::size_t slot = 0;
     std::thread thread;
 
-    void run(tbccl::StagingPool &pool)
+    void run(boltccl::StagingPool &pool)
     {
         thread = std::thread([this, &pool] {
             started = true;
@@ -68,9 +68,9 @@ struct Waiter
                 slot = pool.acquire();
                 outcome = 1;
             }
-            catch (const tbccl::Error &e)
+            catch (const boltccl::Error &e)
             {
-                outcome = e.code() == tbccl::ErrorCode::Aborted ? 2 : 3;
+                outcome = e.code() == boltccl::ErrorCode::Aborted ? 2 : 3;
             }
             catch (...)
             {
@@ -94,13 +94,13 @@ void wait_started(Waiter &w)
 
 void test_acquire_release()
 {
-    tbccl::StagingPool pool(64, 2);
+    boltccl::StagingPool pool(64, 2);
     expect(!pool.cancelled(), "a new pool is active");
     const std::size_t a = pool.acquire(), b = pool.acquire();
     expect(a != b && a < 2 && b < 2, "two distinct slots");
-    expect(pool.state(a) == tbccl::StagingSlotState::SourcePreparing, "an acquired slot is in use");
+    expect(pool.state(a) == boltccl::StagingSlotState::SourcePreparing, "an acquired slot is in use");
     pool.release(a);
-    expect(pool.state(a) == tbccl::StagingSlotState::Free, "a released slot is free");
+    expect(pool.state(a) == boltccl::StagingSlotState::Free, "a released slot is free");
     expect(pool.acquire() == a, "a released slot can be acquired again");
     pool.release(a);
     pool.release(b);
@@ -109,7 +109,7 @@ void test_acquire_release()
 
 void test_blocked_acquire_wakes_on_release()
 {
-    tbccl::StagingPool pool(64, 1);
+    boltccl::StagingPool pool(64, 1);
     const std::size_t held = pool.acquire();
     Waiter w;
     w.run(pool);
@@ -124,7 +124,7 @@ void test_blocked_acquire_wakes_on_release()
 
 void test_blocked_acquire_wakes_on_cancel()
 {
-    tbccl::StagingPool pool(64, 2);
+    boltccl::StagingPool pool(64, 2);
     pool.acquire();
     pool.acquire();
     Waiter w;
@@ -141,7 +141,7 @@ void test_blocked_acquire_wakes_on_cancel()
 
 void test_acquire_after_cancel_fails_even_with_free_slots()
 {
-    tbccl::StagingPool pool(64, 2);
+    boltccl::StagingPool pool(64, 2);
     pool.cancel();
     bounded("acquire after cancel", 5000ms, [&] {
         for (int i = 0; i < 3; ++i)
@@ -151,36 +151,36 @@ void test_acquire_after_cancel_fails_even_with_free_slots()
             {
                 pool.acquire();
             }
-            catch (const tbccl::Error &e)
+            catch (const boltccl::Error &e)
             {
-                threw = e.code() == tbccl::ErrorCode::Aborted;
+                threw = e.code() == boltccl::ErrorCode::Aborted;
             }
             expect(threw, "acquire() after cancel() must throw Aborted promptly");
         }
     });
-    expect(pool.state(0) == tbccl::StagingSlotState::Free && pool.state(1) == tbccl::StagingSlotState::Free, "no slot became owned after cancel");
+    expect(pool.state(0) == boltccl::StagingSlotState::Free && pool.state(1) == boltccl::StagingSlotState::Free, "no slot became owned after cancel");
     std::puts("PASS acquire after cancel fails promptly and takes no slot");
 }
 
 void test_cancel_idempotent_and_release_safe()
 {
-    tbccl::StagingPool pool(64, 2);
+    boltccl::StagingPool pool(64, 2);
     const std::size_t owned = pool.acquire();
     pool.cancel();
     pool.cancel();
     pool.cancel();
     expect(pool.cancelled(), "cancelled after repeated cancel()");
     pool.release(owned); // a slot already owned when the pool was cancelled can still be given back
-    expect(pool.state(owned) == tbccl::StagingSlotState::Free, "release after cancel returns the slot");
+    expect(pool.state(owned) == boltccl::StagingSlotState::Free, "release after cancel returns the slot");
     expect(pool.cancelled(), "release must not reactivate a cancelled pool");
     bool threw = false;
     try
     {
         pool.acquire();
     }
-    catch (const tbccl::Error &e)
+    catch (const boltccl::Error &e)
     {
-        threw = e.code() == tbccl::ErrorCode::Aborted;
+        threw = e.code() == boltccl::ErrorCode::Aborted;
     }
     expect(threw, "a cancelled pool stays cancelled after release()");
     std::puts("PASS cancel is idempotent; release after cancel is safe and does not reactivate");
@@ -189,7 +189,7 @@ void test_cancel_idempotent_and_release_safe()
 void test_all_waiters_wake()
 {
     constexpr int kWaiters = 6;
-    tbccl::StagingPool pool(64, 2);
+    boltccl::StagingPool pool(64, 2);
     pool.acquire();
     pool.acquire();
     std::vector<std::unique_ptr<Waiter>> waiters;
@@ -214,7 +214,7 @@ void test_cancel_races_with_release()
     // cancel() and release() racing with several acquirers: nobody may stay blocked, and no slot is handed out after cancel() has returned.
     for (int round = 0; round < 200; ++round)
     {
-        tbccl::StagingPool pool(64, 1);
+        boltccl::StagingPool pool(64, 1);
         const std::size_t held = pool.acquire();
         std::vector<std::unique_ptr<Waiter>> waiters;
         for (int i = 0; i < 3; ++i)
@@ -241,7 +241,7 @@ void test_cancel_races_with_release()
         {
             pool.acquire();
         }
-        catch (const tbccl::Error &)
+        catch (const boltccl::Error &)
         {
             threw = true;
         }
@@ -252,7 +252,7 @@ void test_cancel_races_with_release()
 
 void test_destruction_after_users_stopped()
 {
-    auto pool = std::make_unique<tbccl::StagingPool>(1 << 16, 2);
+    auto pool = std::make_unique<boltccl::StagingPool>(1 << 16, 2);
     Waiter w1, w2;
     pool->acquire();
     pool->acquire();

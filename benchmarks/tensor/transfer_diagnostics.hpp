@@ -1,7 +1,7 @@
 #pragma once
 
 // Benchmark-only, opt-in telemetry. No transport API or wire-format changes.
-#include <tbccl/tcp.hpp>
+#include <boltccl/tcp.hpp>
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -17,7 +17,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace tbccl_bench::diagnostics
+namespace boltccl_bench::diagnostics
 {
 inline double seconds(const timeval &value)
 {
@@ -60,7 +60,7 @@ public:
         const double system = seconds(stop_.usage.ru_stime) - seconds(start_.usage.ru_stime);
         std::ostringstream out;
         out << std::setprecision(12)
-            << "TBCCL_DIAGNOSTIC {\"kind\":\"cpu\",\"rank\":" << rank
+            << "BOLTCCL_DIAGNOSTIC {\"kind\":\"cpu\",\"rank\":" << rank
             << ",\"payload_bytes\":" << size
             << ",\"wall_seconds\":" << wall << ",\"user_seconds\":" << user
             << ",\"system_seconds\":" << system
@@ -84,7 +84,7 @@ inline void samples(bool enabled, std::size_t rank, std::size_t size,
 {
     if (!enabled) return;
     std::ostringstream out;
-    out << std::setprecision(12) << "TBCCL_DIAGNOSTIC {\"kind\":\"samples\",\"rank\":"
+    out << std::setprecision(12) << "BOLTCCL_DIAGNOSTIC {\"kind\":\"samples\",\"rank\":"
         << rank << ",\"payload_bytes\":" << size << ",\"metric\":\"" << metric
         << "\",\"values_us\":[";
     for (std::size_t i = 0; i < values.size(); ++i)
@@ -102,7 +102,7 @@ inline void samples(bool enabled, std::size_t rank, std::size_t size,
 inline void sockets(int requested)
 {
     std::ostringstream out;
-    out << "TBCCL_DIAGNOSTIC {\"kind\":\"busy_poll\",\"requested_us\":" << requested;
+    out << "BOLTCCL_DIAGNOSTIC {\"kind\":\"busy_poll\",\"requested_us\":" << requested;
 #if defined(__linux__) && defined(SO_BUSY_POLL)
     out << ",\"status\":\"supported\",\"sockets\":[";
     DIR *directory = ::opendir("/proc/self/fd");
@@ -143,4 +143,4 @@ inline void sockets(int requested)
     out << "}\n";
     std::cerr << out.str();
 }
-} // namespace tbccl_bench::diagnostics
+} // namespace boltccl_bench::diagnostics

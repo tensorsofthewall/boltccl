@@ -1,4 +1,4 @@
-#include <tbccl/collectives.hpp>
+#include <boltccl/collectives.hpp>
 
 #include "algorithm_selector.hpp"
 #include "all_reduce_internal.hpp"
@@ -6,7 +6,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace tbccl
+namespace boltccl
 {
 
     void all_reduce(
@@ -41,9 +41,9 @@ namespace tbccl
         }
     }
 
-} // namespace tbccl
+} // namespace boltccl
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
     void validate_all_reduce_args(
@@ -113,4 +113,4 @@ namespace tbccl::detail
         broadcast(world, recv_buffer, total_bytes, kRoot);
     }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

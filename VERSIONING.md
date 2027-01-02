@@ -34,4 +34,4 @@ Rules that follow:
 
 ## What a release does not do
 
-A release does not rewrite earlier tags, artifacts or documentation. The current state of the family is always [`release/ecosystem.json`](https://github.com/tensorsofthewall/boltccl/blob/main/release/ecosystem.json) on `main` of tbccl, shown on the [ecosystem page](https://boltccl.tensorsofthewall.com/en/latest/project/ecosystem.html). See [MAINTENANCE.md](https://boltccl.tensorsofthewall.com/en/latest/development/maintenance.html) for the maintenance policy.
+A release does not rewrite earlier tags, artifacts or documentation. The current state of the family is always [`release/ecosystem.json`](https://github.com/tensorsofthewall/boltccl/blob/main/release/ecosystem.json) on `main` of boltccl, shown on the [ecosystem page](https://boltccl.tensorsofthewall.com/en/latest/project/ecosystem.html). See [MAINTENANCE.md](https://boltccl.tensorsofthewall.com/en/latest/development/maintenance.html) for the maintenance policy.

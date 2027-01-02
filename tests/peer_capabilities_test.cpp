@@ -1,6 +1,6 @@
-#include <tbccl/peer_capabilities.hpp>
-#include <tbccl/tcp.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/peer_capabilities.hpp>
+#include <boltccl/tcp.hpp>
+#include <boltccl/transport.hpp>
 
 #include <cstdint>
 #include <iostream>
@@ -25,22 +25,22 @@ namespace
     // this build (no CUDA/Metal macros visible to the core library).
     void test_local_capabilities_baseline()
     {
-        const auto caps = tbccl::local_capabilities();
+        const auto caps = boltccl::local_capabilities();
 
-        expect(caps.protocol_version == tbccl::kProtocolVersion,
+        expect(caps.protocol_version == boltccl::kProtocolVersion,
                "local_capabilities() should report the current protocol version");
 
         bool has_tcp = false;
         for (auto t : caps.transports)
         {
-            if (t == tbccl::TransportKind::Tcp) has_tcp = true;
+            if (t == boltccl::TransportKind::Tcp) has_tcp = true;
         }
         expect(has_tcp, "local_capabilities() must always advertise TCP");
 
         bool has_host = false;
         for (auto m : caps.memory_backends)
         {
-            if (m == tbccl::MemoryBackendKind::Host) has_host = true;
+            if (m == boltccl::MemoryBackendKind::Host) has_host = true;
         }
         expect(has_host, "local_capabilities() must always advertise Host memory");
 
@@ -53,45 +53,45 @@ namespace
     {
         const std::uint16_t port = kBasePort;
 
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
-        tbccl::PeerCapabilities server_caps;
-        server_caps.os = tbccl::OsKind::Linux;
-        server_caps.transports = {tbccl::TransportKind::Tcp, tbccl::TransportKind::Rdma};
-        server_caps.memory_backends = {tbccl::MemoryBackendKind::Host,
-                                        tbccl::MemoryBackendKind::CudaPinned};
-        server_caps.async_capabilities = {tbccl::AsyncCapability::CudaEvents};
+        boltccl::PeerCapabilities server_caps;
+        server_caps.os = boltccl::OsKind::Linux;
+        server_caps.transports = {boltccl::TransportKind::Tcp, boltccl::TransportKind::Rdma};
+        server_caps.memory_backends = {boltccl::MemoryBackendKind::Host,
+                                        boltccl::MemoryBackendKind::CudaPinned};
+        server_caps.async_capabilities = {boltccl::AsyncCapability::CudaEvents};
         server_caps.max_chunk = 4 * 1024 * 1024;
         server_caps.preferred_alignment = 64;
 
-        tbccl::PeerCapabilities client_caps;
-        client_caps.os = tbccl::OsKind::MacOS;
-        client_caps.transports = {tbccl::TransportKind::Tcp};
-        client_caps.memory_backends = {tbccl::MemoryBackendKind::Host,
-                                        tbccl::MemoryBackendKind::MetalShared};
-        client_caps.async_capabilities = {tbccl::AsyncCapability::MetalEvents};
+        boltccl::PeerCapabilities client_caps;
+        client_caps.os = boltccl::OsKind::MacOS;
+        client_caps.transports = {boltccl::TransportKind::Tcp};
+        client_caps.memory_backends = {boltccl::MemoryBackendKind::Host,
+                                        boltccl::MemoryBackendKind::MetalShared};
+        client_caps.async_capabilities = {boltccl::AsyncCapability::MetalEvents};
         client_caps.max_chunk = 2 * 1024 * 1024;
         client_caps.preferred_alignment = 16;
 
-        tbccl::PeerCapabilities received_by_server;
+        boltccl::PeerCapabilities received_by_server;
 
         std::thread server(
             [&]()
             {
                 auto connection = listener->accept();
                 received_by_server =
-                    tbccl::exchange_capabilities(*connection, server_caps);
+                    boltccl::exchange_capabilities(*connection, server_caps);
             });
 
-        auto client = tbccl::tcp_connect("127.0.0.1", port, {});
-        const tbccl::PeerCapabilities received_by_client =
-            tbccl::exchange_capabilities(*client, client_caps);
+        auto client = boltccl::tcp_connect("127.0.0.1", port, {});
+        const boltccl::PeerCapabilities received_by_client =
+            boltccl::exchange_capabilities(*client, client_caps);
 
         server.join();
 
         // Client's send-then-recv paired with server's recv-then-send
         // ordering: client sees the server's caps.
-        expect(received_by_client.os == tbccl::OsKind::Linux,
+        expect(received_by_client.os == boltccl::OsKind::Linux,
                "client should receive server's OS");
         expect(received_by_client.transports.size() == 2,
                "client should receive server's transport list intact");
@@ -102,11 +102,11 @@ namespace
         expect(received_by_client.preferred_alignment == 64,
                "client should receive server's preferred_alignment");
 
-        expect(received_by_server.os == tbccl::OsKind::MacOS,
+        expect(received_by_server.os == boltccl::OsKind::MacOS,
                "server should receive client's OS");
         expect(received_by_server.async_capabilities.size() == 1 &&
                    received_by_server.async_capabilities[0] ==
-                       tbccl::AsyncCapability::MetalEvents,
+                       boltccl::AsyncCapability::MetalEvents,
                "server should receive client's async capabilities intact");
 
         std::cout << "[PASS] test_exchange_capabilities_roundtrip\n";
@@ -114,24 +114,24 @@ namespace
 
     void test_negotiate_success_common_tcp()
     {
-        tbccl::PeerCapabilities a;
-        a.transports = {tbccl::TransportKind::Tcp};
-        a.memory_backends = {tbccl::MemoryBackendKind::Host,
-                              tbccl::MemoryBackendKind::CudaPinned};
+        boltccl::PeerCapabilities a;
+        a.transports = {boltccl::TransportKind::Tcp};
+        a.memory_backends = {boltccl::MemoryBackendKind::Host,
+                              boltccl::MemoryBackendKind::CudaPinned};
 
-        tbccl::PeerCapabilities b;
-        b.transports = {tbccl::TransportKind::Tcp, tbccl::TransportKind::Rdma};
-        b.memory_backends = {tbccl::MemoryBackendKind::Host,
-                              tbccl::MemoryBackendKind::MetalShared};
+        boltccl::PeerCapabilities b;
+        b.transports = {boltccl::TransportKind::Tcp, boltccl::TransportKind::Rdma};
+        b.memory_backends = {boltccl::MemoryBackendKind::Host,
+                              boltccl::MemoryBackendKind::MetalShared};
 
-        const auto result = tbccl::negotiate(a, b);
+        const auto result = boltccl::negotiate(a, b);
 
         expect(result.ok, "negotiate() should succeed when both sides support TCP");
-        expect(result.transport == tbccl::TransportKind::Tcp,
+        expect(result.transport == boltccl::TransportKind::Tcp,
                "negotiate() should select TCP");
         expect(result.common_memory_backends.size() == 1 &&
                    result.common_memory_backends[0] ==
-                       tbccl::MemoryBackendKind::Host,
+                       boltccl::MemoryBackendKind::Host,
                "negotiate() should intersect memory backends to just Host");
 
         std::cout << "[PASS] test_negotiate_success_common_tcp\n";
@@ -142,13 +142,13 @@ namespace
     // pick something unimplemented.
     void test_negotiate_unsupported_transport()
     {
-        tbccl::PeerCapabilities a;
-        a.transports = {tbccl::TransportKind::Tcp};
+        boltccl::PeerCapabilities a;
+        a.transports = {boltccl::TransportKind::Tcp};
 
-        tbccl::PeerCapabilities b;
-        b.transports = {tbccl::TransportKind::Rdma};
+        boltccl::PeerCapabilities b;
+        b.transports = {boltccl::TransportKind::Rdma};
 
-        const auto result = tbccl::negotiate(a, b);
+        const auto result = boltccl::negotiate(a, b);
 
         expect(!result.ok, "negotiate() must fail with no common implemented transport");
         expect(!result.failure_reason.empty(),
@@ -159,15 +159,15 @@ namespace
 
     void test_negotiate_incompatible_protocol_version()
     {
-        tbccl::PeerCapabilities a;
+        boltccl::PeerCapabilities a;
         a.protocol_version = 1;
-        a.transports = {tbccl::TransportKind::Tcp};
+        a.transports = {boltccl::TransportKind::Tcp};
 
-        tbccl::PeerCapabilities b;
+        boltccl::PeerCapabilities b;
         b.protocol_version = 2;
-        b.transports = {tbccl::TransportKind::Tcp};
+        b.transports = {boltccl::TransportKind::Tcp};
 
-        const auto result = tbccl::negotiate(a, b);
+        const auto result = boltccl::negotiate(a, b);
 
         expect(!result.ok, "negotiate() must fail on protocol version mismatch");
         expect(result.failure_reason.find("version") != std::string::npos,
@@ -181,13 +181,13 @@ namespace
     // it should simply never match anything this build implements.
     void test_negotiate_unknown_capability_does_not_crash()
     {
-        tbccl::PeerCapabilities a;
-        a.transports = {tbccl::TransportKind::Tcp};
+        boltccl::PeerCapabilities a;
+        a.transports = {boltccl::TransportKind::Tcp};
 
-        tbccl::PeerCapabilities b;
-        b.transports = {static_cast<tbccl::TransportKind>(99)};
+        boltccl::PeerCapabilities b;
+        b.transports = {static_cast<boltccl::TransportKind>(99)};
 
-        const auto result = tbccl::negotiate(a, b);
+        const auto result = boltccl::negotiate(a, b);
 
         expect(!result.ok, "negotiate() must fail gracefully on an unrecognized-only transport");
 
@@ -199,15 +199,15 @@ namespace
     // common_memory_backends is simply empty.
     void test_negotiate_backend_mismatch_still_ok_for_transport()
     {
-        tbccl::PeerCapabilities a;
-        a.transports = {tbccl::TransportKind::Tcp};
-        a.memory_backends = {tbccl::MemoryBackendKind::CudaPinned};
+        boltccl::PeerCapabilities a;
+        a.transports = {boltccl::TransportKind::Tcp};
+        a.memory_backends = {boltccl::MemoryBackendKind::CudaPinned};
 
-        tbccl::PeerCapabilities b;
-        b.transports = {tbccl::TransportKind::Tcp};
-        b.memory_backends = {tbccl::MemoryBackendKind::MetalShared};
+        boltccl::PeerCapabilities b;
+        b.transports = {boltccl::TransportKind::Tcp};
+        b.memory_backends = {boltccl::MemoryBackendKind::MetalShared};
 
-        const auto result = tbccl::negotiate(a, b);
+        const auto result = boltccl::negotiate(a, b);
 
         expect(result.ok, "negotiate() should still succeed on transport alone");
         expect(result.common_memory_backends.empty(),
@@ -222,19 +222,19 @@ namespace
     {
         const std::uint16_t port = kBasePort + 1;
 
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         std::thread server(
             [&]()
             {
-                tbccl::TcpTransport transport(listener->accept());
+                boltccl::TcpTransport transport(listener->accept());
 
                 std::uint8_t buffer[4] = {};
                 transport.recv(buffer, sizeof(buffer));
                 transport.send(buffer, sizeof(buffer));
             });
 
-        tbccl::TcpTransport client(tbccl::tcp_connect("127.0.0.1", port, {}));
+        boltccl::TcpTransport client(boltccl::tcp_connect("127.0.0.1", port, {}));
 
         const std::uint8_t sent[4] = {1, 2, 3, 4};
         client.send(sent, sizeof(sent));

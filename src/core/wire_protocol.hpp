@@ -1,6 +1,6 @@
 #pragma once
 
-// The Communicator wire protocol, private to libtbccl. Every integer is explicitly serialized big-endian into a
+// The Communicator wire protocol, private to libboltccl. Every integer is explicitly serialized big-endian into a
 // fixed-size buffer (no struct is ever sent), so nothing depends on sizeof, padding or host endianness.
 //
 //   Hello / HelloAck   128 bytes   first message on every control and data connection (the dialing side sends Hello,
@@ -12,8 +12,8 @@
 // world-size mismatch, wire protocol version mismatch and an unexpected connection role are all answered with a rejection
 // and surface as "protocol_mismatch: ..." on BOTH sides.
 
-#include <tbccl/rank_directory.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/rank_directory.hpp>
+#include <boltccl/transport.hpp>
 
 #include <array>
 #include <cstddef>
@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 enum class ConnectionRole : std::uint32_t
@@ -81,7 +81,7 @@ void dial_handshake(Connection &connection, const Hello &mine, std::size_t expec
 
 // Accepting side. Reads a Hello, validates it against `expect`, answers with Ok or a rejection, and returns the dialer's
 // Hello. On a rejection the reply has already been sent when this throws "protocol_mismatch: ...". A connection that does
-// not speak this protocol at all (bad magic, short read, timeout) throws "protocol_mismatch: not a TBCCL peer ..." without a reply.
+// not speak this protocol at all (bad magic, short read, timeout) throws "protocol_mismatch: not a BoltCCL peer ..." without a reply.
 Hello accept_handshake(Connection &connection, const AcceptExpectation &expect);
 
 // ---- control frames -------------------------------------------------------------------------------------------------
@@ -120,4 +120,4 @@ std::uint64_t get_u64(const std::uint8_t *in) noexcept;
 void put_text(std::uint8_t *out, std::size_t capacity, const std::string &text) noexcept; // NUL-padded, truncated
 std::string get_text(const std::uint8_t *in, std::size_t capacity);
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

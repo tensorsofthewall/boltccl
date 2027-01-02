@@ -17,7 +17,7 @@ kind of bounded, restoring action the other captures already use.
 
 Requires: passwordless sudo for capture_tb4_scheduler_trace.py's exact
 path (already granted), and SSH access to the
-Mac (tbccl-mac, already configured).
+Mac (boltccl-mac, already configured).
 """
 import argparse
 import getpass
@@ -33,11 +33,11 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import analyze_tb4_trace as analyze  # noqa: E402
 import capture_tb4_runtime_state as runtime_state  # noqa: E402
 
-BENCH = ROOT / "build-release" / "tbccl_tensor_transfer_bench"
+BENCH = ROOT / "build-release" / "boltccl_tensor_transfer_bench"
 CAPTURE_SCRIPT = ROOT / "scripts" / "capture_tb4_scheduler_trace.py"
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5"]
-MAC_HOST = "tbccl-mac"
-MAC_ROOT = "~/projects/tbccl"
+MAC_HOST = "boltccl-mac"
+MAC_ROOT = "~/projects/boltccl"
 
 
 def git_commit():
@@ -86,7 +86,7 @@ def run_session(run_id, warmup, measured, payload_bytes, base_port,
     capture_argv += ["--command", *bench_argv]
 
     mac_argv = (
-        f"cd {MAC_ROOT} && ./build-release/tbccl_tensor_transfer_bench --rank 0 "
+        f"cd {MAC_ROOT} && ./build-release/boltccl_tensor_transfer_bench --rank 0 "
         f"--mode end-to-end --peers {peers} --local-backend host --source-rank 0 "
         f"--sizes {payload_bytes} --warmup {warmup} --iterations {measured} --trace "
         f"--run-id {run_id} --physical-machine mac"
@@ -107,7 +107,7 @@ def run_session(run_id, warmup, measured, payload_bytes, base_port,
     post_state = runtime_state.snapshot()
 
     # capture_tb4_scheduler_trace.py writes the benchmark's own stderr
-    # (the TBCCL_DIAGNOSTIC line) interleaved with its own status lines
+    # (the BOLTCCL_DIAGNOSTIC line) interleaved with its own status lines
     # to stdout, and the trace JSON to --output; the benchmark's --trace
     # stderr is inherited, so the diagnostic line lands in linux_trace_path
     # only when the benchmark itself was invoked with --run-as-user and

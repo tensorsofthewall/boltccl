@@ -18,8 +18,8 @@ class Base(unittest.TestCase):
     def two_backends(self):
         make_run(self.root, "t4-r0", "MlxRing", tpot_ms=10.0, point="lat-1")
         make_run(self.root, "t4-r1", "MlxRing", tpot_ms=10.4, point="lat-3")
-        make_run(self.root, "t4-t0", "MlxTbccl", tpot_ms=15.0, point="lat-2")
-        make_run(self.root, "t4-t1", "MlxTbccl", tpot_ms=15.4, point="lat-4")
+        make_run(self.root, "t4-t0", "MlxBoltccl", tpot_ms=15.0, point="lat-2")
+        make_run(self.root, "t4-t1", "MlxBoltccl", tpot_ms=15.4, point="lat-4")
 
 
 class EmptyCampaigns(Base):
@@ -44,7 +44,7 @@ class EmptyCampaigns(Base):
 class InterruptedRuns(Base):
     def test_a_truncated_manifest_is_listed_as_unreadable_not_fatal(self):
         self.two_backends()
-        run = make_run(self.root, "t4-t2", "MlxTbccl", point="lat-6")
+        run = make_run(self.root, "t4-t2", "MlxBoltccl", point="lat-6")
         (run / "manifest.json").write_text('{"status": "succ')
         for module in (b6, b5):
             runs = module.load(self.root, "b6")

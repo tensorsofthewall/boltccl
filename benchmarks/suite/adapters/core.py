@@ -1,4 +1,4 @@
-"""Integrations for the core TBCCL executables: small-message latency, tensor transfer and the collective benchmark.
+"""Integrations for the core BoltCCL executables: small-message latency, tensor transfer and the collective benchmark.
 
 Every adapter calls the existing executable with its existing command line and parses its existing output; no algorithm or timing lives here.
 """
@@ -18,7 +18,7 @@ ALL_BACKENDS = ("host", "cuda-pageable", "cuda-pinned", "metal-shared", "metal-p
 
 
 def provider_for(backend):
-    """The name `tbccl-info` lists for the provider a tensor backend needs (both Metal backends come with the metal_shared provider's build option)."""
+    """The name `boltccl-info` lists for the provider a tensor backend needs (both Metal backends come with the metal_shared provider's build option)."""
     return "cuda" if backend.startswith("cuda") else "metal_shared" if backend.startswith("metal") else "host"
 
 
@@ -67,7 +67,7 @@ class SmallMessageLatency(BenchmarkAdapter):
                "allreduce": "total Float32 tensor bytes per rank (bytes/4 elements)",
                "chain": "message bytes for the send, then the same bytes contributed to an all_gather"}[point.operation]
         return {"payload_semantics": sem, "timing_method": "steady_clock around each operation including wait(); barrier before warmup and before the timed loop; per-iteration percentiles by floor(q*n)",
-                "completion_semantics": "every posted operation has completed (wait() returned) on rank 0", "backend": "tbccl-communicator"}
+                "completion_semantics": "every posted operation has completed (wait() returned) on rank 0", "backend": "boltccl-communicator"}
 
     def plan(self, point, ctx, ports, rep_dir):
         peer_arg = peers(point, ctx, ports)
@@ -75,8 +75,8 @@ class SmallMessageLatency(BenchmarkAdapter):
         for rank, spec in enumerate(point.ranks):
             argv = [ctx.executable(self.caps.executable, spec["host"]), "--rank", str(rank), "--peers", peer_arg, "--modes", point.operation,
                     "--sizes", str(point.payload_bytes), "--iters", str(point.iterations), "--warmup", str(point.warmup), "--label", "suite"]
-            # TBCCL_BENCH_BOTH makes the follower print its own view too (the tool's documented switch); set here explicitly because the suite removes TBCCL_* from the environment
-            invs.append(Invocation(rank, "leader" if rank == 0 else "follower", spec["host"], argv, env={"TBCCL_BENCH_BOTH": "1"}, wait_for_port=ports[0] if rank == 1 else None,
+            # BOLTCCL_BENCH_BOTH makes the follower print its own view too (the tool's documented switch); set here explicitly because the suite removes BOLTCCL_* from the environment
+            invs.append(Invocation(rank, "leader" if rank == 0 else "follower", spec["host"], argv, env={"BOLTCCL_BENCH_BOTH": "1"}, wait_for_port=ports[0] if rank == 1 else None,
                                    listens_on=ports[0] if rank == 0 else None))
         return Group(invs, ports=list(ports))
 
@@ -137,7 +137,7 @@ class TensorTransfer(BenchmarkAdapter):
                "ack_calibration": "host_ack_calibration_completion_time"}
     caps = Capabilities(
         name="tensor_transfer", category="p2p", description="Point-to-point tensor transfer between two ranks: latency floor, one-way streaming, device end-to-end with ACK",
-        executable="tbccl_tensor_transfer_bench", operations=tuple(MODES), memory_backends=ALL_BACKENDS, min_ranks=2, max_ranks=2,
+        executable="boltccl_tensor_transfer_bench", operations=tuple(MODES), memory_backends=ALL_BACKENDS, min_ranks=2, max_ranks=2,
         verification={"end_to_end": "native"}, source_files=("benchmarks/tensor_transfer_bench.cpp",), source_selectable=True,
         notes="The source rank (default 0, selectable independently of the rank orientation) prints the CSV. end_to_end takes a memory backend per rank (CUDA<->Metal is a normal invocation); latency_floor and network_only are host-only.")
 
@@ -166,18 +166,18 @@ class TensorTransfer(BenchmarkAdapter):
     def describe(self, point):
         scope = point.options.get("timing_scope", "ready")
         if point.operation == "latency_floor":
-            return {"payload_semantics": "bytes per message; the round trip moves this many bytes in each direction", "backend": "tbccl-legacy-world",
+            return {"payload_semantics": "bytes per message; the round trip moves this many bytes in each direction", "backend": "boltccl-legacy-world",
                     "timing_method": "per-iteration round trip on the source rank, percentiles by linear interpolation; host buffers; no verification",
                     "completion_semantics": "the source has received the echoed payload"}
         if point.operation == "network_only":
-            return {"payload_semantics": "bytes per send; the source streams this payload back-to-back to its peer", "backend": "tbccl-legacy-world",
+            return {"payload_semantics": "bytes per send; the source streams this payload back-to-back to its peer", "backend": "boltccl-legacy-world",
                     "timing_method": "per-send() call latency on the source rank (time for send to return), percentiles by linear interpolation; throughput is wall-clock over the loop",
                     "completion_semantics": "send() has returned on the source; delivery is not confirmed per message"}
         if point.operation == "ack_calibration":
-            return {"payload_semantics": "bytes moved host to host with the end-to-end protocol (the backend is forced to host); the tool also prints an implicit 0-byte row, which is not a round trip", "backend": "tbccl-legacy-world",
+            return {"payload_semantics": "bytes moved host to host with the end-to-end protocol (the backend is forced to host); the tool also prints an implicit 0-byte row, which is not a round trip", "backend": "boltccl-legacy-world",
                     "timing_method": "completion-confirmed time per iteration with host buffers, timing scope 'ready'; percentiles by linear interpolation",
                     "completion_semantics": "the destination's ACK has been observed by the source (includes the ACK's return trip)"}
-        return {"payload_semantics": "tensor bytes moved from the source rank's backend to the destination rank's backend", "backend": "tbccl-legacy-world",
+        return {"payload_semantics": "tensor bytes moved from the source rank's backend to the destination rank's backend", "backend": "boltccl-legacy-world",
                 "timing_method": f"completion-confirmed time per iteration, timing scope '{scope}' ("
                                  + ("timer starts after source generation and producer synchronization" if scope == "ready" else "timer starts before source generation, so it includes the producer")
                                  + "); percentiles by linear interpolation",
@@ -219,15 +219,15 @@ class TensorTransfer(BenchmarkAdapter):
 
     @staticmethod
     def diagnostic_samples(outcome, rank, payload):
-        """The raw per-iteration completion_confirmed samples (us) the tool prints with --diagnostics: a TBCCL_DIAGNOSTIC JSON line on the source rank's stderr."""
+        """The raw per-iteration completion_confirmed samples (us) the tool prints with --diagnostics: a BOLTCCL_DIAGNOSTIC JSON line on the source rank's stderr."""
         try:
             text = Path(outcome.stderr[rank]).read_text()
         except (KeyError, OSError):
             return None
         for line in text.splitlines():
-            if line.startswith("TBCCL_DIAGNOSTIC "):
+            if line.startswith("BOLTCCL_DIAGNOSTIC "):
                 try:
-                    obj = json.loads(line[len("TBCCL_DIAGNOSTIC "):])
+                    obj = json.loads(line[len("BOLTCCL_DIAGNOSTIC "):])
                 except ValueError:
                     continue
                 if obj.get("kind") == "samples" and obj.get("metric") == "completion_confirmed" and obj.get("payload_bytes") == payload and obj.get("rank") == rank:
@@ -273,7 +273,7 @@ class CollectiveBench(BenchmarkAdapter):
                  "reduce_scatter": "output segment bytes per rank (every rank contributes rank_count times this)"}
     caps = Capabilities(
         name="collective_bench", category="collective", description="all_reduce / all_gather / reduce_scatter across N ranks with selectable algorithm",
-        executable="tbccl_collective_bench", operations=tuple(OPS), algorithms=("reference", "ring", "auto", "ring-pipelined"), min_ranks=2, max_ranks=None,
+        executable="boltccl_collective_bench", operations=tuple(OPS), algorithms=("reference", "ring", "auto", "ring-pipelined"), min_ranks=2, max_ranks=None,
         datatypes=("float32", "float64", "int32", "int64"), verification={op: "native" for op in OPS}, source_files=("benchmarks/collective_bench.cpp",),
         notes="ring-pipelined is experimental and needs options.chunk_bytes. all_reduce needs an element count divisible by the rank count for every algorithm.")
 
@@ -307,7 +307,7 @@ class CollectiveBench(BenchmarkAdapter):
         return None
 
     def describe(self, point):
-        return {"payload_semantics": self.SEMANTICS[point.operation], "backend": "tbccl-legacy-world",
+        return {"payload_semantics": self.SEMANTICS[point.operation], "backend": "boltccl-legacy-world",
                 "timing_method": "per iteration: barrier, then only the collective call; duration is the maximum across ranks of each rank's own monotonic clock; percentiles by linear interpolation; untimed correctness gate before and after the loop",
                 "completion_semantics": "the collective call has returned on every rank (slowest rank per iteration)"}
 

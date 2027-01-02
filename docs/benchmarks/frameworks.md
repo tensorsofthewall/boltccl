@@ -8,9 +8,9 @@ python3 -m benchmarks.suite providers my-setup.local.yaml
 
 ```text
 native       available
-torch-tbccl  available            on host-a
-vllm-tbccl   environment missing  on host-a  (Python package 'vllm' (module 'vllm') is not installed in this interpreter)
-exo-tbccl    not configured       on host-a  (hosts.host-a.executables.exo_python, exo_bench_dir not set)
+torch-boltccl  available            on host-a
+vllm-boltccl   environment missing  on host-a  (Python package 'vllm' (module 'vllm') is not installed in this interpreter)
+exo-boltccl    not configured       on host-a  (hosts.host-a.executables.exo_python, exo_bench_dir not set)
 ```
 
 The command lists, for every host of your configuration, whether each provider is available, missing something (with what), unsupported on that platform, not configured, or broken. A provider that is not usable never stops the native benchmarks or the other providers. When you `run` a configuration, every provider it uses is checked on every participating host first; one that is missing or broken fails the preflight with its reason and nothing is launched (`doctor CONFIG --probe` shows the same checks without running anything). A provider is something you configure explicitly: the runner never searches `PATH` or the working directory for one, and it runs the provider's scripts with the provider's own interpreter, so each framework can live in its own environment.
@@ -37,18 +37,18 @@ A provider is the `benchmarks/provider` directory of an adapter repository. Take
 
 | Provider | Source of the provider directory | Runs in |
 |---|---|---|
-| `torch-tbccl` | tag `v0.3.1` of `tensorsofthewall/torch-boltccl` | a PyTorch 2.13 environment with torch-tbccl installed |
-| `vllm-tbccl` | tag `v0.3.1` of `tensorsofthewall/vllm-boltccl` | a vLLM 0.31.0 environment with vllm-tbccl installed |
-| `exo-tbccl` | tag `v0.5.0` of `tensorsofthewall/exo-boltccl` | the Exo environment with exo-tbccl installed |
+| `torch-boltccl` | tag `v0.3.1` of `tensorsofthewall/torch-boltccl` | a PyTorch 2.13 environment with torch-boltccl installed |
+| `vllm-boltccl` | tag `v0.3.1` of `tensorsofthewall/vllm-boltccl` | a vLLM 0.31.0 environment with vllm-boltccl installed |
+| `exo-boltccl` | tag `v0.5.0` of `tensorsofthewall/exo-boltccl` | the Exo environment with exo-boltccl installed |
 
-The runner and a provider do not need the same package version. They are paired by three things that are checked, not assumed: the **provider protocol** (the runner supports protocol 1 and `describe` reports the provider's), the **result schema** (`tbccl-bench-result/1`, listed by `describe`) and the **runtime** (the adapter's own C ABI and wire protocol, which are unchanged across these releases). The identity of what actually ran is recorded in every result: the provider's version, the framework versions, and the hash of the compiled extension in the installed wheel. An adapter wheel carries the TBCCL library it was built with, so the library that ran is the adapter's, not the runner's. The suite identifies it by the hash of the compiled extension and never reports the runner's version as the library's; the library version, C ABI and wire protocol of an installed adapter are shown by its own `info()` command (for example `python -m torch_tbccl.info`).
+The runner and a provider do not need the same package version. They are paired by three things that are checked, not assumed: the **provider protocol** (the runner supports protocol 1 and `describe` reports the provider's), the **result schema** (`boltccl-bench-result/1`, listed by `describe`) and the **runtime** (the adapter's own C ABI and wire protocol, which are unchanged across these releases). The identity of what actually ran is recorded in every result: the provider's version, the framework versions, and the hash of the compiled extension in the installed wheel. An adapter wheel carries the BoltCCL library it was built with, so the library that ran is the adapter's, not the runner's. The suite identifies it by the hash of the compiled extension and never reports the runner's version as the library's; the library version, C ABI and wire protocol of an installed adapter are shown by its own `info()` command (for example `python -m torch_boltccl.info`).
 
 ## Where each provider is documented
 
 | Framework | Provider repository | Benchmark documentation |
 |---|---|---|
-| PyTorch over torch-tbccl (and Gloo as a CPU baseline) | torch-tbccl | [torch-tbccl benchmarks](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/benchmarks/index.html) |
-| vLLM pipeline inference over vllm-tbccl | vllm-tbccl | [vllm-tbccl benchmarks](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/benchmarks/index.html) |
-| Exo `MlxRing` and `MlxTbccl` | exo-tbccl | [exo-tbccl benchmarks](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/benchmarks/index.html) |
+| PyTorch over torch-boltccl (and Gloo as a CPU baseline) | torch-boltccl | [torch-boltccl benchmarks](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/benchmarks/index.html) |
+| vLLM pipeline inference over vllm-boltccl | vllm-boltccl | [vllm-boltccl benchmarks](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/benchmarks/index.html) |
+| Exo `MlxRing` and `MlxBoltccl` | exo-boltccl | [exo-boltccl benchmarks](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/benchmarks/index.html) |
 
 The workloads are also described in the [benchmark suite guide](../development/benchmark-suite.md). A host that does not configure a framework's provider directory cannot plan that framework's workloads: the plan says which key is missing, and the native benchmarks are unaffected.

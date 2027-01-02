@@ -1,8 +1,8 @@
-"""Integrations for PyTorch communication over torch-tbccl (and Gloo as a baseline): collectives, point-to-point, asynchronous Work handles and DistributedDataParallel.
+"""Integrations for PyTorch communication over torch-boltccl (and Gloo as a baseline): collectives, point-to-point, asynchronous Work handles and DistributedDataParallel.
 
-The suite never imports PyTorch. Each point starts one wrapper process per rank (the torch-tbccl provider's ``comm_bench.py`` or ``ddp_bench.py``) with the torch environment's own
+The suite never imports PyTorch. Each point starts one wrapper process per rank (the torch-boltccl provider's ``comm_bench.py`` or ``ddp_bench.py``) with the torch environment's own
 interpreter, configured per host as ``executables.torch_python`` and ``executables.torch_bench_dir``, the provider directory. The wrappers print one JSON line per rank
-(``TBCCL_TORCH_BENCH`` / ``TBCCL_TORCH_DDP``); the adapter parses only that contract, never console text.
+(``BOLTCCL_TORCH_BENCH`` / ``BOLTCCL_TORCH_DDP``); the adapter parses only that contract, never console text.
 
 Memory backends are torch device names: ``host`` (a CPU tensor), ``cuda`` and ``mps``. A pairing the capability audit does not support is rejected before anything runs; nothing is
 moved to the CPU to make an unsupported operation work.
@@ -15,9 +15,9 @@ from pathlib import Path
 from .base import BenchmarkAdapter, Capabilities, Group, Invocation, ParseError, Parsed, timing
 from .core import PERCENTILE_LINEAR, peers
 
-COMM_PREFIX, DDP_PREFIX = "TBCCL_TORCH_BENCH", "TBCCL_TORCH_DDP"
+COMM_PREFIX, DDP_PREFIX = "BOLTCCL_TORCH_BENCH", "BOLTCCL_TORCH_DDP"
 DEVICE_NAMES = {"host": "cpu", "cuda": "cuda", "mps": "mps"}
-BACKENDS = ("tbccl", "gloo")
+BACKENDS = ("boltccl", "gloo")
 SIZE_FACTOR = {"all_reduce": 2, "all_reduce_async": 2, "all_gather": 2, "broadcast": 1, "p2p_ack": 1, "isend_irecv_ack": 1, "p2p_rtt": 2}
 
 
@@ -48,7 +48,7 @@ def stats(values):
 
 
 def _versions(env):
-    return {"torch": str(env.get("torch", "")).split("+")[0], "torch_tbccl": env.get("torch_tbccl"), "libtbccl": env.get("libtbccl"), "wire_protocol": env.get("wire_protocol"),
+    return {"torch": str(env.get("torch", "")).split("+")[0], "torch_boltccl": env.get("torch_boltccl"), "libboltccl": env.get("libboltccl"), "wire_protocol": env.get("wire_protocol"),
             "c_abi": env.get("c_abi"), "backend": env.get("backend")}
 
 
@@ -65,9 +65,9 @@ class _TorchBase(BenchmarkAdapter):
         return DEVICE_NAMES[spec["memory_backend"]]
 
     def check_point(self, point, ctx):
-        backend = point.options.get("backend", "tbccl")
+        backend = point.options.get("backend", "boltccl")
         if backend not in BACKENDS:
-            return f"unknown backend '{backend}' (tbccl or gloo)"
+            return f"unknown backend '{backend}' (boltccl or gloo)"
         for spec in point.ranks:
             if spec["memory_backend"] not in DEVICE_NAMES:
                 return f"memory backend '{spec['memory_backend']}' is not a torch device (host, cuda, mps)"
@@ -81,20 +81,20 @@ class _TorchBase(BenchmarkAdapter):
     def validate_workload(self, workload, operations):
         errors = []
         opts = workload.get("options") or {}
-        if opts.get("backend", "tbccl") not in BACKENDS:
+        if opts.get("backend", "boltccl") not in BACKENDS:
             errors.append(f"options.backend must be one of {BACKENDS}")
         if opts.get("dtype", "float32") != "float32":
             errors.append("only float32 is benchmarked")
         return errors
 
     def _env(self, point, ctx, ports, rank, spec):
-        backend = point.options.get("backend", "tbccl")
+        backend = point.options.get("backend", "boltccl")
         host = ctx.config.hosts[spec["host"]]
         env = {"RANK": str(rank), "WORLD_SIZE": "2", "MASTER_ADDR": ctx.rank_address(point.ranks[0]), "MASTER_PORT": str(ports[0])}
-        if backend == "tbccl":
-            env["TBCCL_LOCAL_ENDPOINT"] = f"{ctx.rank_address(spec)}:0"
+        if backend == "boltccl":
+            env["BOLTCCL_LOCAL_ENDPOINT"] = f"{ctx.rank_address(spec)}:0"
             if point.options.get("profile"):
-                env["TORCH_TBCCL_TRACE"] = "1"
+                env["TORCH_BOLTCCL_TRACE"] = "1"
         return env
 
     def _script(self, ctx, spec):
@@ -102,16 +102,16 @@ class _TorchBase(BenchmarkAdapter):
         python = ctx.tool("torch_python", spec["host"])
         base = host.executables.get("torch_bench_dir")
         if not base:
-            raise ParseError(f"host '{host.id}' needs executables.torch_bench_dir (the torch-tbccl provider directory, benchmarks/provider in that repository)")
+            raise ParseError(f"host '{host.id}' needs executables.torch_bench_dir (the torch-boltccl provider directory, benchmarks/provider in that repository)")
         return python, str(Path(base) / self.script)
 
     def _common_argv(self, point, ctx):
         addrs = ",".join(ctx.rank_address(s) for s in point.ranks)
-        return ["--backend", point.options.get("backend", "tbccl"), "--devices", ",".join(self._device(s) for s in point.ranks), "--expect-addresses", addrs]
+        return ["--backend", point.options.get("backend", "boltccl"), "--devices", ",".join(self._device(s) for s in point.ranks), "--expect-addresses", addrs]
 
     def _rank_argv(self, point, ctx, rank):
         """Per-rank arguments: Gloo binds its transport to this rank's own data-link address (never an interface name, which may resolve to an IPv6 link-local address)."""
-        return ["--gloo-address", ctx.rank_address(point.ranks[rank])] if point.options.get("backend", "tbccl") == "gloo" else []
+        return ["--gloo-address", ctx.rank_address(point.ranks[rank])] if point.options.get("backend", "boltccl") == "gloo" else []
 
     def _group(self, point, ctx, ports, extra_argv, roles=("rank0", "rank1")):
         invs = []
@@ -138,8 +138,8 @@ class _TorchBase(BenchmarkAdapter):
 
     def _check_environment(self, point, got):
         envs = [_versions(got[r].get("environment") or {}) for r in (0, 1)]
-        if point.options.get("backend", "tbccl") == "tbccl":
-            for key in ("torch", "torch_tbccl", "libtbccl", "wire_protocol", "c_abi"):
+        if point.options.get("backend", "boltccl") == "boltccl":
+            for key in ("torch", "torch_boltccl", "libboltccl", "wire_protocol", "c_abi"):
                 if envs[0][key] is None or envs[0][key] != envs[1][key]:
                     raise ParseError(f"version mismatch between ranks: {key} = {envs[0][key]!r} vs {envs[1][key]!r}")
         elif envs[0]["torch"] != envs[1]["torch"]:
@@ -171,10 +171,10 @@ class TorchCollectives(_TorchBase):
     OPS = {"all_reduce": ("pytorch_all_reduce_time_max_across_ranks", "completion_us"), "broadcast": ("pytorch_broadcast_time_max_across_ranks", "completion_us"),
            "all_gather": ("pytorch_all_gather_time_max_across_ranks", "completion_us")}
     caps = Capabilities(
-        name="torch_collectives", category="collective", description="PyTorch collectives (blocking) over torch-tbccl or Gloo: all_reduce SUM, broadcast, all_gather; float32, 2 ranks",
+        name="torch_collectives", category="collective", description="PyTorch collectives (blocking) over torch-boltccl or Gloo: all_reduce SUM, broadcast, all_gather; float32, 2 ranks",
         executable="python", operations=tuple(OPS), memory_backends=("host", "cuda", "mps"), min_ranks=2, max_ranks=2, executable_in_build=False, source_selectable=True,
         verification={op: "native" for op in OPS}, source_files=("<provider>/comm_bench.py",),
-        notes="Framework benchmark, not a native TBCCL benchmark. Blocking dist.* calls; time = the call returning, per iteration, maximum over the two ranks; device_ready adds a measurement-only device synchronize.")
+        notes="Framework benchmark, not a native BoltCCL benchmark. Blocking dist.* calls; time = the call returning, per iteration, maximum over the two ranks; device_ready adds a measurement-only device synchronize.")
 
     def estimate_bytes(self, point):
         return point.payload_bytes * (point.iterations + point.warmup + 1) * SIZE_FACTOR[point.operation]
@@ -186,7 +186,7 @@ class TorchCollectives(_TorchBase):
 
     def describe(self, point):
         sem = {"all_reduce": "tensor bytes per rank (SUM, in place)", "broadcast": "tensor bytes broadcast from the source rank", "all_gather": "bytes contributed by each rank (output is 2x)"}[point.operation]
-        return {"payload_semantics": sem, "backend": f"pytorch-{point.options.get('backend', 'tbccl')}",
+        return {"payload_semantics": sem, "backend": f"pytorch-{point.options.get('backend', 'boltccl')}",
                 "timing_method": "perf_counter_ns around the dist call per iteration on each rank (barrier and source refill outside); the record's value is the per-iteration maximum over the two ranks; "
                                  "raw samples kept; percentiles by linear interpolation",
                 "completion_semantics": "the blocking call returned on a rank; device_ready additionally includes a measurement-only torch.cuda/mps synchronize"}
@@ -236,10 +236,10 @@ class TorchCollectives(_TorchBase):
 class TorchP2P(_TorchBase):
     OPS = {"p2p_ack": ("pytorch_send_recv_completion_confirmed_time", "completion_confirmed_us"), "p2p_rtt": ("pytorch_ping_pong_round_trip_time", "round_trip_us")}
     caps = Capabilities(
-        name="torch_p2p", category="p2p", description="PyTorch send/recv over torch-tbccl or Gloo: completion-confirmed one-way transfer (1-byte CPU ACK) and ping-pong round trip; float32",
+        name="torch_p2p", category="p2p", description="PyTorch send/recv over torch-boltccl or Gloo: completion-confirmed one-way transfer (1-byte CPU ACK) and ping-pong round trip; float32",
         executable="python", operations=tuple(OPS), memory_backends=("host", "cuda", "mps"), min_ranks=2, max_ranks=2, executable_in_build=False, source_selectable=True,
         verification={op: "native" for op in OPS}, source_files=("<provider>/comm_bench.py",),
-        notes="p2p_ack matches tbccl_tensor_transfer_bench end-to-end semantics (the source's time includes the ACK's return trip); p2p_rtt matches small_message_latency p2p.")
+        notes="p2p_ack matches boltccl_tensor_transfer_bench end-to-end semantics (the source's time includes the ACK's return trip); p2p_rtt matches small_message_latency p2p.")
 
     def estimate_bytes(self, point):
         return point.payload_bytes * (point.iterations + point.warmup + 1) * SIZE_FACTOR[point.operation]
@@ -251,10 +251,10 @@ class TorchP2P(_TorchBase):
 
     def describe(self, point):
         if point.operation == "p2p_rtt":
-            return {"payload_semantics": "bytes sent each way; the source sends, the other rank echoes", "backend": f"pytorch-{point.options.get('backend', 'tbccl')}",
+            return {"payload_semantics": "bytes sent each way; the source sends, the other rank echoes", "backend": f"pytorch-{point.options.get('backend', 'boltccl')}",
                     "timing_method": "perf_counter_ns on the source around dist.send + dist.recv of the echo; raw samples kept; linear-interpolation percentiles",
                     "completion_semantics": "the echoed tensor was received on the source (device_ready adds a measurement synchronize)"}
-        return {"payload_semantics": "tensor bytes sent from the source rank to the other rank", "backend": f"pytorch-{point.options.get('backend', 'tbccl')}",
+        return {"payload_semantics": "tensor bytes sent from the source rank to the other rank", "backend": f"pytorch-{point.options.get('backend', 'boltccl')}",
                 "timing_method": "perf_counter_ns on the source from before dist.send until the 1-byte CPU ACK from the destination was received; the source tensor is refilled and the device "
                                  "synchronized before the timer; raw samples kept; linear-interpolation percentiles",
                 "completion_semantics": "the destination's recv() returned and its ACK reached the source (includes the ACK's return trip; not a one-way latency)"}
@@ -326,11 +326,11 @@ class TorchAsync(_TorchBase):
 
     def describe(self, point):
         if point.operation == "all_reduce_async":
-            return {"payload_semantics": "tensor bytes per rank (SUM)", "backend": f"pytorch-{point.options.get('backend', 'tbccl')}",
+            return {"payload_semantics": "tensor bytes per rank (SUM)", "backend": f"pytorch-{point.options.get('backend', 'boltccl')}",
                     "timing_method": "perf_counter_ns: submit = dist.all_reduce(async_op=True) returned; wait = time inside Work.wait(); lifetime = submit start until wait returned (maximum over ranks); "
                                      "callback = a done-callback on the Work's future stamped by the backend's completion worker; raw samples kept",
                     "completion_semantics": "Work.wait() returned on the rank; a returned handle (submission) is never counted as completion"}
-        return {"payload_semantics": "tensor bytes sent from the source rank to the other rank", "backend": f"pytorch-{point.options.get('backend', 'tbccl')}",
+        return {"payload_semantics": "tensor bytes sent from the source rank to the other rank", "backend": f"pytorch-{point.options.get('backend', 'boltccl')}",
                 "timing_method": "perf_counter_ns on the source from before dist.isend until the 1-byte CPU ACK was received; submit = isend returned, wait = time in Work.wait(); raw samples kept",
                 "completion_semantics": "the destination's irecv Work completed and its ACK reached the source (includes the ACK's return trip)"}
 
@@ -398,7 +398,7 @@ class TorchDDP(_TorchBase):
     script = "ddp_bench.py"
     prefix = DDP_PREFIX
     caps = Capabilities(
-        name="torch_ddp", category="application", description="Two-rank DistributedDataParallel training of a synthetic deep MLP over torch-tbccl or Gloo: step time, phases, exposed communication, samples/s",
+        name="torch_ddp", category="application", description="Two-rank DistributedDataParallel training of a synthetic deep MLP over torch-boltccl or Gloo: step time, phases, exposed communication, samples/s",
         executable="python", operations=("train",), memory_backends=("host", "cuda", "mps"), min_ranks=2, max_ranks=2, executable_in_build=False,
         verification={"train": "native"}, source_files=("<provider>/ddp_bench.py",),
         notes="payload_bytes is the gradient bytes per step (layers*(width^2+width)*4) and must equal sizes[0]. Options: layers, width, batch (per rank), bucket_cap_mb, steps, profile, tag. "
@@ -432,7 +432,7 @@ class TorchDDP(_TorchBase):
         return None
 
     def describe(self, point):
-        return {"payload_semantics": "gradient bytes per step (float32 parameters of the model; one all-reduce per DDP bucket)", "backend": f"pytorch-ddp-{point.options.get('backend', 'tbccl')}",
+        return {"payload_semantics": "gradient bytes per step (float32 parameters of the model; one all-reduce per DDP bucket)", "backend": f"pytorch-ddp-{point.options.get('backend', 'boltccl')}",
                 "timing_method": "per step on each rank's own perf_counter_ns, device synchronized once at the end of the step (free loop); the record's value is the per-step maximum over the two ranks "
                                  "(step i is delimited by the same gradient all-reduces on both ranks, so the slower rank is the critical path); phases come from a second loop with synchronization after "
                                  "forward, backward and optimizer; a third loop under no_sync() gives each rank's compute-only time",

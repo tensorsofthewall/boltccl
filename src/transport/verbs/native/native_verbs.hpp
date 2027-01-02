@@ -1,7 +1,7 @@
 #pragma once
 
 // The boundary between the Verbs link and a real device. Nothing here includes a vendor header: the default build compiles against this
-// interface and gets no factory; TBCCL_ENABLE_NATIVE_VERBS adds the libibverbs (Linux, rdma-core) / RDMA (macOS SDK) adapter behind it.
+// interface and gets no factory; BOLTCCL_ENABLE_NATIVE_VERBS adds the libibverbs (Linux, rdma-core) / RDMA (macOS SDK) adapter behind it.
 
 #include "../verbs_api.hpp"
 
@@ -10,7 +10,7 @@
 #include <memory>
 #include <string>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 
 struct NativeDeviceSelector
@@ -64,4 +64,4 @@ public:
 // The system Verbs adapter, or null when this build has no native Verbs support.
 std::shared_ptr<NativeFactory> default_native_factory();
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

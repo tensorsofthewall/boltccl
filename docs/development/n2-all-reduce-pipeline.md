@@ -1,6 +1,6 @@
 # Two-rank AllReduce pipeline
 
-With two ranks, `Communicator::all_reduce()` normally runs sequentially: the root (rank 0) receives the whole contribution, reduces it, then sends the whole result, and the other rank sends everything before it receives anything. The two directions of the link are never busy together, and the reduction sits between them. Setting `TBCCL_ALLREDUCE_PIPELINE_BYTES` (opt-in, off by default) cuts the payload into chunks so the stages overlap. Nothing changes when it is unset.
+With two ranks, `Communicator::all_reduce()` normally runs sequentially: the root (rank 0) receives the whole contribution, reduces it, then sends the whole result, and the other rank sends everything before it receives anything. The two directions of the link are never busy together, and the reduction sits between them. Setting `BOLTCCL_ALLREDUCE_PIPELINE_BYTES` (opt-in, off by default) cuts the payload into chunks so the stages overlap. Nothing changes when it is unset.
 
 ## What runs
 
@@ -13,7 +13,7 @@ No thread, connection, frame or public API is added. The bytes on the wire are t
 
 ## Which payloads pipeline
 
-`TBCCL_ALLREDUCE_PIPELINE_BYTES=<n>` sets the largest chunk. A smaller payload gets smaller chunks (an eighth of it, but not below 32 KiB), so every pipelined payload has at least eight chunks, and never more than 16384 however small the setting (each chunk costs about half a kilobyte of request state while the call runs). These keep the sequential schedule, byte for byte as before:
+`BOLTCCL_ALLREDUCE_PIPELINE_BYTES=<n>` sets the largest chunk. A smaller payload gets smaller chunks (an eighth of it, but not below 32 KiB), so every pipelined payload has at least eight chunks, and never more than 16384 however small the setting (each chunk costs about half a kilobyte of request state while the call runs). These keep the sequential schedule, byte for byte as before:
 
 * payloads under 256 KiB (a few chunks overlap too little to pay for the extra requests; measured neutral to slower there);
 * a buffer larger than `count` elements (the sequential schedule moves the whole buffer but reduces only `count` elements) and `count == 0`;
@@ -55,7 +55,7 @@ The policy is the AllGather exchange's (see [n2-all-gather-exchange](n2-all-gath
 
 The method is in [benchmark-methodology](benchmark-methodology.md).
 
-On one Mac and Linux pair connected by Thunderbolt 4, with `TBCCL_ALLREDUCE_PIPELINE_BYTES=131072` on both ranks, five independent process-pair launches per arm in each orientation (interleaved with the sequential schedule), median latency of an in-place Float32 sum:
+On one Mac and Linux pair connected by Thunderbolt 4, with `BOLTCCL_ALLREDUCE_PIPELINE_BYTES=131072` on both ranks, five independent process-pair launches per arm in each orientation (interleaved with the sequential schedule), median latency of an in-place Float32 sum:
 
 | payload | Host / Host | CUDA / Metal-shared |
 |---|---|---|
@@ -65,7 +65,7 @@ On one Mac and Linux pair connected by Thunderbolt 4, with `TBCCL_ALLREDUCE_PIPE
 | 4 MiB | -49% to -53% | -64% to -66% |
 | 16 MiB | -42% to -45% | -56% to -60% |
 
-With the existing opt-in staged chunking (`TBCCL_STAGED_CHUNK_BYTES=131072`) already enabled on the sequential side, the CUDA / Metal-shared figures at 1 to 16 MiB are -35% to -55%. Payloads under 256 KiB run the unchanged schedule; the differences measured there (within about 10%) are launch-to-launch noise, as the unchanged AllGather control shows. Stage timing (`TBCCL_ALLREDUCE_TIMING`) shows the overlap directly: at 16 MiB on Host / Host the root spends about 64% of its time with result sends in flight while contributions are still arriving.
+With the existing opt-in staged chunking (`BOLTCCL_STAGED_CHUNK_BYTES=131072`) already enabled on the sequential side, the CUDA / Metal-shared figures at 1 to 16 MiB are -35% to -55%. Payloads under 256 KiB run the unchanged schedule; the differences measured there (within about 10%) are launch-to-launch noise, as the unchanged AllGather control shows. Stage timing (`BOLTCCL_ALLREDUCE_TIMING`) shows the overlap directly: at 16 MiB on Host / Host the root spends about 64% of its time with result sends in flight while contributions are still arriving.
 
 CPU time per operation is about the same or lower (1 MiB: roughly a third lower; 16 MiB: up to 10% higher), because the operation finishes sooner on more cores at once. Voluntary context switches per operation rise, by about 2.5 times at 1 MiB and by 1.7 (Host) to 3.5 times (CUDA) at 16 MiB. No payload-sized allocation is added: the root's scratch buffer is the one it already had, and each chunk costs a small request object.
 
@@ -76,7 +76,7 @@ Not measured: payloads under 64 bytes on the pipelined path (they never use it),
 It stays opt-in. For the workload it was measured on, two ranks on two hosts joined by a Thunderbolt 4 link with `all_reduce` payloads of 256 KiB or more (for example the gradient buckets of data-parallel training), the recommended setting is
 
 ```sh
-export TBCCL_ALLREDUCE_PIPELINE_BYTES=131072   # on both ranks, before the first communicator is created
+export BOLTCCL_ALLREDUCE_PIPELINE_BYTES=131072   # on both ranks, before the first communicator is created
 ```
 
 * **Both ranks.** Set it on every rank of the job. The value is not exchanged with the peer, and a build that predates the pipeline ignores it, so setting it on a rank whose peer runs such a build gains nothing.

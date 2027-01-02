@@ -3,7 +3,7 @@
 # Copy this file to custom.local.yaml (git-ignored) or keep your real values in an overlay passed with --overlay; fill every <PLACEHOLDER>. Nothing private belongs in this tracked file.
 #   python3 -m benchmarks.suite list                # benchmarks, operations, algorithms and memory backends you can ask for
 #   python3 -m benchmarks.suite run custom.local.yaml --dry-run
-schema: tbccl-bench-config/1
+schema: boltccl-bench-config/1
 name: custom
 description: "Template for custom workloads"
 defaults:

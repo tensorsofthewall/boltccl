@@ -1,6 +1,6 @@
 // the async fast-path work diagnostic-only: measures raw Transport::send/recv in a
 // loop with the identical ack-based timing scope as
-// tbccl_async_transfer_bench, but WITHOUT TensorCommWorker at all --
+// boltccl_async_transfer_bench, but WITHOUT TensorCommWorker at all --
 // isolates whether the queue/thread-handoff mechanism itself costs
 // anything beyond what a direct Transport call would cost on its own.
 //
@@ -18,9 +18,9 @@
 // Not part of the async substrate's public surface; a standalone
 // measurement tool only.
 
-#include <tbccl/peer_capabilities.hpp>
-#include <tbccl/tcp.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/peer_capabilities.hpp>
+#include <boltccl/tcp.hpp>
+#include <boltccl/transport.hpp>
 
 #include "tensor/raw_io_worker.hpp"
 
@@ -331,10 +331,10 @@ int main(int argc, char **argv)
         const bool is_sender = (rank == source_rank);
         const bool use_worker = (io_exec == "worker");
 
-        std::unique_ptr<tbccl::Connection> connection;
+        std::unique_ptr<boltccl::Connection> connection;
         if (rank == 0)
         {
-            auto listener = tbccl::tcp_listen(peers[0].host, peers[0].port, {});
+            auto listener = boltccl::tcp_listen(peers[0].host, peers[0].port, {});
             // Machine-readable readiness marker printed right after
             // listen()/bind() succeeds (well, right after tcp_listen
             // returns -- the accept() below still blocks), so an
@@ -346,15 +346,15 @@ int main(int argc, char **argv)
         }
         else
         {
-            connection = tbccl::tcp_connect(peers[0].host, peers[0].port, {});
+            connection = boltccl::tcp_connect(peers[0].host, peers[0].port, {});
         }
-        const auto local_caps = tbccl::local_capabilities();
-        tbccl::exchange_capabilities(*connection, local_caps);
-        tbccl::TcpTransport transport(std::move(connection));
+        const auto local_caps = boltccl::local_capabilities();
+        boltccl::exchange_capabilities(*connection, local_caps);
+        boltccl::TcpTransport transport(std::move(connection));
 
         std::vector<std::uint8_t> buffer(bytes, is_sender ? 0x42 : 0);
 
-        std::unique_ptr<tbccl_bench::RawIoWorker> worker;
+        std::unique_ptr<boltccl_bench::RawIoWorker> worker;
         if (use_worker)
         {
 #if defined(__APPLE__)
@@ -370,9 +370,9 @@ int main(int argc, char **argv)
             {
                 throw std::runtime_error("--worker-qos must be 'default' or 'inherit-main'");
             }
-            worker = std::make_unique<tbccl_bench::RawIoWorker>(&transport, requested_qos);
+            worker = std::make_unique<boltccl_bench::RawIoWorker>(&transport, requested_qos);
 #else
-            worker = std::make_unique<tbccl_bench::RawIoWorker>(&transport);
+            worker = std::make_unique<boltccl_bench::RawIoWorker>(&transport);
 #endif
 #if defined(__linux__)
             if (worker_cpu >= 0)
@@ -394,7 +394,7 @@ int main(int argc, char **argv)
         {
             if (worker)
             {
-                worker->run_op(send ? tbccl_bench::RawIoWorker::Op::Send : tbccl_bench::RawIoWorker::Op::Recv, data, n);
+                worker->run_op(send ? boltccl_bench::RawIoWorker::Op::Send : boltccl_bench::RawIoWorker::Op::Recv, data, n);
             }
             else
             {

@@ -1,12 +1,12 @@
-# Native TBCCL between two hosts over TCP: raw TCP, small-message latency, host-memory transfers and a collective, both rank orientations.
-# Profile: native. Needs a TBCCL build on both hosts and a network or direct link between them. Physical: opt in with --allow-physical.
+# Native BoltCCL between two hosts over TCP: raw TCP, small-message latency, host-memory transfers and a collective, both rank orientations.
+# Profile: native. Needs a BoltCCL build on both hosts and a network or direct link between them. Physical: opt in with --allow-physical.
 # Copy this file to native.local.yaml (git-ignored) or keep your real values in an overlay passed with --overlay; fill every <PLACEHOLDER>. Nothing private belongs in this tracked file.
 #   python3 -m benchmarks.suite doctor native.local.yaml --probe --allow-physical      # read-only checks
 #   python3 -m benchmarks.suite run native.local.yaml --dry-run
 #   python3 -m benchmarks.suite run native.local.yaml --allow-physical
-schema: tbccl-bench-config/1
+schema: boltccl-bench-config/1
 name: native
-description: "Native TBCCL benchmarks between two hosts, host memory, both orientations"
+description: "Native BoltCCL benchmarks between two hosts, host memory, both orientations"
 defaults:
   warmup: 20
   iterations: 100
@@ -22,7 +22,7 @@ defaults:
 limits: {max_processes: 2, max_campaign_s: 3600}
 topology:
   kind: direct-link
-  interconnect: <INTERCONNECT_LABEL>   # a label for reports; TBCCL's transport is TCP over IPv4, never RDMA
+  interconnect: <INTERCONNECT_LABEL>   # a label for reports; BoltCCL's transport is TCP over IPv4, never RDMA
   transport: tcp
   physical: true
 hosts:

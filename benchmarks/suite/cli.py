@@ -16,7 +16,7 @@ from .reporting import plots, summary
 from .runner import RunContext, Runner, format_matrix
 
 DEFAULT_OUTPUT = inventory.REPO_ROOT / "results" / "bench-suite-local"
-EPILOG = "Benchmark tooling only: not part of the libtbccl runtime API. Run from the repository root. See docs/development/benchmark-suite.md."
+EPILOG = "Benchmark tooling only: not part of the libboltccl runtime API. Run from the repository root. See docs/development/benchmark-suite.md."
 
 
 def _out_root(args):
@@ -90,7 +90,7 @@ def cmd_doctor(args):
                     continue
                 for name, e in info["executables"].items():
                     checks.append(Check(f"build@{hid}:{name}", "ok" if e["status"] == "stamped" else "warn",
-                                                  f"{e['status']} ({e['reason']}); sha256 {str(e['executable_sha256'])[:12]}, {e['build_type']}, {e['compiler']}, TBCCL {e['tbccl_package_version']} / ABI {e['c_abi']} / wire {e['wire_protocol']}"))
+                                                  f"{e['status']} ({e['reason']}); sha256 {str(e['executable_sha256'])[:12]}, {e['build_type']}, {e['compiler']}, BoltCCL {e['boltccl_package_version']} / ABI {e['c_abi']} / wire {e['wire_protocol']}"))
             for problem in runner.provenance_problems:
                 checks.append(Check("host consistency", "fail", problem))
             for problem in getattr(runner, "route_problems", []):
@@ -152,7 +152,7 @@ def _monitor(config):
     used = {r["host"] for r in config.ranks}
     hosts = [h for h in config.hosts.values() if h.id in used and (h.health_snapshot or h.health_command or h.health_script or config.topology.get("interconnect", "").startswith("thunderbolt"))]
     gpu_hosts = {r["host"] for r in config.ranks if str(r["memory_backend"]).startswith("cuda")}
-    busy = sorted({a.caps.executable for a in REGISTRY.values() if a.caps.integrated} | {"tbccl_async_transfer_bench", "tbccl_async_overlap_bench", "tbccl_cuda_overlap_bench"})
+    busy = sorted({a.caps.executable for a in REGISTRY.values() if a.caps.integrated} | {"boltccl_async_transfer_bench", "boltccl_async_overlap_bench", "boltccl_cuda_overlap_bench"})
     return HealthMonitor(hosts, gpu_hosts=gpu_hosts, strict=bool((config.defaults.get("health") or {}).get("strict", True)), busy=busy)
 
 
@@ -297,7 +297,7 @@ def cmd_provenance(args):
 
 
 def build_parser():
-    p = argparse.ArgumentParser(prog="python3 -m benchmarks.suite", description=f"TBCCL benchmark suite {SUITE_VERSION}: drive the existing native benchmarks, normalise and compare their results.",
+    p = argparse.ArgumentParser(prog="python3 -m benchmarks.suite", description=f"BoltCCL benchmark suite {SUITE_VERSION}: drive the existing native benchmarks, normalise and compare their results.",
                                 epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
@@ -307,7 +307,7 @@ def build_parser():
 
     s = sub.add_parser("inventory", help="detected executables, versions, hardware and tools", description="Show detected executables with build metadata, the local hardware, optional modules and iperf3. Read-only.")
     s.add_argument("--json", action="store_true")
-    s.add_argument("--build-dir", action="append", help="build directory to search (repeatable; TBCCL_BUILD_DIR is searched first)")
+    s.add_argument("--build-dir", action="append", help="build directory to search (repeatable; BOLTCCL_BUILD_DIR is searched first)")
     s.set_defaults(func=cmd_inventory)
 
     s = sub.add_parser("doctor", help="is this host (and optional configuration) ready?", description="Check Python and optional modules, executables and, with CONFIG, the configuration's hosts, executables and physical opt-in. Read-only; no sudo.")
@@ -318,7 +318,7 @@ def build_parser():
     s.add_argument("--probe", action="store_true", help="probe every host the configuration uses (hardware, executables, build provenance) and, if physical, evaluate its health signals; read-only")
     s.set_defaults(func=cmd_doctor)
 
-    s = sub.add_parser("providers", help="which framework benchmark providers are available", description="List the built-in native benchmarks and every external provider (torch-tbccl, vllm-tbccl, exo-tbccl) configured on each host of CONFIG, with the provider's own report of its environment. A provider that is missing or unsupported is reported with its reason; it never stops the native benchmarks. Read-only.")
+    s = sub.add_parser("providers", help="which framework benchmark providers are available", description="List the built-in native benchmarks and every external provider (torch-boltccl, vllm-boltccl, exo-boltccl) configured on each host of CONFIG, with the provider's own report of its environment. A provider that is missing or unsupported is reported with its reason; it never stops the native benchmarks. Read-only.")
     s.add_argument("config", nargs="?")
     s.add_argument("--overlay", action="append", help="local overlay file (repeatable)")
     s.add_argument("--no-probe", action="store_true", help="only report what is configured; run no provider")

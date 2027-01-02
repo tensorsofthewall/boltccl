@@ -1,6 +1,6 @@
 # Benchmark suite inventory and integration design
 
-This page is the audit that the benchmark suite in `benchmarks/suite/` is built on. It lists what each existing BoltCCL benchmark measures, how it is invoked, what it prints, where its timer starts and stops, and what it can and cannot be trusted for. The suite drives these executables; it does not replace them. Nothing here is part of the libtbccl runtime API.
+This page is the audit that the benchmark suite in `benchmarks/suite/` is built on. It lists what each existing BoltCCL benchmark measures, how it is invoked, what it prints, where its timer starts and stops, and what it can and cannot be trusted for. The suite drives these executables; it does not replace them. Nothing here is part of the libboltccl runtime API.
 
 How to read the audit: everything below was read from the benchmark sources in this repository when the suite was written, and the six core executables were also run once on loopback to capture their real output.
 
@@ -10,10 +10,10 @@ How to read the audit: everything below was read from the benchmark sources in t
 |---|---|---|
 | Raw TCP latency and throughput (transport reference) | `tb_pingpong` (`benchmarks/tcp_pingpong.cpp`) | Only benchmark with no BoltCCL protocol in the path. |
 | Small-message latency through the Communicator | `small_message_latency` | The only one that uses the nonblocking Communicator and records process CPU use. |
-| Point-to-point tensor transfer (latency floor, streaming, device end-to-end) | `tbccl_tensor_transfer_bench` | Rich CSV, verification outside timed loops, per-stage staging breakdown, per-rank backend choice (heterogeneous). |
-| all-reduce / all-gather / reduce-scatter, algorithm comparison | `tbccl_collective_bench` | The only one with `reference`/`ring`/`auto`/`ring-pipelined` and a recorded resolved algorithm. |
-| Async submission versus completion, overlap | `tbccl_async_transfer_bench`, `tbccl_async_overlap_bench`, `tbccl_cuda_overlap_bench` | Integrated. |
-| Hetero all-reduce (sync vs async substrate) | `tbccl_hetero_allreduce_bench` | Integrated. |
+| Point-to-point tensor transfer (latency floor, streaming, device end-to-end) | `boltccl_tensor_transfer_bench` | Rich CSV, verification outside timed loops, per-stage staging breakdown, per-rank backend choice (heterogeneous). |
+| all-reduce / all-gather / reduce-scatter, algorithm comparison | `boltccl_collective_bench` | The only one with `reference`/`ring`/`auto`/`ring-pipelined` and a recorded resolved algorithm. |
+| Async submission versus completion, overlap | `boltccl_async_transfer_bench`, `boltccl_async_overlap_bench`, `boltccl_cuda_overlap_bench` | Integrated. |
+| Hetero all-reduce (sync vs async substrate) | `boltccl_hetero_allreduce_bench` | Integrated. |
 | Health snapshots of the link | `scripts/tb4_health_snapshot.py` | Read-only, no sudo, with a stop policy the suite reuses. |
 
 `scripts/run_collective_bench.py` and `scripts/latency_sweep.py` are launchers over the executables above. The suite supersedes them for orchestration but does not modify them; their output formats are accepted by the importers.
@@ -43,10 +43,10 @@ How to read the audit: everything below was read from the benchmark sources in t
 |---|---|
 | Operation | N=2 Communicator on Host memory; modes `p2p` (ping-pong round trip), `oneway` (blocks of 32 back-to-back sends, per-message time at the receiver), `simul`, `allgather`, `allreduce` (Float32 SUM), `chain`, `idle`, `replay`. |
 | CLI | `--rank R --peers ip:port,ip:port --modes LIST --sizes LIST --iters N --warmup N [--cpu CORES] [--gap-us N] [--gap-mode sleep\|spin] [--label S] [--profile FILE --passes N]`. Defaults: 2000 iterations, 200 warmup. |
-| Output | One JSON object per line on **rank 0's** stdout (`TBCCL_BENCH_BOTH` adds rank 1 with label suffix `/r1`): `median_us p25_us p75_us p95_us n cpu_cores sleep_ratio`. |
+| Output | One JSON object per line on **rank 0's** stdout (`BOLTCCL_BENCH_BOTH` adds rank 1 with label suffix `/r1`): `median_us p25_us p75_us p95_us n cpu_cores sleep_ratio`. |
 | Units | microseconds; `cpu_cores` is busy cores (user+system CPU / wall) for the timed loop. |
 | Timing boundary | `steady_clock` around each operation including `.wait()`; the optional idle gap is outside the sample. A barrier precedes warmup and the timed loop. |
-| Percentile definition | **Nearest rank by floor**: `sorted[min(n-1, floor(q*n))]`. This differs from `tbccl_collective_bench` and `latency_sweep.py` (linear interpolation). |
+| Percentile definition | **Nearest rank by floor**: `sorted[min(n-1, floor(q*n))]`. This differs from `boltccl_collective_bench` and `latency_sweep.py` (linear interpolation). |
 | Raw samples | Not emitted. Only the aggregates above. No p99. |
 | Verification | One untimed verified round for `p2p` only (exit code 3 on mismatch). `simul`, `oneway`, `allgather`, `allreduce`, `chain` are **not verified**. |
 | Payload semantics | `p2p`/`oneway`/`simul`: message bytes. `allgather`: bytes contributed per rank. `allreduce`: `bytes/4` Float32 elements (sizes under 4 skipped; sizes are truncated to a multiple of 4). `p2p` measures a **round trip**, not a one-way latency. |
@@ -58,9 +58,9 @@ How to read the audit: everything below was read from the benchmark sources in t
 
 | Item | Detail |
 |---|---|
-| Operation | N=2 Communicator, one process per rank; `--ops` any of `p2p`, `simul`, `stream01`, `stream10`, `allreduce`, `allgather`, `broadcast0`, `broadcast1`, `bcastpp`, `barrier`. `--mem host\|metal\|cuda` selects the buffer kind; `communicator_probe_cuda` (built with `TBCCL_ENABLE_CUDA`) is needed for `cuda`. |
+| Operation | N=2 Communicator, one process per rank; `--ops` any of `p2p`, `simul`, `stream01`, `stream10`, `allreduce`, `allgather`, `broadcast0`, `broadcast1`, `bcastpp`, `barrier`. `--mem host\|metal\|cuda` selects the buffer kind; `communicator_probe_cuda` (built with `BOLTCCL_ENABLE_CUDA`) is needed for `cuda`. |
 | CLI | `--rank R --peers ip:port,ip:port --ops LIST [--sizes LIST] [--iters N] [--label S] [--samples PATH] [--mem KIND] [--timeout-s N]`. `--peers` has no default, so a run always names its endpoints. Default `--timeout-s` is 1800; the process exits with status 5 when it expires. Exit status: 0 success, 2 invalid arguments (including `--mem cuda` on a build without CUDA), 3 a content check failed, 4 a device allocation failed, 5 timeout. |
-| Output | One JSON object per line on **each rank's** stdout: `meta` (version, build type, units, `TBCCL_STAGED_CHUNK_BYTES` as seen by the process), `init`, `calibration`, then one line per (op, size) with `total_us`, `submit_us`, `wait_us` (`median p25 p75 p95 p99 min max mean`), CPU use, context switches. `--samples PATH` also writes raw per-iteration samples to `PATH.r<rank>.csv`. |
+| Output | One JSON object per line on **each rank's** stdout: `meta` (version, build type, units, `BOLTCCL_STAGED_CHUNK_BYTES` as seen by the process), `init`, `calibration`, then one line per (op, size) with `total_us`, `submit_us`, `wait_us` (`median p25 p75 p95 p99 min max mean`), CPU use, context switches. `--samples PATH` also writes raw per-iteration samples to `PATH.r<rank>.csv`. |
 | Units | microseconds; sizes in bytes; clocks are per process and never compared across hosts. |
 | Timing boundary | `steady_clock`. `submit_us` is the posting call, `wait_us` is `Work::wait`, `total_us` covers both. `p2p` and `bcastpp` are round trips. `broadcast0`/`broadcast1` in a free-running loop are the root's local completion, a pipelined throughput figure, not a destination-complete latency. `streamXY` reports sender-complete, acknowledged, and acknowledged minus half a calibrated 64-byte round trip. Initialisation is reported separately and is not part of any sample. |
 | Percentile definition | Nearest rank by floor, as `small_message_latency`. |
@@ -68,7 +68,7 @@ How to read the audit: everything below was read from the benchmark sources in t
 | Platforms | Linux and macOS; `communicator_probe_cuda` on Linux/NVIDIA. N=2 only. |
 | Limitations | Not a pass/fail gate: results depend on the host, link and CPU state and are never compared against thresholds in CI. Physical-link runs are manual. |
 
-### `tbccl_tensor_transfer_bench`
+### `boltccl_tensor_transfer_bench`
 
 | Item | Detail |
 |---|---|
@@ -80,11 +80,11 @@ How to read the audit: everything below was read from the benchmark sources in t
 | Verification | `end-to-end`, `ack-calibration`, `staging-only`: one untimed full-byte verified round after the timed loop (failure aborts, nonzero exit). `latency-floor` and `network-only`: none. |
 | Percentile definition | Linear interpolation (see source, `percentile` lambda). Statistic fields are computed over the iterations the source rank timed. |
 | Raw samples | Not emitted. |
-| Platforms / backends | Host everywhere; CUDA and Metal only when built with `TBCCL_ENABLE_CUDA`/`TBCCL_ENABLE_METAL`. Backends are chosen **per rank**, so CUDA to Metal is a normal invocation. |
+| Platforms / backends | Host everywhere; CUDA and Metal only when built with `BOLTCCL_ENABLE_CUDA`/`BOLTCCL_ENABLE_METAL`. Backends are chosen **per rank**, so CUDA to Metal is a normal invocation. |
 | Connection order | Rank 0 listens, rank 1 connects. |
 | Limitations | N=2 only; aggregates only. |
 
-### `tbccl_collective_bench`
+### `boltccl_collective_bench`
 
 | Item | Detail |
 |---|---|
@@ -103,7 +103,7 @@ How to read the audit: everything below was read from the benchmark sources in t
 | Platforms | Linux, macOS; host memory. |
 | Limitations | Aggregates only; legacy World API (not the nonblocking Communicator). |
 
-### `tbccl_async_transfer_bench`
+### `boltccl_async_transfer_bench`
 
 Integrated (`async_transfer`). One JSON object on stdout per rank; only the source (sender) rank reports timing. Arguments: `--rank --peers --source-rank --bytes --chunk-bytes (0 = one chunk) --depth --warmup --iterations --backend --metal-async-path adapter|direct --verify on|off --label --output`. `--backend`: `host`, `cuda-pageable`, `cuda-pinned`, `cuda-chunked` (CUDA device memory with per-chunk staging; async only), `metal-shared`, `metal-private-staged`; each rank names its own, so CUDA to Metal is a normal invocation. Rank 0 listens, rank 1 connects.
 
@@ -113,19 +113,19 @@ Integrated (`async_transfer`). One JSON object on stdout per rank; only the sour
 * Verification (`--verify on`, default) runs once after the timed loop on the destination (exit status 1 on mismatch).
 * Limits: no per-iteration enqueue samples; the Metal `direct` path applies to `metal-shared` only; the tool does not itself prove a transfer finished from `enqueue()`.
 
-### `tbccl_async_overlap_bench`
+### `boltccl_async_overlap_bench`
 
 Integrated (`async_overlap`) and labelled **CPU-compute overlap**. One JSON object (the source rank) with `compute_only_us`, `comm_only_us`, `serial_us`, `async_overlap_us`, `hidden_us`, `hidden_fraction`, `speedup`: four single-shot phases per run (no warmup, no iterations, no data verification), host buffers only, compute = a deterministic CPU hash loop on the sender (`--compute-rounds`). `hidden_fraction` is not bounded by the tool: loopback runs gave 1.41 (not physical); the adapter records the value as printed and flags a value outside [0, 1] instead of clipping it.
 
-### `tbccl_cuda_overlap_bench`
+### `boltccl_cuda_overlap_bench`
 
 Integrated (`cuda_overlap`). Real CUDA kernel compute on the sender (`--source-rank`, must be a CUDA build; a CPU or sleep substitute is not offered) with `--bucket-count` buckets of `--bucket-bytes`, `--compute-rounds` kernel rounds, sent with the chunked async CUDA staging (`--chunk-bytes`, `--depth`) to a receiver that does no compute (`--receiver-backend host|metal-shared`; the receiver needs no CUDA). One run measures one `--schedule`: `serial` (compute all, synchronize, then communicate all), `overlap` (compute bucket i, synchronize its stream, enqueue it, go on to bucket i+1), `compute-only`, `comm-only`. The compute stream is synchronized before a bucket is enqueued, so data dependencies hold. Output: `total_median_us`, `total_p95_us`, `enqueue_median_us`, `enqueue_max_us` (no p99, no raw samples; `--timeline-output` writes one iteration's per-bucket CSV, not integrated). `--calibrate` (no network) picks `--compute-rounds` for a target kernel time. The total ends when every transfer's `work()` completed on the sender (no destination ACK). The receiver verifies the computed bytes after the loop. Overlap is derived afterwards from the four schedules' totals; it is not a native output.
 
-### `tbccl_hetero_allreduce_bench`
+### `boltccl_hetero_allreduce_bench`
 
 Integrated (`hetero_allreduce`). N=2 float32 SUM all-reduce; `--count` is in **elements**, `--root`, `--backend host|cuda|metal-shared`, `--algo sync|async|both`, `--chunk-bytes`, `--metal-async-path`. Both ranks print one JSON object with `{sync,async}_{median,p95,p99,mean}_us` and `{sync,async}_verify_ok`; the full result vector is compared after one untimed round. `sync` is the legacy `reduce()` + `broadcast()` over a TensorBackend's host staging pointer (CUDA means pinned staging, filled on the host and staged host-to-device after the broadcast; there is no device-to-host step), `async` is `n2_all_reduce_tensor()` over the async substrate (CUDA means `CudaChunkedAsyncBackend` device memory), so the two differ in more than the substrate. Time is per rank on its own clock (the suite reports the slower rank's median). Rank `i` listens on `peers[i]`; the async substrate uses `peers[0].port + 1000`.
 
-### `tbccl_tensor_transfer_bench` additional modes
+### `boltccl_tensor_transfer_bench` additional modes
 
 `staging-only` (integrated as `tensor_staging`: one process, no network; allocation, source generation and verification outside the timer; one `d2h` and one `h2d` row per size; a shared-memory backend's median can fall below the clock resolution) and `ack-calibration` (host buffers whatever `--local-backend` says; the implicit 0-byte row is kept but is not an ACK floor: over a physical link it completes in under 1 us, so it holds no network round trip; the mode's other rows equal the host `end-to-end` figures within 1% and serve as an independent repeat of the host control).
 
@@ -137,7 +137,7 @@ Integrated (`hetero_allreduce`). N=2 float32 SUM all-reduce; `--count` is in **e
 | `scripts/latency_sweep.py` | Repeated `tb_pingpong` trials into raw CSV and a summary. | Raw files accepted by the CSV importer. |
 | `scripts/tb4_health_snapshot.py` | Read-only snapshot and same-boot comparison with a stop policy; no sudo. | Reused for physical preflight and before/after snapshots. |
 | `scripts/run_tb4_sustained_session.py` | Sustained session with ftrace, hard-coded SSH host and passwordless sudo. | **Not used**: it assumes sudo and a fixed host, both of which the suite must not. |
-| `tools/benchmark_allreduce.py` | torch-boltccl all_reduce harness (needs PyTorch). Writes `tbccl-benchmark/1` JSON. | Result files accepted by the JSON importer; not executed by the suite. |
+| `tools/benchmark_allreduce.py` | torch-boltccl all_reduce harness (needs PyTorch). Writes `boltccl-benchmark/1` JSON. | Result files accepted by the JSON importer; not executed by the suite. |
 | `tools/thunderbolt_link_doctor.py` | Read-only link diagnosis. | Optional extra check from `doctor` for a physical peer. |
 | `results/*.csv`, `results/latency-v1/`, iperf3 JSON | Historical measurements. | Importable with provenance `imported`. |
 
@@ -147,7 +147,7 @@ Integrated (`hetero_allreduce`). N=2 float32 SUM all-reduce; `--count` is in **e
 2. **Three throughput units**: Gbit/s (`tb_pingpong`), decimal GB/s (collective and tensor benches), binary GiB/s (`async_transfer_bench`). Units are carried through unchanged and converted only by an explicit function.
 3. **`tb_pingpong` reports a mean without samples**; the others report medians. The suite therefore tracks which statistic is primary for each result and compares like with like only.
 4. **`tb_pingpong` pingpong throughput counts both directions**; stream counts one. These are not the same quantity.
-5. **No benchmark here takes a "resolved algorithm" from the environment**; `collective_bench` resolves it itself. The suite also leaves `TBCCL_ALGORITHM`-style variables out of the child environment so a user's shell cannot change a run.
+5. **No benchmark here takes a "resolved algorithm" from the environment**; `collective_bench` resolves it itself. The suite also leaves `BOLTCCL_ALGORITHM`-style variables out of the child environment so a user's shell cannot change a run.
 6. **Connection order**: several benchmarks have rank 1 connect without retry. The runner starts rank 0 first and waits for its listener.
 
 ## Timing-method findings (checked against the methodology page)
@@ -156,9 +156,9 @@ Integrated (`hetero_allreduce`). N=2 float32 SUM all-reduce; `--count` is in **e
 |---|---|---|
 | `tb_pingpong` | No verification at all | Compliant, but nothing is checked. |
 | `small_message_latency` | One untimed round after the loop, `p2p` only | Compliant. |
-| `tbccl_tensor_transfer_bench` | One untimed round after the loop | Compliant. |
-| `tbccl_collective_bench` | Gate before and after the loop | Compliant. |
-| `tbccl_async_transfer_bench` | Once after the loop (the older per-round fill was removed) | Compliant. |
+| `boltccl_tensor_transfer_bench` | One untimed round after the loop | Compliant. |
+| `boltccl_collective_bench` | Gate before and after the loop | Compliant. |
+| `boltccl_async_transfer_bench` | Once after the loop (the older per-round fill was removed) | Compliant. |
 
 No violation was found, so nothing in the suite needs to disable or work around a native check. The suite does not change any benchmark's methodology.
 
@@ -209,10 +209,10 @@ Design decisions:
 |---|---|
 | `tb_pingpong` | Integrated |
 | `small_message_latency` | Integrated |
-| `tbccl_tensor_transfer_bench` (`latency-floor`, `network-only`, `end-to-end`) | Integrated |
-| `tbccl_collective_bench` (all-reduce, all-gather, reduce-scatter) | Integrated |
-| `tbccl_tensor_transfer_bench` (`staging-only`, `ack-calibration`) | Integrated |
-| `tbccl_async_transfer_bench`, `tbccl_async_overlap_bench`, `tbccl_cuda_overlap_bench`, `tbccl_hetero_allreduce_bench` | Integrated |
+| `boltccl_tensor_transfer_bench` (`latency-floor`, `network-only`, `end-to-end`) | Integrated |
+| `boltccl_collective_bench` (all-reduce, all-gather, reduce-scatter) | Integrated |
+| `boltccl_tensor_transfer_bench` (`staging-only`, `ack-calibration`) | Integrated |
+| `boltccl_async_transfer_bench`, `boltccl_async_overlap_bench`, `boltccl_cuda_overlap_bench`, `boltccl_hetero_allreduce_bench` | Integrated |
 | Other `communicator_*` benches, bucketed all-reduce, raw transport bench | Not integrated |
 | iperf3 | Detected only (baseline interface; no execution) |
 | torch-boltccl, vllm-boltccl, exo-boltccl | Deferred |

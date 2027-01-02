@@ -9,9 +9,9 @@
 #include <iostream>
 
 using namespace mesh_test;
-using tbccl::BufferView;
-using tbccl::DataType;
-using tbccl::MemoryKind;
+using boltccl::BufferView;
+using boltccl::DataType;
+using boltccl::MemoryKind;
 
 static int proc_threads()
 {
@@ -29,7 +29,7 @@ static void footprint()
 {
     const int fds0 = open_fd_count() - 1, th0 = proc_threads();
     int fds1 = 0, th1 = 0;
-    run_world(2, [&](std::size_t rank, tbccl::Communicator &comm) {
+    run_world(2, [&](std::size_t rank, boltccl::Communicator &comm) {
         std::vector<std::uint8_t> a(1 << 16, 1), b(1 << 16, 0);
         std::vector<std::int32_t> r(1024, 1);
         const BufferView va{MemoryKind::Host, a.data(), a.size(), 0}, vb{MemoryKind::Host, b.data(), b.size(), 0}, vr{MemoryKind::Host, r.data(), 4096, 0};
@@ -43,7 +43,7 @@ static void footprint()
             comm.recv(vb, b.size(), DataType::UInt8, 0).wait();
             comm.send(va, a.size(), DataType::UInt8, 0).wait();
         }
-        comm.all_reduce(vr, vr, 1024, DataType::Int32, tbccl::ReduceOp::Sum).wait();
+        comm.all_reduce(vr, vr, 1024, DataType::Int32, boltccl::ReduceOp::Sum).wait();
         comm.barrier().wait();
         if (rank == 0)
         {
@@ -78,7 +78,7 @@ int main(int argc, char **argv)
     for (const std::size_t bytes : {std::size_t{4096}, std::size_t{1} << 20, std::size_t{16} << 20})
     {
         Row p2p{"p2p_pingpong_" + std::to_string(bytes), {}}, ar{"all_reduce_" + std::to_string(bytes), {}};
-        run_world(2, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(2, [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::uint8_t> a(bytes, static_cast<std::uint8_t>(rank + 1)), b(bytes, 0);
             std::vector<std::int32_t> r(bytes / 4, static_cast<std::int32_t>(rank + 1));
             const BufferView va{MemoryKind::Host, a.data(), bytes, 0}, vb{MemoryKind::Host, b.data(), bytes, 0}, vr{MemoryKind::Host, r.data(), bytes, 0};
@@ -96,7 +96,7 @@ int main(int argc, char **argv)
                         comm.send(va, bytes, DataType::UInt8, 0).wait();
                     }
                 }
-                else comm.all_reduce(vr, vr, bytes / 4, DataType::Int32, tbccl::ReduceOp::Sum).wait();
+                else comm.all_reduce(vr, vr, bytes / 4, DataType::Int32, boltccl::ReduceOp::Sum).wait();
             };
             for (const bool pingpong : {!ar_first, ar_first})
             {

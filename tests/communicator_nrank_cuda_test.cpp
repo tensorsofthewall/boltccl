@@ -5,9 +5,9 @@
 
 #include "mesh_test_support.hpp"
 
-#include <tbccl/cuda_support.hpp>
+#include <boltccl/cuda_support.hpp>
 
-#include "tensor/cuda_external_async_backend.hpp"
+#include "cuda_external_async_backend.hpp"
 
 #include <cuda_runtime.h>
 
@@ -17,9 +17,9 @@
 #include <iostream>
 
 using namespace mesh_test;
-using tbccl::DataType;
-using tbccl::MemoryKind;
-using tbccl::ReduceOp;
+using boltccl::DataType;
+using boltccl::MemoryKind;
+using boltccl::ReduceOp;
 
 namespace
 {
@@ -46,10 +46,10 @@ namespace
         }
     };
 
-    tbccl::BufferView dview(const Dev &d) { return {MemoryKind::Cuda, d.p, d.n, 0}; }
-    tbccl::BufferView hview(void *p, std::size_t n) { return {MemoryKind::Host, p, n, 0}; }
+    boltccl::BufferView dview(const Dev &d) { return {MemoryKind::Cuda, d.p, d.n, 0}; }
+    boltccl::BufferView hview(void *p, std::size_t n) { return {MemoryKind::Host, p, n, 0}; }
 
-    void ok(tbccl::Work w, const std::string &what)
+    void ok(boltccl::Work w, const std::string &what)
     {
         w.wait();
         expect(!w.has_error(), what + ": " + w.error());
@@ -57,10 +57,10 @@ namespace
 
     template <typename T> void all_reduce_case(std::size_t world, std::size_t cuda_rank, DataType dt, std::size_t count)
     {
-        run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             cudaStream_t s;
             cu(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
-            const tbccl::ExecutionContext ctx{tbccl::ExecutionContextKind::CudaStream, s};
+            const boltccl::ExecutionContext ctx{boltccl::ExecutionContextKind::CudaStream, s};
             std::vector<T> mine(count);
             for (std::size_t i = 0; i < count; ++i) mine[i] = static_cast<T>((rank + 1) * 3 + i % 7);
             std::vector<T> want(count, 0);
@@ -80,7 +80,7 @@ namespace
                 got = mine;
                 ok(comm.all_reduce(hview(got.data(), bytes), hview(got.data(), bytes), count, dt, ReduceOp::Sum), "host all_reduce");
             }
-            expect(got == want, std::string("all_reduce ") + tbccl::datatype_label(dt) + " result on rank " + std::to_string(rank));
+            expect(got == want, std::string("all_reduce ") + boltccl::datatype_label(dt) + " result on rank " + std::to_string(rank));
             cudaStreamDestroy(s);
         });
     }
@@ -109,10 +109,10 @@ namespace
                     const std::size_t bytes = (std::size_t{1} << 20) + 5;
                     std::vector<std::uint8_t> src(bytes);
                     for (std::size_t i = 0; i < bytes; ++i) src[i] = static_cast<std::uint8_t>(i * 131 + root);
-                    run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+                    run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
                         cudaStream_t s;
                         cu(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
-                        const tbccl::ExecutionContext ctx{tbccl::ExecutionContextKind::CudaStream, s};
+                        const boltccl::ExecutionContext ctx{boltccl::ExecutionContextKind::CudaStream, s};
                         const auto init = rank == root ? src : std::vector<std::uint8_t>(bytes, 0xEE);
                         std::vector<std::uint8_t> got(bytes);
                         if (rank == cuda_rank)
@@ -132,10 +132,10 @@ namespace
                     });
                 }
                 const std::size_t bytes = 100000;
-                run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+                run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
                     cudaStream_t s;
                     cu(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
-                    const tbccl::ExecutionContext ctx{tbccl::ExecutionContextKind::CudaStream, s};
+                    const boltccl::ExecutionContext ctx{boltccl::ExecutionContextKind::CudaStream, s};
                     auto piece = [&](std::size_t r) {
                         std::vector<std::uint8_t> v(bytes);
                         for (std::size_t i = 0; i < bytes; ++i) v[i] = static_cast<std::uint8_t>(i * 7 + r * 61);
@@ -148,7 +148,7 @@ namespace
                         Dev in(bytes);
                         in.upload(mine.data(), s);
                         std::vector<std::unique_ptr<Dev>> outs;
-                        std::vector<tbccl::BufferView> views;
+                        std::vector<boltccl::BufferView> views;
                         for (std::size_t r = 0; r < world; ++r)
                         {
                             outs.push_back(std::make_unique<Dev>(bytes));
@@ -159,7 +159,7 @@ namespace
                     }
                     else
                     {
-                        std::vector<tbccl::BufferView> views;
+                        std::vector<boltccl::BufferView> views;
                         for (std::size_t r = 0; r < world; ++r) views.push_back(hview(got[r].data(), bytes));
                         auto in = mine;
                         ok(comm.all_gather(hview(in.data(), bytes), views), "host all_gather");
@@ -186,7 +186,7 @@ namespace
         struct Case { const char *algorithm; std::size_t world; };
         for (Case c : {Case{"tree", 3}, Case{"tree", 5}, Case{"ring", 3}, Case{"ring", 4}, Case{"ring", 5}, Case{"recursive", 4}})
         {
-            ForceEnv env("TBCCL_ALLREDUCE_ALGORITHM", c.algorithm);
+            ForceEnv env("BOLTCCL_ALLREDUCE_ALGORITHM", c.algorithm);
             for (std::size_t cuda_rank : {std::size_t{0}, c.world / 2, c.world - 1})
                 for (std::size_t count : {std::size_t{1}, std::size_t{7}, std::size_t{4097}, std::size_t{1} << 18})
                 {
@@ -197,8 +197,8 @@ namespace
             std::cout << "[PASS] CUDA+Host all_reduce algorithm=" << c.algorithm << " world_size=" << c.world << ": CUDA rank at 0, in the middle and last\n";
         }
         {
-            ForceEnv bc("TBCCL_BROADCAST_ALGORITHM", "tree");
-            ForceEnv ag("TBCCL_ALLGATHER_ALGORITHM", "ring");
+            ForceEnv bc("BOLTCCL_BROADCAST_ALGORITHM", "tree");
+            ForceEnv ag("BOLTCCL_ALLGATHER_ALGORITHM", "ring");
             for (std::size_t world : {std::size_t{3}, std::size_t{5}})
                 for (std::size_t cuda_rank : {std::size_t{0}, world - 1})
                 {
@@ -207,10 +207,10 @@ namespace
                     {
                         std::vector<std::uint8_t> src(bytes);
                         for (std::size_t i = 0; i < bytes; ++i) src[i] = static_cast<std::uint8_t>(i * 131 + root);
-                        run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+                        run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
                             cudaStream_t s;
                             cu(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
-                            const tbccl::ExecutionContext ctx{tbccl::ExecutionContextKind::CudaStream, s};
+                            const boltccl::ExecutionContext ctx{boltccl::ExecutionContextKind::CudaStream, s};
                             const auto init = rank == root ? src : std::vector<std::uint8_t>(bytes, 0xEE);
                             std::vector<std::uint8_t> got(bytes);
                             if (rank == cuda_rank)
@@ -230,10 +230,10 @@ namespace
                         });
                     }
                     const std::size_t gb = 100001; // odd per-rank size
-                    run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+                    run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
                         cudaStream_t s;
                         cu(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
-                        const tbccl::ExecutionContext ctx{tbccl::ExecutionContextKind::CudaStream, s};
+                        const boltccl::ExecutionContext ctx{boltccl::ExecutionContextKind::CudaStream, s};
                         auto piece = [&](std::size_t r) {
                             std::vector<std::uint8_t> v(gb);
                             for (std::size_t i = 0; i < gb; ++i) v[i] = static_cast<std::uint8_t>(i * 7 + r * 61);
@@ -246,7 +246,7 @@ namespace
                             Dev in(gb);
                             in.upload(mine.data(), s);
                             std::vector<std::unique_ptr<Dev>> outs;
-                            std::vector<tbccl::BufferView> views;
+                            std::vector<boltccl::BufferView> views;
                             for (std::size_t r = 0; r < world; ++r)
                             {
                                 outs.push_back(std::make_unique<Dev>(gb));
@@ -257,7 +257,7 @@ namespace
                         }
                         else
                         {
-                            std::vector<tbccl::BufferView> views;
+                            std::vector<boltccl::BufferView> views;
                             for (std::size_t r = 0; r < world; ++r) views.push_back(hview(got[r].data(), gb));
                             auto in = mine;
                             ok(comm.all_gather(hview(in.data(), gb), views), "host ring all_gather");
@@ -275,13 +275,13 @@ namespace
     // Spin length of the delayed producer kernel; compute-sanitizer runs shrink it (an instrumented spin loop is ~1000x slower).
     unsigned long long delay_cycles()
     {
-        const char *v = std::getenv("TBCCL_TEST_DELAY_CYCLES");
+        const char *v = std::getenv("BOLTCCL_TEST_DELAY_CYCLES");
         return v ? std::strtoull(v, nullptr, 10) : 2'000'000ull;
     }
 
     void test_delayed_producer(const char *algorithm, std::size_t world)
     {
-        ForceEnv env("TBCCL_ALLREDUCE_ALGORITHM", algorithm);
+        ForceEnv env("BOLTCCL_ALLREDUCE_ALGORITHM", algorithm);
         constexpr std::size_t count = 1 << 18;
         for (std::size_t cuda_rank : {std::size_t{0}, world - 1})
         {
@@ -289,12 +289,12 @@ namespace
             cu(cudaMemset(d.p, 0, count * 4), "memset");
             cu(cudaDeviceSynchronize(), "device sync after the setup memset");
             // delayed kernel writes the 32-bit word 7 into every element on its own stream
-            void *producer = tbccl_bench::tensor::cuda_external_test_launch_delayed_write_i32(d.p, count, 7, delay_cycles(), /*non_blocking=*/true);
+            void *producer = boltccl_bench::tensor::cuda_external_test_launch_delayed_write_i32(d.p, count, 7, delay_cycles(), /*non_blocking=*/true);
             std::vector<std::int32_t> expected(count, 0);
-            run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+            run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
                 if (rank == cuda_rank)
                 {
-                    const tbccl::ExecutionContext ctx{tbccl::ExecutionContextKind::CudaStream, producer};
+                    const boltccl::ExecutionContext ctx{boltccl::ExecutionContextKind::CudaStream, producer};
                     ok(comm.all_reduce(dview(d), dview(d), count, DataType::Int32, ReduceOp::Sum, ctx), "delayed-producer cuda all_reduce");
                 }
                 else
@@ -309,7 +309,7 @@ namespace
             std::int32_t want = 7;
             for (std::size_t r = 0; r < world; ++r) if (r != cuda_rank) want += static_cast<std::int32_t>(r + 10);
             expect(got[0] == want && got[count - 1] == want && got[count / 2] == want, "the CUDA rank's result includes the delayed producer's operand");
-            tbccl_bench::tensor::cuda_external_test_destroy_stream(producer);
+            boltccl_bench::tensor::cuda_external_test_destroy_stream(producer);
         }
         std::cout << "[PASS] delayed producer on a non-blocking stream through all_reduce algorithm=" << algorithm << " world_size=" << world << " (CUDA rank 0 and last)\n";
     }
@@ -319,14 +319,14 @@ namespace
 int main()
 {
     std::thread([] {
-        const char *w = std::getenv("TBCCL_TEST_WATCHDOG_S"); // memcheck/racecheck runs are 10-100x slower
+        const char *w = std::getenv("BOLTCCL_TEST_WATCHDOG_S"); // memcheck/racecheck runs are 10-100x slower
         std::this_thread::sleep_for(std::chrono::seconds(w ? std::atoi(w) : 240));
         std::cerr << "[FAIL] watchdog: a CUDA N-rank test hung\n";
         std::_Exit(2);
     }).detach();
     try
     {
-        tbccl::register_cuda_support();
+        boltccl::register_cuda_support();
         test_all_reduce();
         test_broadcast_and_all_gather();
         test_optimized_algorithms();

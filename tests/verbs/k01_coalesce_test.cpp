@@ -1,4 +1,4 @@
-// K01 mitigation prototype: opt-in coalescing of small framed sends (LinkConfig::coalesce_framed_max, TBCCL_VERBS_COALESCE_FRAMED_MAX).
+// K01 mitigation prototype: opt-in coalescing of small framed sends (LinkConfig::coalesce_framed_max, BOLTCCL_VERBS_COALESCE_FRAMED_MAX).
 // A framed send whose header and payload together are at most the limit (default 0 = off; at most 256 bytes and one slot's payload) leaves as ONE link send
 // from a fixed stack buffer instead of two. The wire format and the receiver are unchanged. Covered here, at 4096 and 16384 slots:
 //   * exact payload and the number of Data messages, for sender coalescing off/on against a receiver with the combined framed receive on/off;
@@ -155,7 +155,7 @@ static void test_header_rejection()
                 {
                     ta.send_framed(head.data(), head.size(), body.data(), body.size());
                 }
-                catch (const tbccl::Error &)
+                catch (const boltccl::Error &)
                 {
                 }
                 sender_ended = true;
@@ -209,13 +209,13 @@ static void test_abort_blocked_send()
                         ta.send_framed(head.data(), head.size(), body.data(), body.size());
                         outcome = 2;
                     }
-                    catch (const tbccl::Error &e)
+                    catch (const boltccl::Error &e)
                     {
-                        outcome = e.code() == tbccl::ErrorCode::Aborted ? 1 : 3;
+                        outcome = e.code() == boltccl::ErrorCode::Aborted ? 1 : 3;
                     }
                 });
                 std::thread header_recv;
-                if (window == 16) header_recv = std::thread([&] { try { tb.recv(hdr.data(), 16); } catch (const tbccl::Error &) {} });
+                if (window == 16) header_recv = std::thread([&] { try { tb.recv(hdr.data(), 16); } catch (const boltccl::Error &) {} });
                 // window 16: the joined segment must really have been emitted up to the header (one Data message out, the rest waiting on credit) before the abort
                 if (window == 16) INV(wait_for([&] { return p.a->stats().data_segments_sent >= 1; }));
                 else std::this_thread::sleep_for(std::chrono::milliseconds(1 + rep % 3));
@@ -268,17 +268,17 @@ static void test_repeats_two_channels_both_directions()
 // The environment switch: unset = off for explicit native at the 4096-byte slot, 0..256 accepted, above 256 refused. (The Linux default at 16 KiB, profile and explicit native, is tested in native_transport_test.)
 static void test_environment_switch()
 {
-    unsetenv("TBCCL_VERBS_COALESCE_FRAMED_MAX");
-    setenv("TBCCL_TRANSPORT", "native", 1);
+    unsetenv("BOLTCCL_VERBS_COALESCE_FRAMED_MAX");
+    setenv("BOLTCCL_TRANSPORT", "native", 1);
     INV(native_setup_from_environment().link.coalesce_framed_max == 0);
-    setenv("TBCCL_VERBS_COALESCE_FRAMED_MAX", "256", 1);
+    setenv("BOLTCCL_VERBS_COALESCE_FRAMED_MAX", "256", 1);
     INV(native_setup_from_environment().link.coalesce_framed_max == 256);
-    setenv("TBCCL_VERBS_COALESCE_FRAMED_MAX", "257", 1);
+    setenv("BOLTCCL_VERBS_COALESCE_FRAMED_MAX", "257", 1);
     bool threw = false;
-    try { (void)native_setup_from_environment(); } catch (const tbccl::Error &) { threw = true; }
+    try { (void)native_setup_from_environment(); } catch (const boltccl::Error &) { threw = true; }
     INV(threw);
-    unsetenv("TBCCL_VERBS_COALESCE_FRAMED_MAX");
-    unsetenv("TBCCL_TRANSPORT");
+    unsetenv("BOLTCCL_VERBS_COALESCE_FRAMED_MAX");
+    unsetenv("BOLTCCL_TRANSPORT");
 }
 
 static const Test kTests[] = {

@@ -5,7 +5,7 @@ collective descriptor exchange carries the algorithm id to every rank, so all ra
 `protocol_mismatch`). `world_size == 1` is local and `world_size == 2` is the specialised N=2 fast path, which no generic algorithm ever replaces. The root-based algorithms stay available as `reference`
 (correctness fallback, test oracle, benchmark baseline).
 
-Debug overrides (not a stable interface): `TBCCL_BARRIER_ALGORITHM`, `TBCCL_BROADCAST_ALGORITHM`, `TBCCL_ALLGATHER_ALGORITHM`, `TBCCL_ALLREDUCE_ALGORITHM` = `reference | tree | recursive | ring | dissemination | auto`.
+Debug overrides (not a stable interface): `BOLTCCL_BARRIER_ALGORITHM`, `BOLTCCL_BROADCAST_ALGORITHM`, `BOLTCCL_ALLGATHER_ALGORITHM`, `BOLTCCL_ALLREDUCE_ALGORITHM` = `reference | tree | recursive | ring | dissemination | auto`.
 A typo is an error; an algorithm that cannot run the collective at this world size (e.g. `recursive` at N=3) fails the collective with `unsupported:` on every rank before any data moves and poisons nothing. A barrier is the exception: each rank decides its algorithm itself, so an algorithm that cannot run it is refused at the rank and aborts the communicator.
 
 ## Control plane and data plane
@@ -54,7 +54,7 @@ Pure function of `{kind, world_size, bytes, dtype}` evaluated on rank 0 (`src/co
 Measured crossovers (local loopback, N=3/4/8): ring all_reduce wins from about 64-256 KiB at N=3,4 and from about 1 MiB at N=8 (tree wins below that); recursive doubling beats tree/ring only at N=4 up to 64 KiB; tree broadcast beats the root fan-out at every size from N=3 (0.46-0.92x); ring all_gather beats the reference at every size. The dissemination barrier is **slower** than the control-plane reference at N=3, 4, 8 on loopback (e.g. 144 vs 66 us at N=8) because the reference exchange is already one control round trip; it is kept for large N where the rank-0 serial point would dominate and is selected only from N=9 (unmeasured on loopback; documented, not claimed as a win). The thresholds are a generic local-loopback heuristic, **not** Thunderbolt-tuned constants.
 
 
-## Legacy synchronous `World` API: `TBCCL_ALGORITHM`
+## Legacy synchronous `World` API: `BOLTCCL_ALGORITHM`
 
 > This section describes the legacy two-rank synchronous `World` collectives. The N-rank `Communicator`
 > chooses its algorithm internally (rank 0 plans and tells every rank, see the sections above);
@@ -72,14 +72,14 @@ local latency. No collective outside these three (`barrier`,
 Force a specific implementation with environment variables:
 
 ```bash
-TBCCL_ALGORITHM=reference ./app   # force reference for all three
-TBCCL_ALGORITHM=ring ./app        # force ring for all three
-TBCCL_ALL_GATHER_ALGORITHM=ring ./app
+BOLTCCL_ALGORITHM=reference ./app   # force reference for all three
+BOLTCCL_ALGORITHM=ring ./app        # force ring for all three
+BOLTCCL_ALL_GATHER_ALGORITHM=ring ./app
 ```
 
-Per-collective overrides (`TBCCL_ALL_GATHER_ALGORITHM`,
-`TBCCL_REDUCE_SCATTER_ALGORITHM`, `TBCCL_ALL_REDUCE_ALGORITHM`) take
-precedence over `TBCCL_ALGORITHM`, which takes precedence over `auto`.
+Per-collective overrides (`BOLTCCL_ALL_GATHER_ALGORITHM`,
+`BOLTCCL_REDUCE_SCATTER_ALGORITHM`, `BOLTCCL_ALL_REDUCE_ALGORITHM`) take
+precedence over `BOLTCCL_ALGORITHM`, which takes precedence over `auto`.
 Accepted values are `auto`, `reference`, `ring` (case-insensitive); an
 explicitly-set unrecognized value throws rather than falling back
 silently. Ring AllReduce additionally requires the element count to be
@@ -88,7 +88,7 @@ tensor is large enough to want ring but isn't divisible, while a
 forced `ring` request throws that requirement's error instead of
 silently using reference.
 
-**All ranks in a `World` must use identical `TBCCL_ALGORITHM`/
+**All ranks in a `World` must use identical `BOLTCCL_ALGORITHM`/
 per-collective override values.** The current synchronous World
 protocol has no channel to negotiate or detect a mismatched algorithm
 choice across ranks, so a mismatch is unsupported and may deadlock.

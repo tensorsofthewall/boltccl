@@ -2,12 +2,12 @@
 // Communicator per rank: the gathered contents of both ranks (every byte), payloads far beyond the socket buffers (both ranks send before either has received),
 // the supported local-copy aliasing, ordering against the other collectives and against point-to-point traffic, resource stability over many collectives, and
 // bounded termination under abort, a silent peer and a peer that goes away. The deterministic proof that the two legs really overlap is in n2_exchange_unit_test.
-// Run once per TBCCL_STAGED_CHUNK_BYTES setting (the setting only affects non-direct memory, so host runs must be unaffected by it).
+// Run once per BOLTCCL_STAGED_CHUNK_BYTES setting (the setting only affects non-direct memory, so host runs must be unaffected by it).
 
 #include "communicator_debug.hpp"
 #include "mesh_test_support.hpp"
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -27,16 +27,16 @@ namespace
 {
 std::uint8_t pat(std::size_t rank, std::size_t seq, std::size_t j) { return static_cast<std::uint8_t>(rank * 61 + seq * 29 + j * 7 + (j >> 12) * 3 + 5); }
 
-tbccl::BufferView view(std::vector<std::uint8_t> &v) { return {tbccl::MemoryKind::Host, v.data(), v.size(), -1}; }
+boltccl::BufferView view(std::vector<std::uint8_t> &v) { return {boltccl::MemoryKind::Host, v.data(), v.size(), -1}; }
 
-void wait_ok(tbccl::Work work, const std::string &what)
+void wait_ok(boltccl::Work work, const std::string &what)
 {
     expect(work.wait_for(60s), what + ": the Work did not finish within 60 s");
     expect(!work.has_error(), what + ": " + work.error());
 }
 
 // Gathers `bytes` per rank and checks every byte of both slots.
-void gather_and_check(tbccl::Communicator &comm, std::size_t rank, std::size_t bytes, std::size_t seq)
+void gather_and_check(boltccl::Communicator &comm, std::size_t rank, std::size_t bytes, std::size_t seq)
 {
     std::vector<std::uint8_t> in(bytes), g0(bytes, 0xEE), g1(bytes, 0xEE);
     for (std::size_t j = 0; j < bytes; ++j) in[j] = pat(rank, seq, j);
@@ -49,7 +49,7 @@ void gather_and_check(tbccl::Communicator &comm, std::size_t rank, std::size_t b
 }
 
 // The input is its own local output (the supported alias): the local copy is skipped and the peer's slot is received.
-void gather_in_place(tbccl::Communicator &comm, std::size_t rank, std::size_t bytes, std::size_t seq)
+void gather_in_place(boltccl::Communicator &comm, std::size_t rank, std::size_t bytes, std::size_t seq)
 {
     std::vector<std::uint8_t> g0(bytes, 0xEE), g1(bytes, 0xEE);
     auto &mine = rank == 0 ? g0 : g1;
@@ -85,7 +85,7 @@ int main()
         {
             World w(2);
             // payloads from nothing to well past the kernel socket buffers; repeated so an ordering error between consecutive collectives shows up
-            w.run([](std::size_t rank, tbccl::Communicator &comm) {
+            w.run([](std::size_t rank, boltccl::Communicator &comm) {
                 std::size_t seq = 0;
                 for (std::size_t bytes : {std::size_t{0}, std::size_t{1}, std::size_t{7}, std::size_t{8}, std::size_t{64}, std::size_t{4096}, std::size_t{100003},
                                           std::size_t{257 * 1024 + 1}, (std::size_t{1} << 20) + 1, std::size_t{4} << 20})
@@ -93,7 +93,7 @@ int main()
                 for (int i = 0; i < 3; ++i) gather_and_check(comm, rank, std::size_t{48} << 20, seq++); // both ranks send 48 MiB before either receives
             });
             std::printf("contents ok\n");
-            w.run([](std::size_t rank, tbccl::Communicator &comm) {
+            w.run([](std::size_t rank, boltccl::Communicator &comm) {
                 std::size_t seq = 1000;
                 for (std::size_t bytes : {std::size_t{1}, std::size_t{4096}, std::size_t{100003}, std::size_t{4} << 20})
                     for (int i = 0; i < 5; ++i) gather_in_place(comm, rank, bytes, seq++);
@@ -103,12 +103,12 @@ int main()
         {
             // The three sequences the exchange must not reorder, and a point-to-point stream in both directions running through them on the other connection.
             World w(2);
-            w.run([](std::size_t rank, tbccl::Communicator &comm) {
+            w.run([](std::size_t rank, boltccl::Communicator &comm) {
                 const std::size_t peer = 1 - rank, p2p_bytes = std::size_t{8} << 20;
                 std::vector<std::uint8_t> p2p_out(p2p_bytes), p2p_in(p2p_bytes);
                 for (std::size_t j = 0; j < p2p_bytes; ++j) p2p_out[j] = pat(rank, 900, j);
-                auto s = comm.send(view(p2p_out), p2p_out.size(), tbccl::DataType::UInt8, peer);
-                auto r = comm.recv(view(p2p_in), p2p_in.size(), tbccl::DataType::UInt8, peer);
+                auto s = comm.send(view(p2p_out), p2p_out.size(), boltccl::DataType::UInt8, peer);
+                auto r = comm.recv(view(p2p_in), p2p_in.size(), boltccl::DataType::UInt8, peer);
 
                 // AllGather -> AllGather -> Barrier
                 gather_and_check(comm, rank, 200000, 1);
@@ -122,10 +122,10 @@ int main()
                 std::vector<std::uint8_t> in(300001), g0(300001), g1(300001);
                 for (std::size_t j = 0; j < in.size(); ++j) in[j] = pat(rank, 4, j);
                 std::vector<float> ar(70001, static_cast<float>(rank + 1));
-                tbccl::BufferView ar_view{tbccl::MemoryKind::Host, ar.data(), ar.size() * sizeof(float), -1};
+                boltccl::BufferView ar_view{boltccl::MemoryKind::Host, ar.data(), ar.size() * sizeof(float), -1};
                 auto w1 = comm.broadcast(view(bc), 0);
                 auto w2 = comm.all_gather(view(in), {view(g0), view(g1)});
-                auto w3 = comm.all_reduce(ar_view, ar_view, ar.size(), tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+                auto w3 = comm.all_reduce(ar_view, ar_view, ar.size(), boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
                 wait_ok(w1, "broadcast");
                 wait_ok(w2, "all_gather after broadcast");
                 wait_ok(w3, "all_reduce after all_gather");
@@ -158,12 +158,12 @@ int main()
         {
             // Many small gathers: no descriptor/thread/fd growth (the exchange adds no persistent thread or connection).
             World w(2);
-            w.run([](std::size_t rank, tbccl::Communicator &comm) {
+            w.run([](std::size_t rank, boltccl::Communicator &comm) {
                 for (int i = 0; i < 50; ++i) gather_and_check(comm, rank, 1000 + static_cast<std::size_t>(i), 50 + static_cast<std::size_t>(i)); // warm up lanes and pools
             });
             const int fds_before = open_fd_count();
             const long threads_before = thread_count();
-            w.run([](std::size_t rank, tbccl::Communicator &comm) {
+            w.run([](std::size_t rank, boltccl::Communicator &comm) {
                 for (int i = 0; i < 2000; ++i) gather_and_check(comm, rank, 64 + static_cast<std::size_t>(i % 50), 1000 + static_cast<std::size_t>(i));
             });
             expect(open_fd_count() == fds_before, "file descriptors grew over repeated all_gathers");
@@ -179,10 +179,10 @@ int main()
         {
             // abort while a large exchange is in flight on both ranks: every Work reaches a terminal state in bounded time and the communicator reports aborted
             World w(2);
-            w.run([](std::size_t rank, tbccl::Communicator &comm) {
+            w.run([](std::size_t rank, boltccl::Communicator &comm) {
                 const std::size_t bytes = std::size_t{96} << 20;
                 std::vector<std::uint8_t> in(bytes, static_cast<std::uint8_t>(rank + 1)), g0(bytes), g1(bytes);
-                std::optional<tbccl::Work> work;
+                std::optional<boltccl::Work> work;
                 try
                 {
                     work = comm.all_gather(view(in), {view(g0), view(g1)});
@@ -215,12 +215,12 @@ int main()
             // collective executor thread, so that abort must not wait for the executor (a blocking abort there would hang this test): the job's Work fails, the
             // communicator is aborted, the peer's Work becomes terminal, and later submissions are refused.
             World w(2);
-            tbccl::detail::g_n2_exchange_fail_second_enqueue = 1;
-            tbccl::detail::g_n2_exchange_fail_abort_message = variant;
-            w.run([](std::size_t rank, tbccl::Communicator &comm) {
+            boltccl::detail::g_n2_exchange_fail_second_enqueue = 1;
+            boltccl::detail::g_n2_exchange_fail_abort_message = variant;
+            w.run([](std::size_t rank, boltccl::Communicator &comm) {
                 const std::size_t bytes = std::size_t{8} << 20;
                 std::vector<std::uint8_t> in(bytes, static_cast<std::uint8_t>(rank + 1)), g0(bytes), g1(bytes);
-                std::optional<tbccl::Work> work;
+                std::optional<boltccl::Work> work;
                 try
                 {
                     work = comm.all_gather(view(in), {view(g0), view(g1)});
@@ -243,14 +243,14 @@ int main()
                 }
                 expect(refused, "an aborted communicator must refuse new collectives");
             });
-            expect(tbccl::detail::g_n2_exchange_fail_second_enqueue.load() == 0, "the injected admission failure was consumed");
-            expect(tbccl::detail::g_n2_exchange_fail_abort_message.load() == 0, "the injected abort-reason failure was consumed");
+            expect(boltccl::detail::g_n2_exchange_fail_second_enqueue.load() == 0, "the injected admission failure was consumed");
+            expect(boltccl::detail::g_n2_exchange_fail_abort_message.load() == 0, "the injected abort-reason failure was consumed");
             std::printf("partial admission ok (variant %d)\n", variant);
         }
         {
             // a peer that never joins the collective, then aborts: the waiting rank's Work fails instead of hanging
             World w(2);
-            w.run([](std::size_t rank, tbccl::Communicator &comm) {
+            w.run([](std::size_t rank, boltccl::Communicator &comm) {
                 const std::size_t bytes = std::size_t{32} << 20;
                 if (rank == 0)
                 {
@@ -271,7 +271,7 @@ int main()
             // a peer that goes away mid-exchange (its communicator is destroyed): the survivor's Work fails in bounded time, then its own destruction returns
             auto slots = bootstrap(healthy_slots(2));
             for (auto &s : slots) expect(s.comm != nullptr, "bootstrap: " + s.error);
-            std::unique_ptr<tbccl::Communicator> survivor = std::move(slots[0].comm), leaver = std::move(slots[1].comm);
+            std::unique_ptr<boltccl::Communicator> survivor = std::move(slots[0].comm), leaver = std::move(slots[1].comm);
             const std::size_t bytes = std::size_t{64} << 20;
             std::vector<std::uint8_t> in(bytes, 1), g0(bytes), g1(bytes);
             auto work = survivor->all_gather(view(in), {view(g0), view(g1)});

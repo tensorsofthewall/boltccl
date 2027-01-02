@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
 namespace
@@ -25,12 +25,12 @@ namespace
 
 } // namespace
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor
 
-#define TBCCL_CHUNKED_CUDA_CHECK(expr) \
-    ::tbccl_bench::tensor::check_cuda((expr), #expr)
+#define BOLTCCL_CHUNKED_CUDA_CHECK(expr) \
+    ::boltccl_bench::tensor::check_cuda((expr), #expr)
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
 namespace
@@ -95,7 +95,7 @@ CudaChunkedAsyncBackend::CudaChunkedAsyncBackend(void *shared_copy_stream)
     }
     else
     {
-        TBCCL_CHUNKED_CUDA_CHECK(cudaStreamCreate(&impl_->stream));
+        BOLTCCL_CHUNKED_CUDA_CHECK(cudaStreamCreate(&impl_->stream));
         ++impl_->stream_create_count;
     }
 }
@@ -116,12 +116,12 @@ void CudaChunkedAsyncBackend::allocate(std::size_t bytes, std::size_t max_chunk_
 
     if (bytes > 0)
     {
-        TBCCL_CHUNKED_CUDA_CHECK(cudaMalloc(&impl_->source_device, bytes));
-        TBCCL_CHUNKED_CUDA_CHECK(cudaMalloc(&impl_->destination_device, bytes));
+        BOLTCCL_CHUNKED_CUDA_CHECK(cudaMalloc(&impl_->source_device, bytes));
+        BOLTCCL_CHUNKED_CUDA_CHECK(cudaMalloc(&impl_->destination_device, bytes));
     }
     if (max_chunk_bytes > 0)
     {
-        TBCCL_CHUNKED_CUDA_CHECK(cudaHostAlloc(&impl_->pinned_scratch, max_chunk_bytes, cudaHostAllocDefault));
+        BOLTCCL_CHUNKED_CUDA_CHECK(cudaHostAlloc(&impl_->pinned_scratch, max_chunk_bytes, cudaHostAllocDefault));
         ++impl_->pinned_alloc_count;
     }
 
@@ -137,8 +137,8 @@ void CudaChunkedAsyncBackend::initialize_source(std::uint32_t seed)
     const int blocks = static_cast<int>((capacity_ + kThreadsPerBlock - 1) / kThreadsPerBlock);
     fill_pattern_kernel<<<blocks, kThreadsPerBlock, 0, impl_->stream>>>(
         static_cast<std::uint8_t *>(impl_->source_device), capacity_, seed);
-    TBCCL_CHUNKED_CUDA_CHECK(cudaGetLastError());
-    TBCCL_CHUNKED_CUDA_CHECK(cudaStreamSynchronize(impl_->stream));
+    BOLTCCL_CHUNKED_CUDA_CHECK(cudaGetLastError());
+    BOLTCCL_CHUNKED_CUDA_CHECK(cudaStreamSynchronize(impl_->stream));
 }
 
 namespace
@@ -172,7 +172,7 @@ bool CudaChunkedAsyncBackend::verify_destination(std::uint32_t seed) const
     return verify_device_buffer(impl_->destination_device, capacity_, seed);
 }
 
-void CudaChunkedAsyncBackend::stage_source_chunk(const tbccl::Chunk &chunk, void *staging)
+void CudaChunkedAsyncBackend::stage_source_chunk(const boltccl::Chunk &chunk, void *staging)
 {
     if (chunk.size == 0) return;
     if (chunk.size > impl_->max_chunk_bytes)
@@ -184,14 +184,14 @@ void CudaChunkedAsyncBackend::stage_source_chunk(const tbccl::Chunk &chunk, void
     }
 
     auto *source = static_cast<const std::uint8_t *>(impl_->source_device) + chunk.offset;
-    TBCCL_CHUNKED_CUDA_CHECK(cudaMemcpyAsync(
+    BOLTCCL_CHUNKED_CUDA_CHECK(cudaMemcpyAsync(
         impl_->pinned_scratch, source, chunk.size, cudaMemcpyDeviceToHost, impl_->stream));
-    TBCCL_CHUNKED_CUDA_CHECK(cudaStreamSynchronize(impl_->stream));
+    BOLTCCL_CHUNKED_CUDA_CHECK(cudaStreamSynchronize(impl_->stream));
 
     std::memcpy(staging, impl_->pinned_scratch, chunk.size);
 }
 
-void CudaChunkedAsyncBackend::commit_destination_chunk(const tbccl::Chunk &chunk, const void *staging)
+void CudaChunkedAsyncBackend::commit_destination_chunk(const boltccl::Chunk &chunk, const void *staging)
 {
     if (chunk.size == 0) return;
     if (chunk.size > impl_->max_chunk_bytes)
@@ -204,9 +204,9 @@ void CudaChunkedAsyncBackend::commit_destination_chunk(const tbccl::Chunk &chunk
     std::memcpy(impl_->pinned_scratch, staging, chunk.size);
 
     auto *destination = static_cast<std::uint8_t *>(impl_->destination_device) + chunk.offset;
-    TBCCL_CHUNKED_CUDA_CHECK(cudaMemcpyAsync(
+    BOLTCCL_CHUNKED_CUDA_CHECK(cudaMemcpyAsync(
         destination, impl_->pinned_scratch, chunk.size, cudaMemcpyHostToDevice, impl_->stream));
-    TBCCL_CHUNKED_CUDA_CHECK(cudaStreamSynchronize(impl_->stream));
+    BOLTCCL_CHUNKED_CUDA_CHECK(cudaStreamSynchronize(impl_->stream));
 }
 
 std::size_t CudaChunkedAsyncBackend::diagnostic_pinned_alloc_count() const noexcept
@@ -229,4 +229,4 @@ void *CudaChunkedAsyncBackend::destination_device_ptr() noexcept
     return impl_->destination_device;
 }
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

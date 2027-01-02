@@ -2,13 +2,13 @@
 // a partial final chunk), then abort with a full exchange in flight, a peer that goes away, and destruction with an outstanding all_reduce. After every aborted or failed
 // all_reduce the buffers are overwritten with a sentinel once the Work is terminal and checked again after a settle period: a transfer still writing into (or a staging copy
 // or reduction kernel still touching) the caller's device memory would be seen as a changed sentinel, so "terminal" must mean no further access. Every wait is bounded.
-// Run once per TBCCL_ALLREDUCE_PIPELINE_BYTES setting, combined with TBCCL_STAGED_CHUNK_BYTES (unset, an aligned and an odd value). Needs a CUDA device.
+// Run once per BOLTCCL_ALLREDUCE_PIPELINE_BYTES setting, combined with BOLTCCL_STAGED_CHUNK_BYTES (unset, an aligned and an odd value). Needs a CUDA device.
 
 #include "mesh_test_support.hpp"
 #include "reduce_test_values.hpp"
 
-#include <tbccl/communicator.hpp>
-#include <tbccl/cuda_support.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/cuda_support.hpp>
 
 #include <cuda_runtime.h>
 
@@ -62,7 +62,7 @@ struct Buffer
     {
         if (cuda) dev = std::make_unique<Dev>(n);
     }
-    tbccl::BufferView view() { return cuda ? tbccl::BufferView{tbccl::MemoryKind::Cuda, dev->p, bytes, 0} : tbccl::BufferView{tbccl::MemoryKind::Host, host.data(), bytes, -1}; }
+    boltccl::BufferView view() { return cuda ? boltccl::BufferView{boltccl::MemoryKind::Cuda, dev->p, bytes, 0} : boltccl::BufferView{boltccl::MemoryKind::Host, host.data(), bytes, -1}; }
     void set(const std::vector<std::uint8_t> &v)
     {
         host = v;
@@ -91,7 +91,7 @@ void expect_no_late_access(Buffer &b, const std::string &what)
 void reduce_case(bool cuda0, bool cuda1, DataType type, std::size_t count)
 {
     World w(2);
-    w.run([&](std::size_t rank, tbccl::Communicator &comm) {
+    w.run([&](std::size_t rank, boltccl::Communicator &comm) {
         const std::size_t bytes = count * element_size(type);
         Buffer b(rank == 0 ? cuda0 : cuda1, bytes);
         std::vector<std::uint8_t> mine(bytes), want(bytes);
@@ -104,7 +104,7 @@ void reduce_case(bool cuda0, bool cuda1, DataType type, std::size_t count)
         for (int round = 0; round < 3; ++round)
         {
             b.set(mine);
-            auto work = comm.all_reduce(b.view(), b.view(), count, type, tbccl::ReduceOp::Sum);
+            auto work = comm.all_reduce(b.view(), b.view(), count, type, boltccl::ReduceOp::Sum);
             expect(work.wait_for(60s), what + ": all_reduce did not finish");
             expect(!work.has_error(), what + ": " + work.error());
             const auto got = b.get();
@@ -116,14 +116,14 @@ void reduce_case(bool cuda0, bool cuda1, DataType type, std::size_t count)
 void abort_case(bool cuda0, bool cuda1, bool rank1_aborts)
 {
     World w(2);
-    w.run([&](std::size_t rank, tbccl::Communicator &comm) {
+    w.run([&](std::size_t rank, boltccl::Communicator &comm) {
         const std::size_t count = (std::size_t{48} << 20) / 4;
         Buffer b(rank == 0 ? cuda0 : cuda1, count * 4);
         b.sentinel(static_cast<std::uint8_t>(rank + 1));
-        std::optional<tbccl::Work> work;
+        std::optional<boltccl::Work> work;
         try
         {
-            work = comm.all_reduce(b.view(), b.view(), count, DataType::Float32, tbccl::ReduceOp::Sum);
+            work = comm.all_reduce(b.view(), b.view(), count, DataType::Float32, boltccl::ReduceOp::Sum);
         }
         catch (const std::exception &)
         {
@@ -148,13 +148,13 @@ void peer_exit_case(bool cuda_survivor, bool cuda_leaver, bool survivor_is_root)
     auto slots = bootstrap(healthy_slots(2));
     for (auto &s : slots) expect(s.comm != nullptr, "bootstrap: " + s.error);
     const std::size_t survivor_rank = survivor_is_root ? 0 : 1;
-    std::unique_ptr<tbccl::Communicator> survivor = std::move(slots[survivor_rank].comm), leaver = std::move(slots[1 - survivor_rank].comm);
+    std::unique_ptr<boltccl::Communicator> survivor = std::move(slots[survivor_rank].comm), leaver = std::move(slots[1 - survivor_rank].comm);
     const std::size_t count = (std::size_t{64} << 20) / 4;
     Buffer sb(cuda_survivor, count * 4), lb(cuda_leaver, count * 4);
     sb.sentinel(1);
     lb.sentinel(2);
-    auto work = survivor->all_reduce(sb.view(), sb.view(), count, DataType::Float32, tbccl::ReduceOp::Sum);
-    auto lwork = leaver->all_reduce(lb.view(), lb.view(), count, DataType::Float32, tbccl::ReduceOp::Sum);
+    auto work = survivor->all_reduce(sb.view(), sb.view(), count, DataType::Float32, boltccl::ReduceOp::Sum);
+    auto lwork = leaver->all_reduce(lb.view(), lb.view(), count, DataType::Float32, boltccl::ReduceOp::Sum);
     auto destroyer = std::async(std::launch::async, [&] { leaver.reset(); });
     expect(work.wait_for(60s), "the survivor's all_reduce never became terminal after its peer was destroyed");
     expect(destroyer.wait_for(60s) == std::future_status::ready, "the leaving communicator's destruction hung");
@@ -173,8 +173,8 @@ void destruction_case(bool cuda0, bool cuda1)
     Buffer b0(cuda0, count * 4), b1(cuda1, count * 4);
     b0.sentinel(1);
     b1.sentinel(2);
-    auto w0 = slots[0].comm->all_reduce(b0.view(), b0.view(), count, DataType::Float32, tbccl::ReduceOp::Sum);
-    auto w1 = slots[1].comm->all_reduce(b1.view(), b1.view(), count, DataType::Float32, tbccl::ReduceOp::Sum);
+    auto w0 = slots[0].comm->all_reduce(b0.view(), b0.view(), count, DataType::Float32, boltccl::ReduceOp::Sum);
+    auto w1 = slots[1].comm->all_reduce(b1.view(), b1.view(), count, DataType::Float32, boltccl::ReduceOp::Sum);
     auto d0 = std::async(std::launch::async, [&] { slots[0].comm.reset(); });
     auto d1 = std::async(std::launch::async, [&] { slots[1].comm.reset(); });
     expect(d0.wait_for(90s) == std::future_status::ready && d1.wait_for(90s) == std::future_status::ready, "destruction with an outstanding CUDA all_reduce hung");
@@ -186,7 +186,7 @@ void destruction_case(bool cuda0, bool cuda1)
 
 int main()
 {
-    tbccl::register_cuda_support();
+    boltccl::register_cuda_support();
     std::thread([] {
         std::this_thread::sleep_for(900s);
         std::fprintf(stderr, "STALLED: communicator_n2_all_reduce_cuda_test exceeded 900 s\n");

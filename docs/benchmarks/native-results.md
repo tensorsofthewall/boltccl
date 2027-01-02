@@ -1,14 +1,14 @@
 # Native performance
 
-These are reference measurements of the native TBCCL benchmark programs on one pair of machines. They show what the benchmarks produce and how large the effects were there; they are not a statement about other hardware, other links or other software. Run the suite on your own systems for numbers that apply to them.
+These are reference measurements of the native BoltCCL benchmark programs on one pair of machines. They show what the benchmarks produce and how large the effects were there; they are not a statement about other hardware, other links or other software. Run the suite on your own systems for numbers that apply to them.
 
 ## Performance at a glance
 
 | What was measured | Result on this pair of machines |
 |---|---|
-| 16 MiB, host memory, Linux to Mac | 15.5 Gbit/s with TBCCL; 15.81 Gbit/s with a single iperf3 stream |
-| 16 MiB, host memory, Mac to Linux | 18.3 Gbit/s with TBCCL; 18.81 Gbit/s with a single iperf3 stream |
-| 64 B round trip | 128.1 us with TBCCL; 128.2 us with raw TCP (a round trip, not a one-way latency) |
+| 16 MiB, host memory, Linux to Mac | 15.5 Gbit/s with BoltCCL; 15.81 Gbit/s with a single iperf3 stream |
+| 16 MiB, host memory, Mac to Linux | 18.3 Gbit/s with BoltCCL; 18.81 Gbit/s with a single iperf3 stream |
+| 64 B round trip | 128.1 us with BoltCCL; 128.2 us with raw TCP (a round trip, not a one-way latency) |
 | 16 MiB, CUDA pinned memory to Metal shared memory | 9,968 us synchronous; 8,677 us with asynchronous chunked staging, against 8,667 us for host memory |
 | `all_reduce`, two ranks | ring faster than the reference algorithm from about 1 MiB (16 MiB: 16,192 us against 18,163 us), slower below |
 
@@ -21,7 +21,7 @@ These are completion times and TCP goodput through two operating-system network 
 | machine | Intel Core i7-12800HX laptop, NVIDIA RTX 3070 Ti Laptop GPU (8 GiB), CUDA 13 | Apple M4 Mac mini, 16 GiB unified memory (Metal 4) |
 | operating system | EndeavourOS, Linux 6.18 LTS, NVIDIA driver 610 series | macOS 26.5.1 |
 | link | one direct Thunderbolt 4 cable, IP over Thunderbolt (`thunderbolt0` / `bridge0`), MTU 9000, TCP/IPv4 | |
-| software | TBCCL 0.6.0 (C ABI 1, wire protocol 4), Release builds | the same |
+| software | BoltCCL 0.6.0 (C ABI 1, wire protocol 4), Release builds | the same |
 
 "A to B" means host A (Linux) is the sender. Every row is the median over independent repetitions (separate process launches) of each repetition's median, and the range is the minimum and maximum over those repetitions. The number of repetitions is stated. Latencies are microseconds on one machine's own clock; no timestamps from the two machines are subtracted.
 
@@ -32,27 +32,27 @@ These are completion times and TCP goodput through two operating-system network 
 | Measurement | Value | Range over repetitions | Repetitions | Notes |
 |---|---|---|---|---|
 | raw TCP ping-pong round trip, 64 B | 128.2 us | 128.2-128.6 | 5 | the mean per repetition; a **round trip**, not a one-way latency |
-| TBCCL point-to-point round trip, 64 B | 128.1 us | 128.0-128.1 | 5 | median per repetition (a different statistic from the TCP mean above) |
-| TBCCL point-to-point round trip, 4 KiB | 128.4 us | 128.0-134.2 | 5 | one repetition at 134 us |
+| BoltCCL point-to-point round trip, 64 B | 128.1 us | 128.0-128.1 | 5 | median per repetition (a different statistic from the TCP mean above) |
+| BoltCCL point-to-point round trip, 4 KiB | 128.4 us | 128.0-134.2 | 5 | one repetition at 134 us |
 
-Native TBCCL equals raw TCP in round trip at this resolution, and nothing in these data shows a TBCCL protocol cost. For completion-confirmed 4 KiB transfers the individual process pairs fell into two groups (about 125 us and about 230-260 us); a single "small-message latency" figure does not exist for that case, and its cause was not found.
+Native BoltCCL equals raw TCP in round trip at this resolution, and nothing in these data shows a BoltCCL protocol cost. For completion-confirmed 4 KiB transfers the individual process pairs fell into two groups (about 125 us and about 230-260 us); a single "small-message latency" figure does not exist for that case, and its cause was not found.
 
 ## Large transfers, host memory
 
-One completion-confirmed message at a time, 16 MiB, TBCCL transfer benchmark; "iperf3" is a single TCP stream measured with iperf3 (receiver goodput).
+One completion-confirmed message at a time, 16 MiB, BoltCCL transfer benchmark; "iperf3" is a single TCP stream measured with iperf3 (receiver goodput).
 
-| Direction | TBCCL completion time | Effective rate | iperf3 single stream | Repetitions |
+| Direction | BoltCCL completion time | Effective rate | iperf3 single stream | Repetitions |
 |---|---|---|---|---|
 | A to B | 8,667 us (8,664-8,669) | 15.5 Gbit/s | 15.81 Gbit/s | 3 |
 | B to A | 7,318 us (7,312-7,333) | 18.3 Gbit/s | 18.81 Gbit/s | 3 |
 
-TBCCL and iperf3 agree: both measure **TCP payload goodput through two operating-system kernels**, not the Thunderbolt link rate. The direction matters (B to A was 16% faster in both programs); the cause was not isolated.
+BoltCCL and iperf3 agree: both measure **TCP payload goodput through two operating-system kernels**, not the Thunderbolt link rate. The direction matters (B to A was 16% faster in both programs); the cause was not isolated.
 
 ```{raw} html
 :file: charts/native-throughput.html
 ```
 
-The chart shows that TBCCL tracks a plain single TCP stream in both directions, within about 3% here. It does not show a link rate, and 18 Gbit/s is not a general expectation: it is what these two machines and this cable gave in one direction.
+The chart shows that BoltCCL tracks a plain single TCP stream in both directions, within about 3% here. It does not show a link rate, and 18 Gbit/s is not a general expectation: it is what these two machines and this cable gave in one direction.
 
 Message-size sweep, A to B (median of 3-6 repetitions):
 
@@ -70,7 +70,7 @@ Small and medium messages are latency- and variability-bound; only the largest s
 :file: charts/native-latency-size.html
 ```
 
-The chart draws only the completion-confirmed transfers: each time runs from the start of one transfer until its acknowledgement came back, so it includes the return trip. The ping-pong round trips in the Latency table (raw TCP and TBCCL, 64 B and 4 KiB) are a different measurement with a different statistic, and are not drawn on the same axes; reading them against these points would suggest a comparison the data do not support. The chart shows the scale: about 130 us for small messages, rising towards the streaming rate at 16 MiB.
+The chart draws only the completion-confirmed transfers: each time runs from the start of one transfer until its acknowledgement came back, so it includes the return trip. The ping-pong round trips in the Latency table (raw TCP and BoltCCL, 64 B and 4 KiB) are a different measurement with a different statistic, and are not drawn on the same axes; reading them against these points would suggest a comparison the data do not support. The chart shows the scale: about 130 us for small messages, rising towards the streaming rate at 16 MiB.
 
 ## Device memory
 

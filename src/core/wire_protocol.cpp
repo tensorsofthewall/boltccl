@@ -1,13 +1,13 @@
-// Handshake and control-frame encoding (wire_protocol.hpp). Private to libtbccl.
+// Handshake and control-frame encoding (wire_protocol.hpp). Private to libboltccl.
 
-#include <tbccl/error.hpp>
+#include <boltccl/error.hpp>
 #include "wire_protocol.hpp"
 
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 namespace
@@ -43,12 +43,12 @@ void encode(const WireHello &w, std::uint8_t (&buffer)[kHelloWireSize])
     put_text(buffer + 44, kHelloTextBytes, w.text);
 }
 
-// Returns false (and sets `why`) if the buffer is not a TBCCL v2 hello at all.
+// Returns false (and sets `why`) if the buffer is not a BoltCCL v2 hello at all.
 bool decode(const std::uint8_t (&buffer)[kHelloWireSize], WireHello &w, std::string &why)
 {
     if (get_u32(buffer + 0) != kHelloMagic)
     {
-        why = "bad magic (peer is not a TBCCL rank of this wire protocol version: an older TBCCL, or a different service)";
+        why = "bad magic (peer is not a BoltCCL rank of this wire protocol version: an older BoltCCL, or a different service)";
         return false;
     }
     w.hello.wire_version = get_u32(buffer + 4);
@@ -154,12 +154,12 @@ Hello accept_handshake(Connection &connection, const AcceptExpectation &expect)
     }
     catch (const std::exception &e)
     {
-        mismatch(std::string("not a TBCCL peer: no complete hello arrived (") + e.what() + ")");
+        mismatch(std::string("not a BoltCCL peer: no complete hello arrived (") + e.what() + ")");
     }
     WireHello in;
     std::string why;
-    if (!decode(buffer, in, why)) mismatch("not a TBCCL peer: " + why);
-    if (in.message != kMessageHello) mismatch("not a TBCCL peer: first message type " + std::to_string(in.message) + " is not a hello");
+    if (!decode(buffer, in, why)) mismatch("not a BoltCCL peer: " + why);
+    if (in.message != kMessageHello) mismatch("not a BoltCCL peer: first message type " + std::to_string(in.message) + " is not a hello");
 
     WireHello reply;
     reply.message = kMessageHelloAck;
@@ -252,4 +252,4 @@ ControlFrame recv_control_frame(Connection &connection)
     return frame;
 }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

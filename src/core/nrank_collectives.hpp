@@ -1,6 +1,6 @@
 #pragma once
 
-// The conservative REFERENCE collectives of the N-rank Communicator, private to libtbccl. They exist for correctness and for the
+// The conservative REFERENCE collectives of the N-rank Communicator, private to libboltccl. They exist for correctness and for the
 // runtime structure (peer channels, collective sequencing, abort, capabilities), not for speed: the N>2 collective-selection work owns optimized algorithms.
 //
 //   barrier     descriptor exchange only (every rank -> rank 0, verdict back)
@@ -17,14 +17,14 @@
 #include "connection_manager.hpp"
 #include "trace.hpp"
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 struct CollectiveRun
@@ -100,4 +100,4 @@ void reference_all_gather(
 
 void reference_all_reduce(const CollectiveRun &run, ExternalMemoryProvider &provider, std::size_t total_bytes, std::size_t count, DataType datatype);
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

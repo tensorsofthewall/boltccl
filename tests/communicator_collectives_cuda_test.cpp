@@ -2,8 +2,8 @@
 // CUDA<->CUDA (same GPU), both roots, producer readiness through a user stream (no host sync before
 // submission) and an independent consumer stream after wait() (no device-wide synchronization).
 
-#include <tbccl/communicator.hpp>
-#include <tbccl/cuda_support.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/cuda_support.hpp>
 
 #include <cuda_runtime.h>
 
@@ -31,18 +31,18 @@ void cu(cudaError_t e, const char *what)
     if (e != cudaSuccess) throw std::runtime_error(std::string(what) + ": " + cudaGetErrorString(e));
 }
 
-void run_pair(std::uint16_t port, const std::function<void(tbccl::Communicator &)> &f0, const std::function<void(tbccl::Communicator &)> &f1)
+void run_pair(std::uint16_t port, const std::function<void(boltccl::Communicator &)> &f0, const std::function<void(boltccl::Communicator &)> &f1)
 {
-    tbccl::CommunicatorOptions o0;
+    boltccl::CommunicatorOptions o0;
     o0.rank = 0;
     o0.peers = {{"127.0.0.1", port}, {"127.0.0.1", static_cast<std::uint16_t>(port + 1)}};
-    tbccl::CommunicatorOptions o1 = o0;
+    boltccl::CommunicatorOptions o1 = o0;
     o1.rank = 1;
     std::exception_ptr e0, e1;
     std::thread t([&] {
-        try { auto c = tbccl::Communicator::create(o1); f1(*c); } catch (...) { e1 = std::current_exception(); }
+        try { auto c = boltccl::Communicator::create(o1); f1(*c); } catch (...) { e1 = std::current_exception(); }
     });
-    try { auto c = tbccl::Communicator::create(o0); f0(*c); } catch (...) { e0 = std::current_exception(); }
+    try { auto c = boltccl::Communicator::create(o0); f0(*c); } catch (...) { e0 = std::current_exception(); }
     t.join();
     if (e0) std::rethrow_exception(e0);
     if (e1) std::rethrow_exception(e1);
@@ -76,7 +76,7 @@ struct DevBuf
     }
 };
 
-void ok(tbccl::Work w, const std::string &what)
+void ok(boltccl::Work w, const std::string &what)
 {
     w.wait();
     expect(!w.has_error(), what + ": " + w.error());
@@ -114,22 +114,22 @@ void broadcast_case(Kind k0, Kind k1, std::size_t root, std::size_t bytes)
     std::cerr << "broadcast k0=" << int(k0) << " k1=" << int(k1) << " root=" << root << " bytes=" << bytes << std::endl;
     auto src = pattern(bytes, 9);
     auto rank_fn = [&](std::size_t rank) {
-        return [&, rank](tbccl::Communicator &c) {
+        return [&, rank](boltccl::Communicator &c) {
             cudaStream_t s;
             cu(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
-            tbccl::ExecutionContext ctx{tbccl::ExecutionContextKind::CudaStream, s};
+            boltccl::ExecutionContext ctx{boltccl::ExecutionContextKind::CudaStream, s};
             const auto init = rank == root ? src : std::vector<std::uint8_t>(bytes, 0xEE);
             if (kinds[rank] == Kind::Cuda)
             {
                 DevBuf d(bytes);
                 d.upload_async(init, s); // producer on `s`; no sync before broadcast
-                ok(c.broadcast({tbccl::MemoryKind::Cuda, d.p, bytes, 0}, root, ctx), "cuda broadcast");
+                ok(c.broadcast({boltccl::MemoryKind::Cuda, d.p, bytes, 0}, root, ctx), "cuda broadcast");
                 expect(d.download_on_other_stream() == src, "cuda rank result, rank=" + std::to_string(rank));
             }
             else
             {
                 auto h = init;
-                ok(c.broadcast({tbccl::MemoryKind::Host, h.data(), bytes, 0}, root), "host broadcast");
+                ok(c.broadcast({boltccl::MemoryKind::Host, h.data(), bytes, 0}, root), "host broadcast");
                 expect(h == src, "host rank result, rank=" + std::to_string(rank));
             }
             cudaStreamDestroy(s);
@@ -144,17 +144,17 @@ void all_gather_case(Kind k0, Kind k1, std::size_t bytes)
     std::cerr << "all_gather k0=" << int(k0) << " k1=" << int(k1) << " bytes=" << bytes << std::endl;
     const std::vector<std::uint8_t> in[2] = {pattern(bytes, 21), pattern(bytes, 42)};
     auto rank_fn = [&](std::size_t rank) {
-        return [&, rank](tbccl::Communicator &c) {
+        return [&, rank](boltccl::Communicator &c) {
             cudaStream_t s;
             cu(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
-            tbccl::ExecutionContext ctx{tbccl::ExecutionContextKind::CudaStream, s};
+            boltccl::ExecutionContext ctx{boltccl::ExecutionContextKind::CudaStream, s};
             if (kinds[rank] == Kind::Cuda)
             {
                 DevBuf din(bytes), o0(bytes), o1(bytes);
                 din.upload_async(in[rank], s);
-                std::vector<tbccl::BufferView> outs = {
-                    {tbccl::MemoryKind::Cuda, o0.p, bytes, 0}, {tbccl::MemoryKind::Cuda, o1.p, bytes, 0}};
-                ok(c.all_gather({tbccl::MemoryKind::Cuda, din.p, bytes, 0}, outs, ctx), "cuda all_gather");
+                std::vector<boltccl::BufferView> outs = {
+                    {boltccl::MemoryKind::Cuda, o0.p, bytes, 0}, {boltccl::MemoryKind::Cuda, o1.p, bytes, 0}};
+                ok(c.all_gather({boltccl::MemoryKind::Cuda, din.p, bytes, 0}, outs, ctx), "cuda all_gather");
                 expect(o0.download_on_other_stream() == in[0], "cuda outputs[0]");
                 expect(o1.download_on_other_stream() == in[1], "cuda outputs[1]");
             }
@@ -162,9 +162,9 @@ void all_gather_case(Kind k0, Kind k1, std::size_t bytes)
             {
                 auto h = in[rank];
                 std::vector<std::uint8_t> o0(bytes, 0xEE), o1(bytes, 0xEE);
-                std::vector<tbccl::BufferView> outs = {
-                    {tbccl::MemoryKind::Host, o0.data(), bytes, 0}, {tbccl::MemoryKind::Host, o1.data(), bytes, 0}};
-                ok(c.all_gather({tbccl::MemoryKind::Host, h.data(), bytes, 0}, outs), "host all_gather");
+                std::vector<boltccl::BufferView> outs = {
+                    {boltccl::MemoryKind::Host, o0.data(), bytes, 0}, {boltccl::MemoryKind::Host, o1.data(), bytes, 0}};
+                ok(c.all_gather({boltccl::MemoryKind::Host, h.data(), bytes, 0}, outs), "host all_gather");
                 expect(o0 == in[0] && o1 == in[1], "host outputs");
             }
             cudaStreamDestroy(s);
@@ -177,7 +177,7 @@ void all_gather_case(Kind k0, Kind k1, std::size_t bytes)
 
 int main(int argc, char **argv)
 {
-    tbccl::register_cuda_support();
+    boltccl::register_cuda_support();
     try
     {
         if (argc == 4 && std::string(argv[1]) == "ag")

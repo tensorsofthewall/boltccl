@@ -2,7 +2,7 @@
 
 ## Errors
 
-The C++ API throws `tbccl::Error` (derived from `std::runtime_error`), which carries an `ErrorCode`. `Work::error_code()` is the structured terminal result of an operation; `Work::error()` is its human-readable text, formatted as `tag: detail` (for example `invalid_argument: ...`, `unsupported: ...`, `protocol_mismatch: ...`, `transport_error: ...`, `peer_failure: ...`). Codes are chosen where the failure happens. The C layer maps codes, never message text.
+The C++ API throws `boltccl::Error` (derived from `std::runtime_error`), which carries an `ErrorCode`. `Work::error_code()` is the structured terminal result of an operation; `Work::error()` is its human-readable text, formatted as `tag: detail` (for example `invalid_argument: ...`, `unsupported: ...`, `protocol_mismatch: ...`, `transport_error: ...`, `peer_failure: ...`). Codes are chosen where the failure happens. The C layer maps codes, never message text.
 
 | `ErrorCode` | Meaning |
 |---|---|
@@ -17,7 +17,7 @@ The C++ API throws `tbccl::Error` (derived from `std::runtime_error`), which car
 | `ProtocolMismatch` | ranks disagree (communicator id, world size, wire version, collective descriptor) |
 | `ResourceExhausted` | an admission resource was unavailable |
 
-The C ABI result codes and their mapping are in [C ABI v1](../reference/c-abi.md).
+The C ABI result codes and their mapping are in [C ABI v2](../reference/c-abi.md).
 
 ## Which failures poison a communicator
 

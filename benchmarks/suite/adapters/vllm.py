@@ -1,12 +1,12 @@
-"""Integration of vLLM pipeline-parallel inference over vllm-tbccl (and single-node vLLM references) into the benchmark suite.
+"""Integration of vLLM pipeline-parallel inference over vllm-boltccl (and single-node vLLM references) into the benchmark suite.
 
-The suite never imports vLLM, PyTorch or vllm-tbccl. One workload point is one engine lifecycle: the adapter starts the API node (pipeline stage 0, node rank 0), the headless
+The suite never imports vLLM, PyTorch or vllm-boltccl. One workload point is one engine lifecycle: the adapter starts the API node (pipeline stage 0, node rank 0), the headless
 node (stage 1) when the point is a two-node pipeline, one passive sampler per host (resources, link counters, TCP connection census, engine liveness) and a client that runs the
-point's ordered phases against the API (the vllm-tbccl provider's ``client.py``). The runner owns every process: argument arrays only, one session per process, a lease/heartbeat on remote
+point's ordered phases against the API (the vllm-boltccl provider's ``client.py``). The runner owns every process: argument arrays only, one session per process, a lease/heartbeat on remote
 hosts, and bounded termination of everything it started on both hosts. vLLM's leader never notices a dead headless worker, so liveness is supervised from outside: the
 sampler of a host exits with a failure status when an engine process it saw disappears, and the runner fails the whole group on any nonzero exit.
 
-The client prints ``TBCCL_VLLM_BENCH`` summaries and the raw evidence (``TBCCL_VLLM_RAW`` per request timeline, ``TBCCL_VLLM_SCRAPE`` per server-metrics sample); the adapter parses only
+The client prints ``BOLTCCL_VLLM_BENCH`` summaries and the raw evidence (``BOLTCCL_VLLM_RAW`` per request timeline, ``BOLTCCL_VLLM_SCRAPE`` per server-metrics sample); the adapter parses only
 those contracts. Rank numbers of a point are the pipeline stages (rank 0 = node rank 0 = the API node); the ``reverse`` orientation swaps which host runs which stage and, with it, where
 the API and the client run. Further invocations (samplers, the client) are numbered after the ranks.
 
@@ -23,12 +23,12 @@ from pathlib import Path
 from .base import BenchmarkAdapter, Capabilities, Group, Invocation, ParseError, Parsed, timing
 from .core import PERCENTILE_LINEAR
 
-PREFIXES = {"bench": "TBCCL_VLLM_BENCH", "raw": "TBCCL_VLLM_RAW", "scrape": "TBCCL_VLLM_SCRAPE", "reference": "TBCCL_VLLM_REFERENCE", "sample": "TBCCL_VLLM_SAMPLE"}
+PREFIXES = {"bench": "BOLTCCL_VLLM_BENCH", "raw": "BOLTCCL_VLLM_RAW", "scrape": "BOLTCCL_VLLM_SCRAPE", "reference": "BOLTCCL_VLLM_REFERENCE", "sample": "BOLTCCL_VLLM_SAMPLE"}
 STAGE_DEVICES = ("cuda", "metal", "host")  # host = the CPU of that machine
 PAIRINGS = {("cuda", "metal"), ("metal", "cuda"), ("cuda", "host"), ("host", "cuda")}
 SINGLE = {"cuda", "metal", "host"}
 SUPPORTED_VLLM = "0.31.0"
-SUPPORTED_VLLM_TBCCL = "0.2.0"
+SUPPORTED_VLLM_BOLTCCL = "0.2.0"
 ACTIVATION_BYTES_PER_TOKEN_MIN = 1024 * 2  # Qwen3-0.6B hidden size x bf16: the least one boundary tensor can weigh per token
 FORBIDDEN_FALLBACKS = (r"backend=(nccl|gloo|mlx)", r"PyNcclCommunicator", r"vLLM is using nccl", r"NCCL version", r"mlx[^\n]*ring", r"ring[^\n]*backend")
 
@@ -39,7 +39,7 @@ SCENARIOS = {
     "vllm_throughput": ("vllm_throughput", ("closed_loop", "open_loop", "mixed"), "request and token throughput at a fixed concurrency or a fixed arrival rate"),
     "vllm_concurrency": ("vllm_concurrency", ("sweep",), "latency and throughput against closed-loop concurrency"),
     "vllm_pipeline": ("vllm_pipeline", ("order", "baseline", "diagnostic"), "pipeline stage order, single-node references and stage-level diagnostics"),
-    "vllm_backend": ("vllm_pipeline", ("pingpong",), "pipeline-boundary ping-pong through vllm-tbccl's own transport at vLLM's GroupCoordinator level, without a model"),
+    "vllm_backend": ("vllm_pipeline", ("pingpong",), "pipeline-boundary ping-pong through vllm-boltccl's own transport at vLLM's GroupCoordinator level, without a model"),
 }
 
 
@@ -75,10 +75,10 @@ class VllmPipeline(BenchmarkAdapter):
     def __init__(self, name):
         category, operations, description = SCENARIOS[name]
         self.caps = Capabilities(
-            name=name, category=category, description=f"vLLM {description} (vllm-tbccl {SUPPORTED_VLLM_TBCCL}, vLLM {SUPPORTED_VLLM}, Qwen3-0.6B)", executable="vllm", operations=operations,
+            name=name, category=category, description=f"vLLM {description} (vllm-boltccl {SUPPORTED_VLLM_BOLTCCL}, vLLM {SUPPORTED_VLLM}, Qwen3-0.6B)", executable="vllm", operations=operations,
             memory_backends=STAGE_DEVICES, min_ranks=1, max_ranks=2, executable_in_build=False, supports_warmup=False, supports_iterations=False, verification={op: "native" for op in operations},
             source_files=("<provider>/client.py", "<provider>/sampler.py", "benchmarks/suite/stream/metrics.py"),
-            notes="Framework benchmark, not a native TBCCL benchmark. payload_bytes is a placeholder (1): the workload is defined by options.phases (prompt tokens, output tokens, concurrency). "
+            notes="Framework benchmark, not a native BoltCCL benchmark. payload_bytes is a placeholder (1): the workload is defined by options.phases (prompt tokens, output tokens, concurrency). "
                   "Ranks are pipeline stages; rank_counts [1] runs a single-node reference with the stage-0 host. Needs per-host executables: vllm, vllm_python, vllm_bench_dir, vllm_model_dir "
                   "(and vllm_workload, vllm_reference on the API host).")
 
@@ -107,7 +107,7 @@ class VllmPipeline(BenchmarkAdapter):
         devices = tuple(r["memory_backend"] for r in point.ranks)
         if point.rank_count == 2 and devices not in PAIRINGS:
             point.skip_state = "unsupported"
-            return f"stage assignment {devices} is not a validated vllm-tbccl pairing (validated: CUDA with Metal in either order, CUDA with CPU; vllm-tbccl 0.2.0)"
+            return f"stage assignment {devices} is not a validated vllm-boltccl pairing (validated: CUDA with Metal in either order, CUDA with CPU; vllm-boltccl 0.2.0)"
         if point.rank_count == 1 and devices[0] not in SINGLE:
             point.skip_state = "unsupported"
             return f"unknown single-node device '{devices[0]}'"
@@ -151,7 +151,7 @@ class VllmPipeline(BenchmarkAdapter):
 
     def describe(self, point):
         return {"payload_semantics": "not applicable: the payload size is a placeholder; the workload is defined by prompt and output token counts in options.phases",
-                "backend": "vllm-tbccl" if point.rank_count == 2 else "vllm-single-node",
+                "backend": "vllm-boltccl" if point.rank_count == 2 else "vllm-single-node",
                 "timing_method": "client-side time.monotonic_ns() on the API host: submission time and the arrival time of every output-carrying server-sent event; per-request TTFT, TPOT, ITL and E2E are "
                                  "derived from the raw timelines (stream/metrics.py); timestamps of different hosts are never subtracted",
                 "completion_semantics": "TTFT = first output event; E2E = last output event; the request's token count is the server-reported usage, never the configured maximum"}
@@ -172,7 +172,7 @@ class VllmPipeline(BenchmarkAdapter):
         host = ctx.config.hosts[host_id]
         base = host.executables.get("vllm_bench_dir")
         if not base:
-            raise ParseError(f"host '{host.id}' needs executables.vllm_bench_dir (the vllm-tbccl provider directory, benchmarks/provider in that repository)")
+            raise ParseError(f"host '{host.id}' needs executables.vllm_bench_dir (the vllm-boltccl provider directory, benchmarks/provider in that repository)")
         return str(Path(base) / script)
 
     def _server_env(self, point, ctx, rank, spec, ports):
@@ -182,23 +182,23 @@ class VllmPipeline(BenchmarkAdapter):
         ip = ctx.rank_address(spec)
         env = {"VLLM_USE_V2_MODEL_RUNNER": "0", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "VLLM_NO_USAGE_STATS": "1", "DO_NOT_TRACK": "1"}
         if point.rank_count == 2:
-            env.update({"VLLM_TBCCL_ENABLE": "1", "TBCCL_LOCAL_ENDPOINT": f"{ip}:0", "VLLM_HOST_IP": ip})
+            env.update({"VLLM_BOLTCCL_ENABLE": "1", "BOLTCCL_LOCAL_ENDPOINT": f"{ip}:0", "VLLM_HOST_IP": ip})
             if device == "metal":
-                env["VLLM_TBCCL_BACKEND"] = "metal"
+                env["VLLM_BOLTCCL_BACKEND"] = "metal"
             elif device == "host":
-                env["VLLM_TBCCL_BACKEND"] = "torch"  # the CPU platform is owned by vllm-tbccl even where vllm-metal is installed
+                env["VLLM_BOLTCCL_BACKEND"] = "torch"  # the CPU platform is owned by vllm-boltccl even where vllm-metal is installed
         if device == "host":
             env["VLLM_CPU_KVCACHE_SPACE"] = str(o.get("cpu_kvcache_gib", 4))
         trace = o.get("trace")
         if trace:
             work = host.executables.get("vllm_work_dir") or "/tmp"
             tdir = f"{work}/trace-{point.point_id}"
-            env.update({"VLLM_TBCCL_TRACE": "1", "VLLM_TBCCL_TRACE_FILE": f"{tdir}/tbccl", "VLLM_TBCCL_TRACE_PERIOD_S": "2", "TBCCL_B5_TRACE_DIR": tdir,
+            env.update({"VLLM_BOLTCCL_TRACE": "1", "VLLM_BOLTCCL_TRACE_FILE": f"{tdir}/boltccl", "VLLM_BOLTCCL_TRACE_PERIOD_S": "2", "BOLTCCL_B5_TRACE_DIR": tdir,
                         "PYTHONPATH": self._bench_script(ctx, spec["host"], "trace_hook")})
             if trace in ("steps", "full"):
-                env["VLLM_TBCCL_TRACE_STEPS"] = "1"
+                env["VLLM_BOLTCCL_TRACE_STEPS"] = "1"
             if trace == "full":
-                env["VLLM_TBCCL_CHECKSUM"] = "1"
+                env["VLLM_BOLTCCL_CHECKSUM"] = "1"
         env.update({str(k): str(v) for k, v in (o.get("server_env") or {}).items()})
         return env
 
@@ -380,7 +380,7 @@ class VllmPipeline(BenchmarkAdapter):
         return {"files": files, "records": per_phase}
 
     def _transport_evidence(self, point, logs, sampler_invs, outcome):
-        """Prove TBCCL carried the pipeline: backend lines of both workers, no fallback marker, TCP connections between the two link addresses, traffic on the data interface."""
+        """Prove BoltCCL carried the pipeline: backend lines of both workers, no fallback marker, TCP connections between the two link addresses, traffic on the data interface."""
         ev = {"pipeline": point.rank_count == 2, "hosts": {}, "findings": []}
         for rank, text in logs.items():
             host = point.ranks[rank]["host"]
@@ -395,17 +395,17 @@ class VllmPipeline(BenchmarkAdapter):
             if not e["vllm_versions"]:
                 raise ParseError(f"the vLLM version of {host} could not be read from its log")
             if any(not v.startswith(SUPPORTED_VLLM) for v in e["vllm_versions"]):
-                raise ParseError(f"vLLM {e['vllm_versions']} on {host}: only {SUPPORTED_VLLM} is validated with vllm-tbccl {SUPPORTED_VLLM_TBCCL}")
+                raise ParseError(f"vLLM {e['vllm_versions']} on {host}: only {SUPPORTED_VLLM} is validated with vllm-boltccl {SUPPORTED_VLLM_BOLTCCL}")
         if point.rank_count == 2:
             for host, e in ev["hosts"].items():
-                if any(d["backend"] != "tbccl" for d in e["distributed_init"] if d["world_size"] == 2):
-                    raise ParseError(f"transport fallback: {host} initialised a two-rank group with a backend other than tbccl")
-                if not any(d["backend"] == "tbccl" and d["world_size"] == 2 for d in e["distributed_init"]):
-                    raise ParseError(f"transport not proven: no 'world_size=2 ... backend=tbccl' line in the log of {host}")
+                if any(d["backend"] != "boltccl" for d in e["distributed_init"] if d["world_size"] == 2):
+                    raise ParseError(f"transport fallback: {host} initialised a two-rank group with a backend other than boltccl")
+                if not any(d["backend"] == "boltccl" and d["world_size"] == 2 for d in e["distributed_init"]):
+                    raise ParseError(f"transport not proven: no 'world_size=2 ... backend=boltccl' line in the log of {host}")
                 if e["fallback_markers"]:
                     raise ParseError(f"transport fallback marker(s) in the log of {host}: {e['fallback_markers']}")
-                if e["device"] == "metal" and not (e["pipeline_transport_class"] or "").endswith("TBCCLMetalPipelineTransport"):
-                    raise ParseError(f"the Metal stage on {host} did not report the TBCCL pipeline transport seam")
+                if e["device"] == "metal" and not (e["pipeline_transport_class"] or "").endswith("BoltCCLMetalPipelineTransport"):
+                    raise ParseError(f"the Metal stage on {host} did not report the BoltCCL pipeline transport seam")
         samples = self._samples(sampler_invs, outcome)
         ev["samples"] = samples
         if point.rank_count == 2:
@@ -495,7 +495,7 @@ class VllmPipeline(BenchmarkAdapter):
         extra = {"inference": {"primary": primary, "phases": {n: _public(b) for n, b in phases.items()}, "distributions_s": dists, "transport_evidence": evidence,
                                "raw_files": raw["files"], "placement": {"api_host": point.ranks[0]["host"], "client_host": (point.ranks[-1]["host"] if point.options.get("client_host") == "other" and point.rank_count == 2 else point.ranks[0]["host"]), "stages": [{"stage": i, "host": r["host"], "device": r["memory_backend"]}
                                                                                                                                                        for i, r in enumerate(point.ranks)]}}}
-        warnings = ["client-observed latencies include the HTTP/SSE path on the API host; they are not native TBCCL transfer latencies",
+        warnings = ["client-observed latencies include the HTTP/SSE path on the API host; they are not native BoltCCL transfer latencies",
                     "the primary statistic pools the raw observations of the primary phase; percentiles with too few observations are withheld in the distributions"]
         warnings += [f"{n}: {p}" for n, b in phases.items() for p in b.get("problems", [])]
         gated = [n for n, b in phases.items() if b.get("check") or b.get("cancel")]
@@ -509,8 +509,8 @@ class VllmPipeline(BenchmarkAdapter):
 
 class VllmBackend(VllmPipeline):
     """The transport of a vLLM pipeline boundary on its own: ``pg_pingpong.py`` on both ranks (rank 0 on the first configured host), the CUDA and CPU stages only (the Metal boundary
-    uses a different transport class and codec). It uses vLLM's GroupCoordinator and vllm-tbccl's bundled backend, so it measures what the engine's boundary exchange costs without any
-    compute, scheduler or API; it is not the native TBCCL benchmark and is never merged with it."""
+    uses a different transport class and codec). It uses vLLM's GroupCoordinator and vllm-boltccl's bundled backend, so it measures what the engine's boundary exchange costs without any
+    compute, scheduler or API; it is not the native BoltCCL benchmark and is never merged with it."""
     PAIRS = {("cuda", "host"), ("host", "cuda")}
 
     def validate_workload(self, workload, operations):
@@ -536,7 +536,7 @@ class VllmBackend(VllmPipeline):
 
     def describe(self, point):
         return {"payload_semantics": "bf16 hidden_states + residual of [tokens, 1024] per direction (the Qwen3-0.6B stage boundary), sent with GroupCoordinator.send_tensor_dict",
-                "backend": "vllm-tbccl-groupcoordinator",
+                "backend": "vllm-boltccl-groupcoordinator",
                 "timing_method": "rank 0 perf_counter_ns around send_tensor_dict plus recv_tensor_dict of the echoed dict; raw round trips kept; the round trip of the whole exchange (several point-to-point messages) is the measurement, not a one-way time",
                 "completion_semantics": "the echoed tensor dict was received and (first iteration and last) compared with the sent values"}
 
@@ -546,10 +546,10 @@ class VllmBackend(VllmPipeline):
         invs = []
         for rank, spec in enumerate(point.ranks):
             device = spec["memory_backend"]
-            env = {"VLLM_USE_V2_MODEL_RUNNER": "0", "HF_HUB_OFFLINE": "1", "VLLM_NO_USAGE_STATS": "1", "VLLM_TBCCL_ENABLE": "1", "VLLM_HOST_IP": ctx.rank_address(spec),
-                   "TBCCL_LOCAL_ENDPOINT": f"{ctx.rank_address(spec)}:0", "VLLM_TBCCL_PLATFORM": "cuda" if device == "cuda" else "cpu"}
+            env = {"VLLM_USE_V2_MODEL_RUNNER": "0", "HF_HUB_OFFLINE": "1", "VLLM_NO_USAGE_STATS": "1", "VLLM_BOLTCCL_ENABLE": "1", "VLLM_HOST_IP": ctx.rank_address(spec),
+                   "BOLTCCL_LOCAL_ENDPOINT": f"{ctx.rank_address(spec)}:0", "VLLM_BOLTCCL_PLATFORM": "cuda" if device == "cuda" else "cpu"}
             if device == "host":
-                env["VLLM_TBCCL_BACKEND"] = "torch"
+                env["VLLM_BOLTCCL_BACKEND"] = "torch"
             argv = [self._tool(ctx, "vllm_python", spec["host"], device), self._bench_script(ctx, spec["host"], "pg_pingpong.py"), "--rank", str(rank), "--init", f"tcp://{leader_ip}:{ports[0]}",
                     "--tokens", ",".join(str(t) for t in o["tokens"]), "--warmup", str(o.get("warmup", 50)), "--iterations", str(o.get("iterations", 300))]
             invs.append(Invocation(rank, "rank0" if rank == 0 else "rank1", spec["host"], argv, env=env, wait_for_port=ports[0] if rank == 1 else None, listens_on=ports[0] if rank == 0 else None))
@@ -558,9 +558,9 @@ class VllmBackend(VllmPipeline):
     def parse(self, point, group, outcome):
         got = {}
         for rank in (0, 1):
-            lines = _lines(outcome.stdout[rank], "TBCCL_VLLM_PG")
+            lines = _lines(outcome.stdout[rank], "BOLTCCL_VLLM_PG")
             if len(lines) != 1:
-                raise ParseError(f"rank {rank} printed {len(lines)} TBCCL_VLLM_PG lines, expected exactly one")
+                raise ParseError(f"rank {rank} printed {len(lines)} BOLTCCL_VLLM_PG lines, expected exactly one")
             got[rank] = lines[0]
         addrs = {a for inv in group.invocations for a in (inv.env.get("VLLM_HOST_IP"),) if a}
         for rank in (0, 1):
@@ -568,10 +568,10 @@ class VllmBackend(VllmPipeline):
             want = {"cuda": "cuda", "host": "cpu"}[point.ranks[rank]["memory_backend"]]
             if not d["device"].startswith(want):
                 raise ParseError(f"rank {rank} ran on '{d['device']}', the configuration asked for '{want}'")
-            if d["communicator"] != "TBCCLDeviceCommunicator" or d["dist_backend"] != "tbccl":
-                raise ParseError(f"rank {rank} did not use the tbccl backend ({d['communicator']}, {d['dist_backend']})")
-            if not (d["tbccl_ops"].get("send") or d["tbccl_ops"].get("recv")):
-                raise ParseError(f"rank {rank}: no tensor moved through ProcessGroupTBCCL")
+            if d["communicator"] != "BoltCCLDeviceCommunicator" or d["dist_backend"] != "boltccl":
+                raise ParseError(f"rank {rank} did not use the boltccl backend ({d['communicator']}, {d['dist_backend']})")
+            if not (d["boltccl_ops"].get("send") or d["boltccl_ops"].get("recv")):
+                raise ParseError(f"rank {rank}: no tensor moved through ProcessGroupBOLTCCL")
             conns = d.get("connections")
             if not conns:
                 raise ParseError(f"rank {rank} could not list its TCP connections; the data path cannot be verified")
@@ -590,8 +590,8 @@ class VllmBackend(VllmPipeline):
         tm = timing(f"vllm_boundary_round_trip_{primary['tokens']}tok", stats, "computed", "median", percentile_method=PERCENTILE_LINEAR, sample_count=len(primary["samples_us"]), samples=primary["samples_us"])
         extra = {"inference": {"boundary": {str(x["tokens"]): {"bytes_per_direction": x["bytes_per_direction"], "rtt_us": x["rtt_us"]} for x in sizes},
                                "devices": [got[0]["device"], got[1]["device"]], "platforms": [got[0]["platform"], got[1]["platform"]], "torch": [got[0]["torch"], got[1]["torch"]],
-                               "tbccl_ops": [got[0]["tbccl_ops"], got[1]["tbccl_ops"]], "connections": [got[0]["connections"], got[1]["connections"]]}}
-        warnings = ["a round trip includes both directions' control message, tensors and receive handling; it is not a native TBCCL transfer time"]
+                               "boltccl_ops": [got[0]["boltccl_ops"], got[1]["boltccl_ops"]], "connections": [got[0]["connections"], got[1]["connections"]]}}
+        warnings = ["a round trip includes both directions' control message, tensors and receive handling; it is not a native BoltCCL transfer time"]
         ver = {"status": "passed", "method": "the echoed tensor dict compared element by element on rank 0, and the first received dict on rank 1", "details": f"{len(sizes)} sizes verified"}
         return Parsed({"timing": tm, "extra": extra, "throughput": [], "warnings": warnings}, ver, configuration_extra={"inference": {"tokens": [x["tokens"] for x in sizes], "hidden": got[0]["hidden"],
                                                                                                                                  "stage_devices": [r["memory_backend"] for r in point.ranks]}})

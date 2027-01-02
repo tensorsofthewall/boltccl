@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Find your symptom, check the likely cause with the diagnostic command, apply the fix. Start with [diagnostics](diagnostics.md) (`tbccl-info` on every machine). The full list of error messages is in the [error reference](../reference/errors.md).
+Find your symptom, check the likely cause with the diagnostic command, apply the fix. Start with [diagnostics](diagnostics.md) (`boltccl-info` on every machine). The full list of error messages is in the [error reference](../reference/errors.md).
 
 ## Start here
 
@@ -13,11 +13,11 @@ Each step is marked **Observe** (it reads state; nothing starts, stops or change
 
 | Step | Question | Check | If it fails |
 |---|---|---|---|
-| 1 | Which versions are installed? | **Observe:** `tbccl-info --json` on **every** machine (the wire protocol must be equal) | [Diagnostics](diagnostics.md); [Bootstrap](#bootstrap) for `protocol_mismatch` |
-| 2 | Is the device or backend you need present? | **Observe:** `tbccl-info` lists the providers (`cuda`, `metal_shared`) | [Installing and linking](#installing-and-linking) |
+| 1 | Which versions are installed? | **Observe:** `boltccl-info --json` on **every** machine (the wire protocol must be equal) | [Diagnostics](diagnostics.md); [Bootstrap](#bootstrap) for `protocol_mismatch` |
+| 2 | Is the device or backend you need present? | **Observe:** `boltccl-info` lists the providers (`cuda`, `metal_shared`) | [Installing and linking](#installing-and-linking) |
 | 3 | Is the link ready? | **Observe:** `python3 thunderbolt_link_doctor.py --peer <peer-link-address>` (with `--peer` it also sends a ping and opens one TCP connection to the peer, and changes nothing; [how to get it](thunderbolt-troubleshooting.md)) | [Thunderbolt link troubleshooting](thunderbolt-troubleshooting.md) |
 | 4 | Do the ranks agree on who is who? | **Observe:** read the rank, world size and communicator id that your launcher gives each rank | [Bootstrap](#bootstrap) |
-| 5 | Does the transport come up? | **Action:** set `TBCCL_TRACE=1` on every rank and start them again (more logging, nothing else changes); look for a `timeout:` within `bootstrap_timeout` | [Bootstrap](#bootstrap), [ping works but the ranks time out](#ping-works-but-the-ranks-time-out) |
+| 5 | Does the transport come up? | **Action:** set `BOLTCCL_TRACE=1` on every rank and start them again (more logging, nothing else changes); look for a `timeout:` within `bootstrap_timeout` | [Bootstrap](#bootstrap), [ping works but the ranks time out](#ping-works-but-the-ranks-time-out) |
 | 6 | Does the collective run? | **Observe:** the same collectives, sizes and order on every rank | [Collectives](#collectives) |
 | 7 | Did a failure leave something behind? | **Observe:** `ss -ltnp` (Linux) or `lsof -nP -iTCP -sTCP:LISTEN` (macOS) for stale listeners | [After a failure](#after-a-failure) |
 | 8 | Is it only slow? | **Observe:** the benchmark methodology | [Performance looks wrong](#performance-looks-wrong) |
@@ -30,8 +30,8 @@ Each step is marked **Observe** (it reads state; nothing starts, stops or change
 
 | You see | Go to |
 |---|---|
-| the build or link fails; `find_package(TBCCL)` fails | [Installing and linking](#installing-and-linking) |
-| `protocol_mismatch ... wire protocol` | [Bootstrap](#bootstrap); every rank and adapter must be built against the same TBCCL ([versioning](../reference/versioning.md)) |
+| the build or link fails; `find_package(BoltCCL)` fails | [Installing and linking](#installing-and-linking) |
+| `protocol_mismatch ... wire protocol` | [Bootstrap](#bootstrap); every rank and adapter must be built against the same BoltCCL ([versioning](../reference/versioning.md)) |
 | `timeout: ... waiting for the connection(s)` | [Bootstrap](#bootstrap) |
 | ping works, but the ranks time out | [Ping works but the ranks time out](#ping-works-but-the-ranks-time-out) |
 | no interface, no carrier or no address on the link | [Thunderbolt link troubleshooting](thunderbolt-troubleshooting.md) |
@@ -50,31 +50,31 @@ Many failures seen while using BoltCCL are not caused by BoltCCL. Decide from th
 
 | Layer | What it looks like | What to do |
 |---|---|---|
-| Native TBCCL | a message that starts with a result tag (`protocol_mismatch:`, `timeout:`, `unsupported:`, ...; [errors](../reference/errors.md)) | this guide; report with `tbccl-info --json` |
+| Native BoltCCL | a message that starts with a result tag (`protocol_mismatch:`, `timeout:`, `unsupported:`, ...; [errors](../reference/errors.md)) | this guide; report with `boltccl-info --json` |
 | An adapter | a message that starts with `torch-boltccl:`, a vLLM or Exo placement error naming the adapter | the adapter's own troubleshooting guide ([torch-boltccl](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/guides/troubleshooting.html), [vllm-boltccl](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/guides/troubleshooting.html), [exo-boltccl](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/guides/troubleshooting.html)) |
-| PyTorch, vLLM, Exo, MLX | scheduling, executor, model or discovery behavior with no TBCCL frame in the stack | the framework's own project; the adapter guides name the known upstream behaviors |
+| PyTorch, vLLM, Exo, MLX | scheduling, executor, model or discovery behavior with no BoltCCL frame in the stack | the framework's own project; the adapter guides name the known upstream behaviors |
 | Operating system | a prompt or block (macOS Local Network, firewall), a port in use, permissions | [Thunderbolt link troubleshooting](thunderbolt-troubleshooting.md) entries 9 and 10; change settings yourself; the link doctor never does |
 | Network configuration | wrong subnet, traffic leaving by Wi-Fi, an MTU that differs between the ends | entries 5 to 8 of the same guide |
-| External dependencies | the CUDA driver or toolkit, Xcode, a compiler | their own installation notes; `tbccl-info` shows what was found |
+| External dependencies | the CUDA driver or toolkit, Xcode, a compiler | their own installation notes; `boltccl-info` shows what was found |
 ```
 
 ## Installing and linking
 
 | Symptom | Likely cause | Diagnostic | Fix |
 |---|---|---|---|
-| `find_package(TBCCL)` cannot find the package | the prefix is not on CMake's search path | `cmake -LA . \| grep TBCCL_DIR` | pass `-DCMAKE_PREFIX_PATH=<extracted archive or install prefix>` |
-| link errors such as `undefined reference to operator delete`, `__cxa_throw`, `std::string` when linking a **C** program with pkg-config | the static libraries use the C++ runtime and `tbccl.pc` does not name it | `pkg-config --libs tbccl` | add `-lstdc++` (Linux) or `-lc++` (macOS), or link through CMake, which adds it |
-| undefined `cudaEvent...`, `cudaStream...` when using the CUDA archive with pkg-config | the CUDA runtime is not on the link line | `tbccl-info` shows `cuda` | add `-L<cuda>/lib64 -lcudart`, or use CMake, which finds the CUDA Toolkit |
-| `tbccl-info` shows no `cuda` provider on a CUDA machine | you installed the host-only archive or a host-only source build | `tbccl-info --json` | use `tbccl-<version>-linux-x86_64-cuda13.tar.gz` or build with `-DTBCCL_ENABLE_CUDA=ON` |
-| `unsupported:` when moving a CUDA buffer | CUDA support was not registered in this process | check the build and that you called `tbcclRegisterCudaSupport()` (C) / `tbccl::register_cuda_support()` (C++) once | register once before creating the communicator |
+| `find_package(BoltCCL)` cannot find the package | the prefix is not on CMake's search path | `cmake -LA . \| grep BoltCCL_DIR` | pass `-DCMAKE_PREFIX_PATH=<extracted archive or install prefix>` |
+| link errors such as `undefined reference to operator delete`, `__cxa_throw`, `std::string` when linking a **C** program with pkg-config | the static libraries use the C++ runtime and `boltccl.pc` does not name it | `pkg-config --libs boltccl` | add `-lstdc++` (Linux) or `-lc++` (macOS), or link through CMake, which adds it |
+| undefined `cudaEvent...`, `cudaStream...` when using the CUDA archive with pkg-config | the CUDA runtime is not on the link line | `boltccl-info` shows `cuda` | add `-L<cuda>/lib64 -lcudart`, or use CMake, which finds the CUDA Toolkit |
+| `boltccl-info` shows no `cuda` provider on a CUDA machine | you installed the host-only archive or a host-only source build | `boltccl-info --json` | use `boltccl-<version>-linux-x86_64-cuda13.tar.gz` or build with `-DBOLTCCL_ENABLE_CUDA=ON` |
+| `unsupported:` when moving a CUDA buffer | CUDA support was not registered in this process | check the build and that you called `boltcclRegisterCudaSupport()` (C) / `boltccl::register_cuda_support()` (C++) once | register once before creating the communicator |
 
 ## Bootstrap
 
 | Symptom | Likely cause | Diagnostic | Fix |
 |---|---|---|---|
-| `protocol_mismatch: ... wire protocol ...` | two ranks, or a rank and an adapter, were built against different BoltCCL wire protocols (3 versus 4) | `tbccl-info --json` on each machine; the adapter's `info` command | rebuild or reinstall every rank and adapter against the same BoltCCL ([versioning](../reference/versioning.md)); wire 3 and wire 4 cannot interoperate |
+| `protocol_mismatch: ... wire protocol ...` | two ranks, or a rank and an adapter, were built against different BoltCCL wire protocols (3 versus 4) | `boltccl-info --json` on each machine; the adapter's `info` command | rebuild or reinstall every rank and adapter against the same BoltCCL ([versioning](../reference/versioning.md)); wire 3 and wire 4 cannot interoperate |
 | `protocol_mismatch: ... communicator` / `duplicate rank` / `rank outside the world` | ranks got different communicator ids, the same rank twice, or a wrong world size | print the id, rank and world size on each rank | share one communicator id and give each process a unique rank |
-| `timeout: ... waiting for the connection(s)` | a peer never connected, or only some connections arrived | `ping`, `ss -ltn` on the peer, `TBCCL_TRACE=1` | start every rank; fix the advertised address; free the control and data ports |
+| `timeout: ... waiting for the connection(s)` | a peer never connected, or only some connections arrived | `ping`, `ss -ltn` on the peer, `BOLTCCL_TRACE=1` | start every rank; fix the advertised address; free the control and data ports |
 | address already in use | a stale process, or the data port (control port + 1000) is taken | `ss -ltnp \| grep <port>` | stop the stale process or pick other ports (port 0 lets the kernel choose when you publish the actual endpoints) |
 | macOS rank times out while Linux is fine and ping works | Local Network permission, the application firewall, or a `nohup` job outside a live session | the [Thunderbolt link guide](thunderbolt-link.md) | approve the permission locally, allow the application, keep Mac ranks in a live SSH session or `tmux`. Do not script firewall changes |
 
@@ -85,7 +85,7 @@ Bootstrap is bounded: it fails with one of these errors within `bootstrap_timeou
 | Symptom | Likely cause | Diagnostic | Fix |
 |---|---|---|---|
 | a collective hangs or corrupts data at world size 2 | ranks disagree on count or size; the two-rank path has no descriptor check | compare the arguments on both ranks | make every rank issue the same collectives with the same sizes, in the same order |
-| `protocol_mismatch:` from a collective at world size 3 or more | ranks issued different collectives or different arguments | `TBCCL_TRACE=1` on all ranks | issue the same collectives in the same order |
+| `protocol_mismatch:` from a collective at world size 3 or more | ranks issued different collectives or different arguments | `BOLTCCL_TRACE=1` on all ranks | issue the same collectives in the same order |
 | `unsupported:` naming a rank | that rank's memory kind or datatype cannot do the reduction (for example Float16 at world size above 2, or Int8 in Metal shared memory) | [platform capabilities](../reference/platform-capabilities.md) | use a supported datatype or world size |
 | `unsupported: out-of-place all_reduce ... Cuda` | CUDA `all_reduce` needs the same buffer for send and receive | the call site | pass the same view for both |
 
@@ -121,4 +121,4 @@ Check the [benchmark methodology](../development/benchmark-methodology.md): neve
 
 ## When to ask for help
 
-Escalate when the checks above isolate the layer and the layer is BoltCCL, or when you cannot isolate it. Collect `tbccl-info --json` from every machine, the exact error text, `python3 tools/collect_diagnostics.py` output (it reports versions and interface names, never your files or secrets, and uploads nothing) and what each rank was doing. See [diagnostics](diagnostics.md) and [getting help](../project/getting-help.md). Security problems follow the [security policy](../project/security-policy.md).
+Escalate when the checks above isolate the layer and the layer is BoltCCL, or when you cannot isolate it. Collect `boltccl-info --json` from every machine, the exact error text, `python3 tools/collect_diagnostics.py` output (it reports versions and interface names, never your files or secrets, and uploads nothing) and what each rank was doing. See [diagnostics](diagnostics.md) and [getting help](../project/getting-help.md). Security problems follow the [security policy](../project/security-policy.md).

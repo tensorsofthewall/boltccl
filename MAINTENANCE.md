@@ -1,6 +1,6 @@
 # Maintenance policy
 
-This is the maintenance policy of the BoltCCL ecosystem: [tbccl](https://github.com/tensorsofthewall/boltccl), [torch-boltccl](https://github.com/tensorsofthewall/torch-boltccl), [vllm-boltccl](https://github.com/tensorsofthewall/vllm-boltccl) and [exo-boltccl](https://github.com/tensorsofthewall/exo-boltccl), and the two framework forks they pin. It lives here, in the runtime repository, and the three adapters keep a short `MAINTENANCE.md` that links to it and records what is specific to them. The versioning rules are in [VERSIONING.md](https://boltccl.tensorsofthewall.com/en/latest/project/release-versioning.html); the release procedure is in [RELEASE.md](https://boltccl.tensorsofthewall.com/en/latest/development/release-process.html). The current stable versions and pins are in [`release/ecosystem.json`](https://github.com/tensorsofthewall/boltccl/blob/main/release/ecosystem.json), rendered as the [ecosystem page](https://boltccl.tensorsofthewall.com/en/latest/project/ecosystem.html).
+This is the maintenance policy of the BoltCCL ecosystem: [boltccl](https://github.com/tensorsofthewall/boltccl), [torch-boltccl](https://github.com/tensorsofthewall/torch-boltccl), [vllm-boltccl](https://github.com/tensorsofthewall/vllm-boltccl) and [exo-boltccl](https://github.com/tensorsofthewall/exo-boltccl), and the two framework forks they pin. It lives here, in the runtime repository, and the three adapters keep a short `MAINTENANCE.md` that links to it and records what is specific to them. The versioning rules are in [VERSIONING.md](https://boltccl.tensorsofthewall.com/en/latest/project/release-versioning.html); the release procedure is in [RELEASE.md](https://boltccl.tensorsofthewall.com/en/latest/development/release-process.html). The current stable versions and pins are in [`release/ecosystem.json`](https://github.com/tensorsofthewall/boltccl/blob/main/release/ecosystem.json), rendered as the [ecosystem page](https://boltccl.tensorsofthewall.com/en/latest/project/ecosystem.html).
 
 ## Supported release
 
@@ -23,7 +23,7 @@ A release tag (`vX.Y.Z`, `vX.Y.ZrcN`) and a framework integration tag are never 
 Two kinds of authority are kept apart, in the code and in every diagnostic:
 
 - **Release pin integrity** (release-specific): the adapter's `compatibility.json` plus the immutable framework repository, tag and SHA, the reference-patch provenance and the adapter's own documentation. A malformed manifest, a missing tag, a tag that resolves to another commit, a provenance mismatch or a document that disagrees with the manifest is an INTEGRITY FAILURE in every release state.
-- **Current-ecosystem consistency** (current): the adapter against `release/ecosystem.json` on `main` of tbccl. For the version the ecosystem file publishes as current and the manifest marks `released`, a disagreement is an INTEGRITY FAILURE, because the public state contradicts itself. For an unreleased candidate (or an older release) it is a WARNING, "the current ecosystem manifest has not yet been updated for this candidate": the candidate's own immutable pin stays authoritative, so a new candidate that needs a new framework pin can be preflighted while `main` still correctly describes the old stable. An unreachable or unreadable ecosystem file is also a WARNING, never an integrity verdict. A coordinated release can compare against a candidate file or ref with `check_framework_pin.py --ecosystem-file <path>` or `--ecosystem-ref <git-ref>`.
+- **Current-ecosystem consistency** (current): the adapter against `release/ecosystem.json` on `main` of boltccl. For the version the ecosystem file publishes as current and the manifest marks `released`, a disagreement is an INTEGRITY FAILURE, because the public state contradicts itself. For an unreleased candidate (or an older release) it is a WARNING, "the current ecosystem manifest has not yet been updated for this candidate": the candidate's own immutable pin stays authoritative, so a new candidate that needs a new framework pin can be preflighted while `main` still correctly describes the old stable. An unreachable or unreadable ecosystem file is also a WARNING, never an integrity verdict. A coordinated release can compare against a candidate file or ref with `check_framework_pin.py --ecosystem-file <path>` or `--ecosystem-ref <git-ref>`.
 
 ## Framework fork pins
 
@@ -106,7 +106,7 @@ Documentation built from a release tag (the `vX.Y.Z` and `stable` versions on Re
 
 ## Reporting a problem
 
-Use the issue templates. `tools/collect_diagnostics.py` prints a short environment report (versions, interface names and MTU, environment variable names, `tbccl-info`) that does not read prompts, files, tokens or the environment's values; review it before posting.
+Use the issue templates. `tools/collect_diagnostics.py` prints a short environment report (versions, interface names and MTU, environment variable names, `boltccl-info`) that does not read prompts, files, tokens or the environment's values; review it before posting.
 
 ## Actions in workflows
 

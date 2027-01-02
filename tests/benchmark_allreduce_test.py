@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tools/benchmark_allreduce.py: report structure and statistics (always), and a real two-rank loopback run when an installed torch-tbccl can be imported."""
+"""tools/benchmark_allreduce.py: report structure and statistics (always), and a real two-rank loopback run when an installed torch-boltccl can be imported."""
 import importlib.util
 import json
 import subprocess
@@ -24,7 +24,7 @@ class Report(unittest.TestCase):
     def test_report_records_what_a_reader_needs(self):
         env = bench.environment("gloo", "127.0.0.1", 2)
         report = bench.build_report(env, {"sizes": "1024"}, [], "label")
-        self.assertEqual(report["schema"], "tbccl-benchmark/1")
+        self.assertEqual(report["schema"], "boltccl-benchmark/1")
         for key in ("python", "platform", "backend", "world_size", "master_addr_is_loopback"):
             self.assertIn(key, report["environment"])
         self.assertTrue(report["environment"]["master_addr_is_loopback"])
@@ -38,12 +38,12 @@ class Report(unittest.TestCase):
         self.assertIn("--master-addr", r.stderr)
 
 
-def torch_tbccl_importable():
-    r = subprocess.run([sys.executable, "-c", "import torch, torch_tbccl"], capture_output=True)
+def torch_boltccl_importable():
+    r = subprocess.run([sys.executable, "-c", "import torch, torch_boltccl"], capture_output=True)
     return r.returncode == 0
 
 
-@unittest.skipUnless(torch_tbccl_importable(), "needs an environment with torch and torch-tbccl installed")
+@unittest.skipUnless(torch_boltccl_importable(), "needs an environment with torch and torch-boltccl installed")
 class LoopbackRun(unittest.TestCase):
     def test_two_ranks_write_a_verified_result(self):
         with tempfile.TemporaryDirectory() as d:
@@ -54,7 +54,7 @@ class LoopbackRun(unittest.TestCase):
             rep = json.loads(out.read_text())
             self.assertEqual([x["bytes"] for x in rep["results"]], [1024, 65536])
             self.assertTrue(all(x["verified"] for x in rep["results"]))
-            self.assertEqual(rep["environment"]["backend"], "tbccl")
+            self.assertEqual(rep["environment"]["backend"], "boltccl")
 
 
 if __name__ == "__main__":

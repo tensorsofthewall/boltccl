@@ -18,10 +18,10 @@
 // compute and the async worker's own CPU-side staging both compete for
 // CPU time on the same cores) of the two claims.
 
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/peer_capabilities.hpp>
-#include <tbccl/tcp.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/peer_capabilities.hpp>
+#include <boltccl/tcp.hpp>
+#include <boltccl/transport.hpp>
 
 #include "tensor/host_async_backend.hpp"
 
@@ -109,14 +109,14 @@ namespace
         }
     }
 
-    std::unique_ptr<tbccl::Connection> establish_connection(const Options &options)
+    std::unique_ptr<boltccl::Connection> establish_connection(const Options &options)
     {
         if (options.rank == 0)
         {
-            auto listener = tbccl::tcp_listen(options.peers[0].host, options.peers[0].port, {});
+            auto listener = boltccl::tcp_listen(options.peers[0].host, options.peers[0].port, {});
             return listener->accept();
         }
-        return tbccl::tcp_connect(options.peers[0].host, options.peers[0].port, {});
+        return boltccl::tcp_connect(options.peers[0].host, options.peers[0].port, {});
     }
 
     double elapsed_us(
@@ -130,20 +130,20 @@ namespace
     // `is_sender`) over `transport`/`worker`, waiting for all of them.
     // Returns the wall time for the whole batch.
     double run_comm_batch(
-        tbccl::TensorCommWorker &worker,
-        tbccl::Transport &transport,
+        boltccl::TensorCommWorker &worker,
+        boltccl::Transport &transport,
         bool is_sender,
-        const std::vector<std::unique_ptr<tbccl_bench::tensor::HostAsyncBackend>> &backends,
+        const std::vector<std::unique_ptr<boltccl_bench::tensor::HostAsyncBackend>> &backends,
         std::size_t bucket_bytes,
         std::uint64_t transfer_id_base)
     {
         const auto start = std::chrono::steady_clock::now();
-        std::vector<tbccl::TransferWork> works;
+        std::vector<boltccl::TransferWork> works;
         for (std::size_t i = 0; i < backends.size(); ++i)
         {
-            tbccl::TransferRequest request;
+            boltccl::TransferRequest request;
             request.transfer_id = transfer_id_base + i;
-            request.direction = is_sender ? tbccl::TransferDirection::Send : tbccl::TransferDirection::Recv;
+            request.direction = is_sender ? boltccl::TransferDirection::Send : boltccl::TransferDirection::Recv;
             request.backend = backends[i].get();
             request.transport = &transport;
             request.total_bytes = bucket_bytes;
@@ -171,21 +171,21 @@ int main(int argc, char **argv)
         const bool is_sender = (options.rank == options.source_rank);
 
         auto connection = establish_connection(options);
-        const auto local_caps = tbccl::local_capabilities();
-        const auto remote_caps = tbccl::exchange_capabilities(*connection, local_caps);
-        const auto negotiation = tbccl::negotiate(local_caps, remote_caps);
+        const auto local_caps = boltccl::local_capabilities();
+        const auto remote_caps = boltccl::exchange_capabilities(*connection, local_caps);
+        const auto negotiation = boltccl::negotiate(local_caps, remote_caps);
         if (!negotiation.ok)
         {
             throw std::runtime_error("negotiation failed: " + negotiation.failure_reason);
         }
-        tbccl::TcpTransport transport(std::move(connection));
+        boltccl::TcpTransport transport(std::move(connection));
 
         std::vector<std::vector<std::uint8_t>> buckets(options.bucket_count);
-        std::vector<std::unique_ptr<tbccl_bench::tensor::HostAsyncBackend>> backends;
+        std::vector<std::unique_ptr<boltccl_bench::tensor::HostAsyncBackend>> backends;
         for (auto &bucket : buckets)
         {
             bucket.assign(options.bucket_bytes, 0x11);
-            backends.push_back(std::make_unique<tbccl_bench::tensor::HostAsyncBackend>(
+            backends.push_back(std::make_unique<boltccl_bench::tensor::HostAsyncBackend>(
                 bucket.data(), bucket.size()));
         }
 
@@ -202,7 +202,7 @@ int main(int argc, char **argv)
         // compute (a fresh worker, single connection reused).
         double comm_only_us = 0;
         {
-            tbccl::TensorCommWorker worker(1, options.bucket_count + 1);
+            boltccl::TensorCommWorker worker(1, options.bucket_count + 1);
             comm_only_us = run_comm_batch(
                 worker, transport, is_sender, backends, options.bucket_bytes, 2000);
         }
@@ -216,7 +216,7 @@ int main(int argc, char **argv)
             {
                 for (auto &bucket : buckets) compute_bucket(bucket, options.compute_rounds);
             }
-            tbccl::TensorCommWorker worker(1, options.bucket_count + 1);
+            boltccl::TensorCommWorker worker(1, options.bucket_count + 1);
             run_comm_batch(worker, transport, is_sender, backends, options.bucket_bytes, 3000);
             const auto end = std::chrono::steady_clock::now();
             serial_us = elapsed_us(start, end);
@@ -229,17 +229,17 @@ int main(int argc, char **argv)
         double async_overlap_us = 0;
         {
             const auto start = std::chrono::steady_clock::now();
-            tbccl::TensorCommWorker worker(1, options.bucket_count + 1);
-            std::vector<tbccl::TransferWork> works;
+            boltccl::TensorCommWorker worker(1, options.bucket_count + 1);
+            std::vector<boltccl::TransferWork> works;
             for (std::size_t i = 0; i < options.bucket_count; ++i)
             {
                 if (is_sender)
                 {
                     compute_bucket(buckets[i], options.compute_rounds);
                 }
-                tbccl::TransferRequest request;
+                boltccl::TransferRequest request;
                 request.transfer_id = 4000 + i;
-                request.direction = is_sender ? tbccl::TransferDirection::Send : tbccl::TransferDirection::Recv;
+                request.direction = is_sender ? boltccl::TransferDirection::Send : boltccl::TransferDirection::Recv;
                 request.backend = backends[i].get();
                 request.transport = &transport;
                 request.total_bytes = options.bucket_bytes;

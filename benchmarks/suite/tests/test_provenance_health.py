@@ -19,16 +19,16 @@ from benchmarks.suite.tests.test_remote import two_host_config
 
 
 def fake_build(directory, version="0.6.0", wire="4", abi="1", name="tb_pingpong", build_type="Release", home=None):
-    """A directory that looks like a TBCCL build: an executable, tbccl-info and a CMakeCache."""
+    """A directory that looks like a BoltCCL build: an executable, boltccl-info and a CMakeCache."""
     directory.mkdir(parents=True, exist_ok=True)
     exe = directory / name
     exe.write_text("#!/bin/sh\nexit 0\n")
-    info = directory / "tbccl-info"
-    info.write_text(f"#!/bin/sh\ncat <<'EOF'\nTBCCL {version}\nPackage version:   {version}\nC ABI version:     {abi}\nWire protocol:     {wire}\nMemory providers:  host\nEOF\n")
+    info = directory / "boltccl-info"
+    info.write_text(f"#!/bin/sh\ncat <<'EOF'\nBOLTCCL {version}\nPackage version:   {version}\nC ABI version:     {abi}\nWire protocol:     {wire}\nMemory providers:  host\nEOF\n")
     for f in (exe, info):
         f.chmod(f.stat().st_mode | stat.S_IXUSR)
     (directory / "CMakeCache.txt").write_text(f"CMAKE_BUILD_TYPE:STRING={build_type}\nCMAKE_GENERATOR:INTERNAL=Ninja\nCMAKE_CXX_COMPILER:FILEPATH={shutil.which('c++') or '/usr/bin/c++'}\n"
-                                              "TBCCL_ENABLE_CUDA:BOOL=OFF\nTBCCL_ENABLE_METAL:BOOL=OFF\n" + (f"CMAKE_HOME_DIRECTORY:INTERNAL={home}\n" if home else ""))
+                                              "BOLTCCL_ENABLE_CUDA:BOOL=OFF\nBOLTCCL_ENABLE_METAL:BOOL=OFF\n" + (f"CMAKE_HOME_DIRECTORY:INTERNAL={home}\n" if home else ""))
     return exe
 
 
@@ -59,7 +59,7 @@ class BuildProvenance(SuiteTestCase):
         exe = fake_build(self.dir / "b")
         p = self.probe(exe)
         self.assertEqual((p["status"], p["build_commit"]), ("unverified", None))
-        self.assertEqual((p["build_type"], p["tbccl_package_version"], p["c_abi"], p["wire_protocol"]), ("Release", "0.6.0", "1", "4"))
+        self.assertEqual((p["build_type"], p["boltccl_package_version"], p["c_abi"], p["wire_protocol"]), ("Release", "0.6.0", "1", "4"))
         self.assertEqual(len(p["executable_sha256"]), 64)
         self.assertIn("provenance stamp", p["reason"])
         self.assertTrue(p["compiler"])
@@ -83,7 +83,7 @@ class BuildProvenance(SuiteTestCase):
         repo.mkdir()
         commit = repo_with_commit(repo)
         exe = self.built_from(repo)
-        path, stamp = provenance.stamp_build(self.dir / "b", repo, ["tb_pingpong", "tbccl-info"])
+        path, stamp = provenance.stamp_build(self.dir / "b", repo, ["tb_pingpong", "boltccl-info"])
         self.assertEqual(stamp["repository_commit"], commit)
         self.assertTrue(stamp["cmake_source_dir_matches_repository"])
         p = self.probe(exe)
@@ -119,10 +119,10 @@ class BuildProvenance(SuiteTestCase):
         repo_with_commit(repo)
         self.commit_src(repo)
         exe = fake_build(self.dir / "b", home=repo.resolve())
-        for f in (exe, self.dir / "b" / "tbccl-info"):
+        for f in (exe, self.dir / "b" / "boltccl-info"):
             os.utime(f, (time.time() - 1000, time.time() - 1000))
         (repo / "src" / "a.cpp").touch()  # a build input changed after the executables were produced
-        provenance.stamp_build(self.dir / "b", repo, ["tb_pingpong", "tbccl-info"])
+        provenance.stamp_build(self.dir / "b", repo, ["tb_pingpong", "boltccl-info"])
         p = self.probe(exe)
         self.assertEqual(p["status"], "unverified")
         self.assertIn("newer than the executables", p["reason"])
@@ -135,7 +135,7 @@ class BuildProvenance(SuiteTestCase):
         exe = self.built_from(repo)
         (repo / "src" / "a.cpp").write_text("modified")
         os.utime(repo / "src" / "a.cpp", (time.time() - 500, time.time() - 500))
-        provenance.stamp_build(self.dir / "b", repo, ["tb_pingpong", "tbccl-info"])
+        provenance.stamp_build(self.dir / "b", repo, ["tb_pingpong", "boltccl-info"])
         p = self.probe(exe)
         self.assertEqual(p["status"], "unverified")
         self.assertIn("uncommitted changes", p["reason"])
@@ -146,7 +146,7 @@ class BuildProvenance(SuiteTestCase):
         repo_with_commit(repo)
         exe = self.built_from(repo)
         (repo / "f").write_text("changed outside the build inputs")
-        provenance.stamp_build(self.dir / "b", repo, ["tb_pingpong", "tbccl-info"])
+        provenance.stamp_build(self.dir / "b", repo, ["tb_pingpong", "boltccl-info"])
         self.assertEqual(self.probe(exe)["status"], "stamped")
 
     def test_a_rebuilt_executable_no_longer_matches_its_stamp(self):
@@ -182,13 +182,13 @@ class BuildProvenance(SuiteTestCase):
         fake_build(self.dir / "b", version="1.2.3", wire="9")
         info = agent.cmake_cache_info(str(self.dir / "b"))
         self.assertEqual((info["build_type"], info["generator"], info["cuda_enabled"]), ("Release", "Ninja", "OFF"))
-        self.assertEqual(agent.tbccl_info(str(self.dir / "b" / "tbccl-info"))["wire_protocol"], "9")
+        self.assertEqual(agent.boltccl_info(str(self.dir / "b" / "boltccl-info"))["wire_protocol"], "9")
 
 
 class HostConsistency(SuiteTestCase):
     def per_host(self, a, b):
         def entry(v):
-            return {"executables": {"tb_pingpong": {"tbccl_package_version": v[0], "c_abi": v[1], "wire_protocol": v[2], "status": v[3], "reason": "r", "build_commit": v[4]}}, "error": None}
+            return {"executables": {"tb_pingpong": {"boltccl_package_version": v[0], "c_abi": v[1], "wire_protocol": v[2], "status": v[3], "reason": "r", "build_commit": v[4]}}, "error": None}
         return {"h1": entry(a), "h2": entry(b)}
 
     def test_different_versions_on_two_hosts_are_a_problem(self):

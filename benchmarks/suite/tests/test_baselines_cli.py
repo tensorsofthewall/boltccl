@@ -10,7 +10,7 @@ from pathlib import Path
 from benchmarks.suite.baselines import BASELINE_SCHEMA_VERSION, __main__ as cli, catalog
 
 STEADY = [15.40, 15.50, 15.60, 15.55, 15.45, 15.52]
-CASE = "exo.tpot.p128-o32.c1.MlxTbccl.mac>linux"
+CASE = "exo.tpot.p128-o32.c1.MlxBoltccl.mac>linux"
 
 
 def snapshot(observations, case_id=CASE, **over):
@@ -76,16 +76,16 @@ class Cli(unittest.TestCase):
 
     def test_compare_rejects_an_unsupported_catalog_version(self):
         stale = snapshot(STEADY)
-        stale["schema_version"] = "tbccl-bench-baseline/0"
+        stale["schema_version"] = "boltccl-bench-baseline/0"
         with self.assertRaises(Exception) as ctx:
             run("compare", self.write("base.json", stale), self.write("cand.json", snapshot(STEADY)))
-        self.assertIn("tbccl-bench-baseline/0", str(ctx.exception))
+        self.assertIn("boltccl-bench-baseline/0", str(ctx.exception))
 
     def test_compare_purpose_and_case_filter(self):
         ring = "exo.tpot.p128-o32.c1.MlxRing.mac>linux"
         base = snapshot(STEADY, case_id=ring)
         cand = snapshot([v * 1.5 for v in STEADY], case_id=ring)
-        cand["cases"][0]["backend"] = "MlxTbccl"
+        cand["cases"][0]["backend"] = "MlxBoltccl"
         code, out = run("compare", self.write("b.json", base), self.write("c.json", cand), "--purpose", "ab_transport", "--case", ring)
         self.assertIn("regression", out)
         self.assertIn("not protocol overhead", out)

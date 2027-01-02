@@ -15,8 +15,8 @@
 
 namespace
 {
-    using tbccl_bench::tensor::CudaChunkedAsyncBackend;
-    using tbccl_bench::tensor::CudaReduceBackend;
+    using boltccl_bench::tensor::CudaChunkedAsyncBackend;
+    using boltccl_bench::tensor::CudaReduceBackend;
 
     void expect(bool condition, const std::string &message)
     {
@@ -54,16 +54,16 @@ namespace
             expected[i] = local_values[i] + peer_values[i];
         }
 
-        tbccl_bench::tensor::cuda_copy_host_to_device(
+        boltccl_bench::tensor::cuda_copy_host_to_device(
             local_values.data(), backend.source_device_ptr(), bytes);
-        tbccl_bench::tensor::cuda_copy_host_to_device(
+        boltccl_bench::tensor::cuda_copy_host_to_device(
             peer_values.data(), backend.destination_device_ptr(), bytes);
 
         CudaReduceBackend reduce(backend, /*stream=*/nullptr);
-        reduce.reduce_sum(count, tbccl::DataType::Float32);
+        reduce.reduce_sum(count, boltccl::DataType::Float32);
 
         std::vector<float> result(count);
-        tbccl_bench::tensor::cuda_copy_device_to_host(
+        boltccl_bench::tensor::cuda_copy_device_to_host(
             backend.source_device_ptr(), result.data(), bytes);
 
         for (std::size_t i = 0; i < count; ++i)
@@ -124,24 +124,24 @@ namespace
             local_values[i] = value_for(i, 7, 127);
             peer_values[i] = value_for(i, 41, 113);
         }
-        tbccl_bench::tensor::cuda_copy_host_to_device(
+        boltccl_bench::tensor::cuda_copy_host_to_device(
             local_values.data(), backend.source_device_ptr(), kBytes);
-        tbccl_bench::tensor::cuda_copy_host_to_device(
+        boltccl_bench::tensor::cuda_copy_host_to_device(
             peer_values.data(), backend.destination_device_ptr(), kBytes);
 
         CudaReduceBackend reduce(backend, nullptr);
-        reduce.reduce_sum(kCount, tbccl::DataType::Float32);
+        reduce.reduce_sum(kCount, boltccl::DataType::Float32);
 
         // Genuine second kernel, independent of the reduction kernel,
         // reading the AllReduce-equivalent result directly from device
         // memory -- proves the result is truly GPU-resident/consumable,
         // not merely correct via host readback.
-        tbccl_bench::tensor::cuda_launch_consumer_double_f32(
+        boltccl_bench::tensor::cuda_launch_consumer_double_f32(
             backend.source_device_ptr(), backend.destination_device_ptr(),
             kCount, nullptr);
 
         std::vector<float> doubled(kCount);
-        tbccl_bench::tensor::cuda_copy_device_to_host(
+        boltccl_bench::tensor::cuda_copy_device_to_host(
             backend.destination_device_ptr(), doubled.data(), kBytes);
 
         for (std::size_t i = 0; i < kCount; ++i)

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Two-rank loopback check for an installed torch-tbccl: run it with the interpreter of an environment the install helper filled, for example
+"""Two-rank loopback check for an installed torch-boltccl: run it with the interpreter of an environment the install helper filled, for example
 
     .venv/bin/python tools/clean_install_smoke.py
 
 It starts both ranks itself on 127.0.0.1 (no torchrun, so nothing depends on how the machine resolves its own hostname), moves a few bytes over loopback
-TCP on the CPU, loads no model and needs no GPU. It fails unless the group really uses the "tbccl" backend and the sum is right.
+TCP on the CPU, loads no model and needs no GPU. It fails unless the group really uses the "boltccl" backend and the sum is right.
 """
 import os
 import socket
@@ -24,14 +24,14 @@ def rank_main():
     import torch
     import torch.distributed as dist
 
-    import torch_tbccl  # noqa: F401  (registers the "tbccl" backend)
+    import torch_boltccl  # noqa: F401  (registers the "boltccl" backend)
 
-    dist.init_process_group("tbccl")
+    dist.init_process_group("boltccl")
     rank = dist.get_rank()
     backend = dist.get_backend()
     x = torch.tensor([rank + 1.0, 10.0 * (rank + 1)])
     dist.all_reduce(x)
-    ok = backend == "tbccl" and x.tolist() == [3.0, 30.0]
+    ok = backend == "boltccl" and x.tolist() == [3.0, 30.0]
     sys.stdout.write(f"rank {rank}: backend={backend} result={x.tolist()} {'OK' if ok else 'FAIL'}\n")
     sys.stdout.flush()
     dist.barrier()
@@ -40,7 +40,7 @@ def rank_main():
 
 
 def launcher():
-    base = {**os.environ, "MASTER_ADDR": "127.0.0.1", "MASTER_PORT": str(free_port()), "WORLD_SIZE": str(WORLD), "TBCCL_LOCAL_ENDPOINT": "127.0.0.1:0", "OMP_NUM_THREADS": "1"}
+    base = {**os.environ, "MASTER_ADDR": "127.0.0.1", "MASTER_PORT": str(free_port()), "WORLD_SIZE": str(WORLD), "BOLTCCL_LOCAL_ENDPOINT": "127.0.0.1:0", "OMP_NUM_THREADS": "1"}
     procs = [subprocess.Popen([sys.executable, __file__], env={**base, "RANK": str(r), "LOCAL_RANK": str(r)}) for r in range(WORLD)]
     codes = []
     for p in procs:

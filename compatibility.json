@@ -2,21 +2,21 @@
   "schema_version": 1,
   "project": "boltccl",
   "release_assets": [
-    "tbccl-{version}-linux-x86_64.tar.gz",
-    "tbccl-{version}-linux-x86_64-cuda13.tar.gz",
-    "tbccl-{version}-linux-x86_64-native.tar.gz",
-    "tbccl-{version}-linux-x86_64-cuda13-native.tar.gz",
-    "tbccl-{version}-macos-arm64.tar.gz"
+    "boltccl-{version}-linux-x86_64.tar.gz",
+    "boltccl-{version}-linux-x86_64-cuda13.tar.gz",
+    "boltccl-{version}-linux-x86_64-native.tar.gz",
+    "boltccl-{version}-linux-x86_64-cuda13-native.tar.gz",
+    "boltccl-{version}-macos-arm64.tar.gz"
   ],
   "package": {
-    "development_version": "0.8.0",
-    "public_version": "0.8.0",
+    "development_version": "0.9.0",
+    "public_version": "0.9.0",
     "release_candidate": false,
-    "target_release": "0.8.0",
+    "target_release": "0.9.0",
     "released": false
   },
   "c_abi": {
-    "version": 1
+    "version": 2
   },
   "wire_protocol": {
     "version": 4,

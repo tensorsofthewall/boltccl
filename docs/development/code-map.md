@@ -7,14 +7,14 @@ Where to start reading, by topic. It is a map to the directories and the first f
 
 | Topic | Start at | Read with |
 |---|---|---|
-| The C ABI (the stable boundary) | `include/tbccl/tbccl.h`, `src/c_api/` | [C ABI](../reference/c-abi.md), `tests/c_api/` pins layouts and exported symbols |
-| The C++ API | `include/tbccl/communicator.hpp`, `include/tbccl/work.hpp` | [C++ API overview](../reference/cpp-api-overview.md) |
+| The C ABI (the stable boundary) | `include/boltccl/boltccl.h`, `src/c_api/` | [C ABI](../reference/c-abi.md), `tests/c_api/` pins layouts and exported symbols |
+| The C++ API | `include/boltccl/communicator.hpp`, `include/boltccl/work.hpp` | [C++ API overview](../reference/cpp-api-overview.md) |
 | Runtime initialization and bootstrap | `src/core/communicator.cpp`, `src/core/bootstrap_config.cpp`, `src/core/rank_directory.cpp` | [Communicators](../concepts/communicators.md) |
-| Connections and the transport | `src/core/connection_manager.cpp`, `src/transport/tcp.cpp`, `include/tbccl/transport.hpp` | [Transports](../concepts/transports.md) |
+| Connections and the transport | `src/core/connection_manager.cpp`, `src/transport/tcp.cpp`, `include/boltccl/transport.hpp` | [Transports](../concepts/transports.md) |
 | The wire protocol and its version | `src/core/wire_protocol.cpp`, `src/core/wire_protocol.hpp` | [Wire protocol](../reference/wire-protocol.md), [versioning](../reference/versioning.md) |
 | Collective algorithms and selection | `src/collectives/`, `src/collectives/algorithm_selector.cpp`, `src/core/collective_plan.cpp` | [Collective algorithms](../reference/collective-algorithms.md) |
-| Memory kinds and buffers | `include/tbccl/buffer.hpp`, `src/core/buffer.cpp`, `src/core/host_pointer_backend.hpp` | [Memory providers](../concepts/memory-providers.md) |
-| The CUDA component | `include/tbccl/cuda_support.hpp`, `benchmarks/tensor/cuda_memory_provider.cu` | built only with `-DTBCCL_ENABLE_CUDA=ON` |
+| Memory kinds and buffers | `include/boltccl/buffer.hpp`, `src/core/buffer.cpp`, `src/core/host_pointer_backend.hpp` | [Memory providers](../concepts/memory-providers.md) |
+| The CUDA component | `include/boltccl/cuda_support.hpp`, `src/cuda/cuda_memory_provider.cu` | built only with `-DBOLTCCL_ENABLE_CUDA=ON` |
 | Compatibility facts | `compatibility.json`, `scripts/check_compatibility_manifest.py` | [Compatibility matrix](../reference/compatibility-matrix.md) |
 | Release archives and the install helper | `scripts/package_native.sh`, `scripts/install_adapter.py` | [Release process](release-process.md) |
 | Diagnostics for users | `tools/collect_diagnostics.py`, `tools/thunderbolt_link_doctor.py` | [Diagnostics](../guides/diagnostics.md) |

@@ -1,7 +1,7 @@
 // communicator-wide abort. Every scenario has a live-but-silent (or dead) peer, and an in-process deadline: if
 // abort/destruction does not return, the test aborts the process (outer ctest TIMEOUT is the second net).
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include <arpa/inet.h>
 #include <sys/socket.h>
@@ -21,7 +21,7 @@
 #include <thread>
 #include <vector>
 
-using namespace tbccl;
+using namespace boltccl;
 using clk = std::chrono::steady_clock;
 using std::chrono::milliseconds;
 static double ms(clk::time_point a, clk::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); }

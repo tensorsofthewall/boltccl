@@ -1,4 +1,4 @@
-#include <tbccl/hetero_allreduce.hpp>
+#include <boltccl/hetero_allreduce.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace tbccl
+namespace boltccl
 {
 namespace
 {
@@ -30,13 +30,13 @@ namespace
     }
 
     // Optional stage-decomposition timing, disabled by default -- same
-    // pattern as TBCCL_ASYNC_TIMING (a
+    // pattern as BOLTCCL_ASYNC_TIMING (a
     // single getenv() at first use, cached; prints directly to stderr
     // for a human/script-readable log, not threaded through any public
     // return value). Never adds cost to the normal hot path.
     bool timing_enabled()
     {
-        static const bool enabled = (std::getenv("TBCCL_ALLREDUCE_TIMING") != nullptr);
+        static const bool enabled = (std::getenv("BOLTCCL_ALLREDUCE_TIMING") != nullptr);
         return enabled;
     }
 
@@ -116,7 +116,7 @@ void n2_all_reduce_tensor(
         {
             std::fprintf(
                 stderr,
-                "[tbccl_allreduce_timing] role=root rank=%zu root=%zu "
+                "[boltccl_allreduce_timing] role=root rank=%zu root=%zu "
                 "bytes=%zu recv_leg_us=%.1f reduce_us=%.1f send_leg_us=%.1f "
                 "total_us=%.1f\n",
                 rank, root, total_bytes, recv_us, reduce_us, send_us,
@@ -157,7 +157,7 @@ void n2_all_reduce_tensor(
         {
             std::fprintf(
                 stderr,
-                "[tbccl_allreduce_timing] role=non-root rank=%zu root=%zu "
+                "[boltccl_allreduce_timing] role=non-root rank=%zu root=%zu "
                 "bytes=%zu send_leg_us=%.1f recv_leg_us=%.1f total_us=%.1f\n",
                 rank, root, total_bytes, send_us, recv_us,
                 elapsed_us(total_start));
@@ -165,4 +165,4 @@ void n2_all_reduce_tensor(
     }
 }
 
-} // namespace tbccl
+} // namespace boltccl

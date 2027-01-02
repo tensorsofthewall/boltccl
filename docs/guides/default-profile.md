@@ -1,10 +1,10 @@
 # The default transport profile (native-preferred Auto)
 
-Status: **experimental in 0.8.0.** The profile is the *native-preferred* behaviour for a host where Thunderbolt-RDMA has been deliberately installed and activated (see the driver's install guide). A host without it is unaffected: TCP, silently. The native transport is not fully qualified; the limits are listed in `docs/validation/0.8.0.md`.
+Status: **experimental in 0.9.0.** The profile is the *native-preferred* behaviour for a host where Thunderbolt-RDMA has been deliberately installed and activated (see the driver's install guide). A host without it is unaffected: TCP, silently. The native transport is not fully qualified; the limits are listed in `docs/validation/0.9.0.md`.
 
 ## What it is
 
-With `TBCCL_TRANSPORT` **unset or empty**, or set to **`auto`**, and **no `TBCCL_VERBS_SLOT_BYTES`**, a communicator uses the *default profile*:
+With `BOLTCCL_TRANSPORT` **unset or empty**, or set to **`auto`**, and **no `BOLTCCL_VERBS_SLOT_BYTES`**, a communicator uses the *default profile*:
 Auto mode with 16384-byte slots taken from the default, completion-event idle policy on Linux (timed on other systems and with the native hub),
 and the all_reduce settings of the qualified configuration (2 MiB pipeline chunk, receive-ahead and send-ahead) for native sessions chosen this way only.
 It selects native only when **both ranks** offer it and both meet its requirements (an RDMA device, a receive ring that holds the window, matching slot size and heartbeat limits).
@@ -12,25 +12,25 @@ Otherwise both ranks stay on TCP, decided at initial selection and never changed
 
 | Setting | Result |
 |---|---|
-| `TBCCL_TRANSPORT` unset/empty | default profile; on Linux only if a **Thunderbolt-RDMA device** (`tbrdma*`) is published in `/sys/class/infiniband` (an unrelated InfiniBand/RoCE adapter does not count, and no RDMA stack call is made otherwise). A host with no such device, or a peer that does not offer native, stays on TCP **silently**; any other reason for not using native (a quarantined path, a ring too small, an admission refusal, a failed setup) prints a one-line notice on stderr with the cause and the remedy |
-| `TBCCL_TRANSPORT=auto`, no slot size | the same profile, not gated by the sysfs check; a fallback to TCP is reported on stderr |
-| `TBCCL_TRANSPORT=auto` with `TBCCL_VERBS_SLOT_BYTES` | the explicit semantics: legacy Auto at that slot size (a size above 4096 never falls back to TCP) |
-| `TBCCL_TRANSPORT=native` | explicit native: fail-closed, never TCP |
-| `TBCCL_TRANSPORT=tcp` | explicit TCP override; a peer in the default profile quietly agrees |
+| `BOLTCCL_TRANSPORT` unset/empty | default profile; on Linux only if a **Thunderbolt-RDMA device** (`tbrdma*`) is published in `/sys/class/infiniband` (an unrelated InfiniBand/RoCE adapter does not count, and no RDMA stack call is made otherwise). A host with no such device, or a peer that does not offer native, stays on TCP **silently**; any other reason for not using native (a quarantined path, a ring too small, an admission refusal, a failed setup) prints a one-line notice on stderr with the cause and the remedy |
+| `BOLTCCL_TRANSPORT=auto`, no slot size | the same profile, not gated by the sysfs check; a fallback to TCP is reported on stderr |
+| `BOLTCCL_TRANSPORT=auto` with `BOLTCCL_VERBS_SLOT_BYTES` | the explicit semantics: legacy Auto at that slot size (a size above 4096 never falls back to TCP) |
+| `BOLTCCL_TRANSPORT=native` | explicit native: fail-closed, never TCP |
+| `BOLTCCL_TRANSPORT=tcp` | explicit TCP override; a peer in the default profile quietly agrees |
 | more than two ranks | TCP |
 
 **Small framed messages (K01 mitigation).** On Linux the profile also joins a framed send (a 16-byte header and its payload) of at most 256 bytes in total into **one** link message, so that a header-only message can never be
 followed by a separate payload message. The wire format and the bootstrap are unchanged, so no peer needs this build: a receiver that has the combined framed receive on takes the joined message in one slot, and one that has it off
-cuts it at the header. The Apple rank does not coalesce (limit 0). The default applies on Linux at 16384-byte slots without the hub (`TBCCL_NATIVE_MULTI` unset or 0): to the profile (implicit and explicit `auto`) **and to explicit
-`TBCCL_TRANSPORT=native` with `TBCCL_VERBS_SLOT_BYTES=16384`** (explicit native stays fail-closed). It is not defaulted on the Apple rank, at 4096-byte or other slot sizes, or with the hub (hub lifetimes are uncoalesced and are not
-equivalent to the coalesced configuration). `TBCCL_VERBS_COALESCE_FRAMED_MAX` (0 to 256; 0 switches it off for diagnosis) overrides the default on either rank; the link report
+cuts it at the header. The Apple rank does not coalesce (limit 0). The default applies on Linux at 16384-byte slots without the hub (`BOLTCCL_NATIVE_MULTI` unset or 0): to the profile (implicit and explicit `auto`) **and to explicit
+`BOLTCCL_TRANSPORT=native` with `BOLTCCL_VERBS_SLOT_BYTES=16384`** (explicit native stays fail-closed). It is not defaulted on the Apple rank, at 4096-byte or other slot sizes, or with the hub (hub lifetimes are uncoalesced and are not
+equivalent to the coalesced configuration). `BOLTCCL_VERBS_COALESCE_FRAMED_MAX` (0 to 256; 0 switches it off for diagnosis) overrides the default on either rank; the link report
 records the configured value (`coalesce_framed_max`). Coalescing acts on the framed path (point-to-point and small framed messages); staged and collective transfers that bypass it are unchanged. It is a mitigation under evaluation and does not by itself
 prove that the K01 failure class (a Mac-detected receive error early in a connection) is gone.
 
 Rules that do not change: an explicit slot size or explicit native never falls back to TCP (both ranks raise the error); after a failure *after* communication has begun
 the transport is never switched silently; interrupt affinities and CPU pinning are not changed by the library.
 
-`TBCCL_PROFILE_REPORT=1` prints the effective configuration line and the reason for any fallback.
+`BOLTCCL_PROFILE_REPORT=1` prints the effective configuration line and the reason for any fallback.
 
 ## Receive ring (driver)
 
@@ -55,5 +55,5 @@ An ordinary installation gets the same transport and settings without the pinnin
 
 ## If a native session fails
 
-Restart the process (a new communicator re-runs the selection). A fallback to TCP is **printed** by each rank on standard error with its reason, without `TBCCL_PROFILE_REPORT=1`; `TBCCL_TRANSPORT=tcp` selects TCP without the notice. A quarantined Linux driver path gets its own warning, only when the driver's `isolation` attribute reports it. `tbrdma_ctl recover` (detach and attach) does **not** clear an uncertain-retirement quarantine; the supported recovery, the shutdown requirements, the possible need for a cold power cycle after a link loss and the route the TCP fallback needs while the DMA transport is armed are in the [native Verbs guide](native-verbs.md#recovery).
+Restart the process (a new communicator re-runs the selection). A fallback to TCP is **printed** by each rank on standard error with its reason, without `BOLTCCL_PROFILE_REPORT=1`; `BOLTCCL_TRANSPORT=tcp` selects TCP without the notice. A quarantined Linux driver path gets its own warning, only when the driver's `isolation` attribute reports it. `tbrdma_ctl recover` (detach and attach) does **not** clear an uncertain-retirement quarantine; the supported recovery, the shutdown requirements, the possible need for a cold power cycle after a link loss and the route the TCP fallback needs while the DMA transport is armed are in the [native Verbs guide](native-verbs.md#recovery).
 The library never retries on TCP after a native failure in the same communicator.

@@ -6,7 +6,7 @@
 
 #include "mesh_test_support.hpp"
 
-#include <tbccl/tcp.hpp>
+#include <boltccl/tcp.hpp>
 
 #include <csignal>
 #include <iostream>
@@ -20,18 +20,18 @@ namespace mesh_test
 
 // Runs body(rank, comm) in one child process per rank. A child that returns normally exits 0; a thrown exception exits 1 (message on stderr);
 // the body itself may _exit() to simulate an abrupt death. Returns each child's exit status after at most `limit`.
-inline std::vector<int> run_forked(std::size_t kWorld, const std::function<void(std::size_t, tbccl::Communicator &)> &body, std::chrono::seconds limit = std::chrono::seconds(60))
+inline std::vector<int> run_forked(std::size_t kWorld, const std::function<void(std::size_t, boltccl::Communicator &)> &body, std::chrono::seconds limit = std::chrono::seconds(60))
 {
-    const auto id = tbccl::CommunicatorId::generate();
-    std::vector<std::shared_ptr<tbccl::CommunicatorListeners>> listeners(kWorld);
-    tbccl::RankDirectory dir;
+    const auto id = boltccl::CommunicatorId::generate();
+    std::vector<std::shared_ptr<boltccl::CommunicatorListeners>> listeners(kWorld);
+    boltccl::RankDirectory dir;
     for (std::size_t r = 0; r < kWorld; ++r)
     {
-        tbccl::RankEndpoint e;
+        boltccl::RankEndpoint e;
         e.rank = r;
-        if (tbccl::rank_accepts_connections(r, kWorld))
+        if (boltccl::rank_accepts_connections(r, kWorld))
         {
-            listeners[r] = tbccl::CommunicatorListeners::bind("127.0.0.1");
+            listeners[r] = boltccl::CommunicatorListeners::bind("127.0.0.1");
             e.control = listeners[r]->control();
             e.data = listeners[r]->data();
         }
@@ -48,14 +48,14 @@ inline std::vector<int> run_forked(std::size_t kWorld, const std::function<void(
             int code = 0;
             try
             {
-                tbccl::CommunicatorOptions o;
+                boltccl::CommunicatorOptions o;
                 o.rank = r;
                 o.world_size = kWorld;
                 o.communicator_id = id;
                 o.rank_directory = dir;
                 o.listeners = listeners[r];
                 o.bootstrap_timeout = std::chrono::seconds(15);
-                auto comm = tbccl::Communicator::create(o);
+                auto comm = boltccl::Communicator::create(o);
                 body(r, *comm);
             }
             catch (const std::exception &e)

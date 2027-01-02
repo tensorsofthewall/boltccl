@@ -1,16 +1,16 @@
 #pragma once
 
 // Internal (non-installed) implementation API for all_reduce()
-// algorithm variants. Not part of the public tbccl:: surface — kept
+// algorithm variants. Not part of the public boltccl:: surface — kept
 // under src/ and exposed to tests only via a private include path, not
 // the public include/ tree.
 
 #include <cstddef>
 
-#include <tbccl/reduction.hpp>
-#include <tbccl/world.hpp>
+#include <boltccl/reduction.hpp>
+#include <boltccl/world.hpp>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 // Shared argument validation for every all_reduce() algorithm variant:
@@ -33,7 +33,7 @@ void validate_all_reduce_args(
 // unchanged in behavior. The public all_reduce() routes through the
 // algorithm selector (see algorithm_selector.hpp) and may call this or
 // all_reduce_ring() depending on world size, tensor size, ring
-// divisibility, and any TBCCL_ALGORITHM/TBCCL_ALL_REDUCE_ALGORITHM
+// divisibility, and any BOLTCCL_ALGORITHM/BOLTCCL_ALL_REDUCE_ALGORITHM
 // override; this remains the correctness oracle other algorithms are
 // compared against.
 void all_reduce_reference(
@@ -81,4 +81,4 @@ void all_reduce_pipelined(
     ReduceOp op,
     std::size_t chunk_bytes);
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

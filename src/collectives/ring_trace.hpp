@@ -2,9 +2,9 @@
 
 // Internal (non-installed), optional diagnostic tracing for the ring
 // execution path. Disabled by default (CMake option
-// TBCCL_ENABLE_RING_TRACE, OFF) — every function here compiles to a
+// BOLTCCL_ENABLE_RING_TRACE, OFF) — every function here compiles to a
 // trivial inline no-op when disabled, so production Release builds
-// pay nothing for its existence. Never part of the public tbccl::
+// pay nothing for its existence. Never part of the public boltccl::
 // surface.
 //
 // Recording is purely thread-local (no shared state touched on the
@@ -22,7 +22,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 enum class RingTraceEventType
@@ -66,7 +66,7 @@ struct RingTraceEvent
 
 const char *ring_trace_event_name(RingTraceEventType type);
 
-#if defined(TBCCL_ENABLE_RING_TRACE)
+#if defined(BOLTCCL_ENABLE_RING_TRACE)
 
 // A fresh, process-wide-unique id used to correlate one ring
 // collective invocation's sender-side and receiver-side events.
@@ -106,4 +106,4 @@ inline std::vector<RingTraceEvent> ring_trace_drain_this_thread()
 
 #endif
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

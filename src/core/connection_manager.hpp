@@ -1,6 +1,6 @@
 #pragma once
 
-// The multi-peer connection runtime behind Communicator, private to libtbccl.
+// The multi-peer connection runtime behind Communicator, private to libboltccl.
 //
 // A ConnectionManager owns one PeerChannel per remote rank. All Communicator traffic goes through a PeerChannel; nothing
 // above this class knows how the channels were made (full mesh today; the N>2 collective-selection work may make them lazy or sparse without
@@ -22,11 +22,11 @@
 
 #include "../transport/verbs/peer_session.hpp"
 
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/communicator.hpp>
-#include <tbccl/peer_capabilities.hpp>
-#include <tbccl/tcp.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/peer_capabilities.hpp>
+#include <boltccl/tcp.hpp>
+#include <boltccl/transport.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -39,7 +39,7 @@
 #include <string>
 #include <vector>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 struct PeerChannel
@@ -179,7 +179,7 @@ private:
     std::condition_variable heartbeat_cv_;
     bool heartbeat_stop_ = false;
     bool send_heartbeats_ = true;
-    bool shipped_native_profile_ = false; // a native session selected by the shipped default profile (TBCCL_TRANSPORT unset, slot size defaulted)
+    bool shipped_native_profile_ = false; // a native session selected by the shipped default profile (BOLTCCL_TRANSPORT unset, slot size defaulted)
     CollectiveMailbox mailbox_;
 
     // world_size > 2: the lower rank of a pair keeps listening for the higher rank's lazy data dial.
@@ -201,4 +201,4 @@ struct ListenersAccess
     static std::unique_ptr<Listener> take_data(CommunicatorListeners &l);
 };
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

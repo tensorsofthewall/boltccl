@@ -91,7 +91,7 @@ def _fmt(v, digits=2):
 
 
 def host_rows(records):
-    """One entry per host of the runs that used several hosts or supervised ranks: hardware, build identity and TBCCL / ABI / wire versions."""
+    """One entry per host of the runs that used several hosts or supervised ranks: hardware, build identity and BoltCCL / ABI / wire versions."""
     multi = [r for r in records if r["environment"].get("multi_host") or any(x.get("supervised") for x in r["artifacts"].get("ranks", []))]
     hosts = {}
     for r in multi:
@@ -102,7 +102,7 @@ def host_rows(records):
         b = h.get("build") or {}
         out.append({"host": hid, "ranks": h["ranks"], "os": h.get("os"), "cpu": h.get("cpu_model"), "gpu": h.get("gpu_model"), "build_type": b.get("build_type"), "compiler": b.get("compiler"),
                     "provenance": b.get("status") or "unknown", "build_commit": b.get("build_commit"), "executable_sha256": b.get("executable_sha256"),
-                    "tbccl_version": b.get("tbccl_package_version"), "c_abi": b.get("c_abi"), "wire_protocol": b.get("wire_protocol")})
+                    "boltccl_version": b.get("boltccl_package_version"), "c_abi": b.get("c_abi"), "wire_protocol": b.get("wire_protocol")})
     return out
 
 
@@ -124,12 +124,12 @@ def _hosts_section(records, manifest):
     for r in multi:
         for h in r["environment"]["hosts"]:
             hosts.setdefault(h["host_id"], h)
-    lines = ["## Hosts", "", "| host | ranks | OS | CPU | GPU | build | provenance | executable sha256 | TBCCL / ABI / wire |", "|---|---|---|---|---|---|---|---|---|"]
+    lines = ["## Hosts", "", "| host | ranks | OS | CPU | GPU | build | provenance | executable sha256 | BoltCCL / ABI / wire |", "|---|---|---|---|---|---|---|---|---|"]
     for hid, h in sorted(hosts.items()):
         b = h.get("build") or {}
         lines.append(f"| {hid} | {','.join(map(str, h['ranks']))} | {h.get('os') or '-'} | {h.get('cpu_model') or '-'} | {h.get('gpu_model') or '-'} | {b.get('build_type') or '-'}, {b.get('compiler') or '-'} | "
                      f"{b.get('status') or 'unknown'}{' (commit ' + b['build_commit'][:10] + ')' if b.get('build_commit') else ''} | {(b.get('executable_sha256') or '-')[:12]} | "
-                     f"{b.get('tbccl_package_version') or '-'} / {b.get('c_abi') or '-'} / {b.get('wire_protocol') or '-'} |")
+                     f"{b.get('boltccl_package_version') or '-'} / {b.get('c_abi') or '-'} / {b.get('wire_protocol') or '-'} |")
     lines.append("")
     unconfirmed = [(r["record_id"].split("/", 1)[-1], x) for r in records for x in r["artifacts"].get("ranks", []) if x.get("supervised") and x.get("cleanup_confirmed") is not True]
     if unconfirmed:
@@ -223,7 +223,7 @@ def to_markdown(rows, records, title="Benchmark summary", manifest=None):
     return "\n".join(lines)
 
 
-REPORT_VERSION = "tbccl-bench-report/1"
+REPORT_VERSION = "boltccl-bench-report/1"
 
 
 def invalid_points(records):
@@ -265,11 +265,11 @@ def to_html(rows, records, title="Benchmark summary", manifest=None, images=()):
                "Failed, timed-out and unverified points are listed separately and never averaged into a result.</p>")
     hosts = host_rows(records)
     if hosts:
-        out.append("<h2>Hosts</h2><div class=\"wrap\"><table><tr><th>host</th><th>ranks</th><th>OS</th><th>CPU</th><th>GPU</th><th>build</th><th>provenance</th><th>executable sha256</th><th>TBCCL / ABI / wire</th></tr>")
+        out.append("<h2>Hosts</h2><div class=\"wrap\"><table><tr><th>host</th><th>ranks</th><th>OS</th><th>CPU</th><th>GPU</th><th>build</th><th>provenance</th><th>executable sha256</th><th>BoltCCL / ABI / wire</th></tr>")
         for h in hosts:
             prov = f"{h['provenance']}" + (f" (commit {h['build_commit'][:10]})" if h["build_commit"] else "")
             out.append("<tr>" + "".join(f"<td>{e(str(c))}</td>" for c in (h["host"], ",".join(map(str, h["ranks"])), h["os"] or "-", h["cpu"] or "-", h["gpu"] or "-", f"{h['build_type'] or '-'}, {h['compiler'] or '-'}", prov,
-                                                                        (h["executable_sha256"] or "-")[:12], f"{h['tbccl_version'] or '-'} / {h['c_abi'] or '-'} / {h['wire_protocol'] or '-'}")) + "</tr>")
+                                                                        (h["executable_sha256"] or "-")[:12], f"{h['boltccl_version'] or '-'} / {h['c_abi'] or '-'} / {h['wire_protocol'] or '-'}")) + "</tr>")
         out.append("</table></div>")
     state, unconfirmed = cleanup_state(records)
     if state == "confirmed":

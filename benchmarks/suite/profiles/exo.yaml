@@ -1,13 +1,13 @@
-# Exo pipeline over a two-node cluster: MlxRing against MlxTbccl, same model, placement and workload, one cluster lifecycle per repetition.
-# Profile: exo. Needs the maintained exo fork integration with exo-tbccl on both hosts, the model already present on both, and a clone of the exo-tbccl repository (the provider). Nothing is downloaded. Physical. The default configuration only: experimental settings need a separate workload with tier: fastpath.
+# Exo pipeline over a two-node cluster: MlxRing against MlxBoltccl, same model, placement and workload, one cluster lifecycle per repetition.
+# Profile: exo. Needs the maintained exo fork integration with exo-boltccl on both hosts, the model already present on both, and a clone of the exo-boltccl repository (the provider). Nothing is downloaded. Physical. The default configuration only: experimental settings need a separate workload with tier: fastpath.
 # Copy this file to exo.local.yaml (git-ignored) or keep your real values in an overlay passed with --overlay; fill every <PLACEHOLDER>. Nothing private belongs in this tracked file.
 #   python3 -m benchmarks.suite providers exo.local.yaml
 #   python3 -m benchmarks.suite doctor exo.local.yaml --probe --allow-physical
 #   python3 -m benchmarks.suite run exo.local.yaml --dry-run
 #   python3 -m benchmarks.suite run exo.local.yaml --allow-physical
-schema: tbccl-bench-config/1
+schema: boltccl-bench-config/1
 name: exo
-description: "Exo MlxRing against MlxTbccl between two hosts"
+description: "Exo MlxRing against MlxBoltccl between two hosts"
 defaults:
   warmup: 0
   iterations: 1
@@ -23,7 +23,7 @@ defaults:
 limits: {max_processes: 8, max_campaign_s: 14400}
 topology:
   kind: direct-link
-  interconnect: <INTERCONNECT_LABEL>   # a label for reports; TBCCL's transport is TCP over IPv4, never RDMA
+  interconnect: <INTERCONNECT_LABEL>   # a label for reports; BoltCCL's transport is TCP over IPv4, never RDMA
   transport: tcp
   physical: true
 hosts:
@@ -32,7 +32,7 @@ hosts:
     address: <HOST_A_LINK_ADDRESS>
     interface: <HOST_A_LINK_INTERFACE>
     interfaces: {link: <HOST_A_LINK_ADDRESS>}
-    executables: {exo: <HOST_A_EXO>, exo_python: <HOST_A_EXO_PYTHON>, exo_bench_dir: <EXO_TBCCL_CHECKOUT>/benchmarks/provider, exo_home: <HOST_A_EXO_HOME>, exo_dashboard_dir: <HOST_A_EXO_DASHBOARD_DIR>, exo_lan_address: <HOST_A_LAN_ADDRESS>}
+    executables: {exo: <HOST_A_EXO>, exo_python: <HOST_A_EXO_PYTHON>, exo_bench_dir: <EXO_BOLTCCL_CHECKOUT>/benchmarks/provider, exo_home: <HOST_A_EXO_HOME>, exo_dashboard_dir: <HOST_A_EXO_DASHBOARD_DIR>, exo_lan_address: <HOST_A_LAN_ADDRESS>}
     health_snapshot: true
     expect: {mtu: <EXPECTED_MTU>}
   host-b:                            # reached through a management-path launcher (never the data link)
@@ -66,5 +66,5 @@ workloads:
         - {name: lat-p128-o32, kind: rounds, prompt: p128, max_tokens: 32, conc: 1, requests: 5}
       primary: {phase: lat-p128-o32, metric: tpot}
   - <<: *ab
-    name: latency-mlxtbccl
-    options: {<<: *opts, backend: MlxTbccl}
+    name: latency-mlxboltccl
+    options: {<<: *opts, backend: MlxBoltccl}

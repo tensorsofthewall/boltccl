@@ -21,7 +21,7 @@ What BoltCCL does not do, what is supported but not validated, and the operation
 
 ## Native transport
 
-The native Verbs transport is the preferred transport of the 0.8.0 default profile on a host where the Thunderbolt-RDMA driver is deliberately installed and activated (two ranks, both able to run it); it is experimental and is not fully qualified for that role; `TBCCL_TRANSPORT=tcp` forces TCP. Read the [native Verbs guide](../guides/native-verbs.md) and the [0.8.0 validation page](../validation/0.8.0.md) before enabling it.
+The native Verbs transport is the preferred transport of the 0.9.0 default profile on a host where the Thunderbolt-RDMA driver is deliberately installed and activated (two ranks, both able to run it); it is experimental and is not fully qualified for that role; `BOLTCCL_TRANSPORT=tcp` forces TCP. Read the [native Verbs guide](../guides/native-verbs.md) and the [0.9.0 validation page](../validation/0.9.0.md) before enabling it.
 
 | Limitation | Detail |
 |---|---|

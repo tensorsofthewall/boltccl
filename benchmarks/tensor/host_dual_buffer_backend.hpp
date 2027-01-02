@@ -9,16 +9,16 @@
 // root/non-root completion asymmetry, which depends on source and
 // destination being genuinely distinct storage.
 
-#include <tbccl/async_transfer.hpp>
+#include <boltccl/async_transfer.hpp>
 
 #include <cstddef>
 #include <cstring>
 #include <vector>
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
-class HostDualBufferBackend final : public tbccl::AsyncMemoryBackend
+class HostDualBufferBackend final : public boltccl::AsyncMemoryBackend
 {
 public:
     explicit HostDualBufferBackend(std::size_t capacity)
@@ -26,12 +26,12 @@ public:
     {
     }
 
-    void stage_source_chunk(const tbccl::Chunk &chunk, void *staging) override
+    void stage_source_chunk(const boltccl::Chunk &chunk, void *staging) override
     {
         std::memcpy(staging, source_.data() + chunk.offset, chunk.size);
     }
 
-    void commit_destination_chunk(const tbccl::Chunk &chunk, const void *staging) override
+    void commit_destination_chunk(const boltccl::Chunk &chunk, const void *staging) override
     {
         std::memcpy(destination_.data() + chunk.offset, staging, chunk.size);
     }
@@ -48,4 +48,4 @@ private:
     std::vector<std::uint8_t> destination_;
 };
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

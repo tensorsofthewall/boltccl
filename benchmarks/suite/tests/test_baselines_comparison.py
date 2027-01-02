@@ -14,7 +14,7 @@ def snap(case_id, obs, **over):
     return case
 
 
-TPOT = "exo.tpot.p128-o32.c1.MlxTbccl.mac>linux"
+TPOT = "exo.tpot.p128-o32.c1.MlxBoltccl.mac>linux"
 STEADY = [15.40, 15.50, 15.60, 15.55, 15.45, 15.52]
 
 
@@ -166,8 +166,8 @@ class Validity(unittest.TestCase):
         self.assertTrue(any("halving a round trip" in x for x in r["reasons"]))
 
     def test_incompatible_beats_statistics_and_never_yields_a_speedup(self):
-        ring, tbccl = snap("exo.tpot.p128-o32.c1.MlxRing.mac>linux", STEADY), snap("exo.tpot.p128-o32.c1.MlxTbccl.linux>mac", [v * 1.5 for v in STEADY])
-        r = comparison.compare(ring, tbccl, "ab_transport")
+        ring, boltccl = snap("exo.tpot.p128-o32.c1.MlxRing.mac>linux", STEADY), snap("exo.tpot.p128-o32.c1.MlxBoltccl.linux>mac", [v * 1.5 for v in STEADY])
+        r = comparison.compare(ring, boltccl, "ab_transport")
         self.assertEqual(r["classification"], "incompatible")
         self.assertNotIn("relative_difference", r)
         self.assertIsNone(r["speedup"])
@@ -265,7 +265,7 @@ class Aggregation(unittest.TestCase):
 class Reporting(unittest.TestCase):
     def test_markdown_lists_classification_labels_versions_and_corrections(self):
         base = snap("exo.tpot.p128-o32.c1.MlxRing.mac>linux", STEADY, software_versions={"exo": "0.3.70"})
-        cand = snap("exo.tpot.p128-o32.c1.MlxTbccl.mac>linux", [v * 1.5 for v in STEADY], software_versions={"exo": "0.3.71"},
+        cand = snap("exo.tpot.p128-o32.c1.MlxBoltccl.mac>linux", [v * 1.5 for v in STEADY], software_versions={"exo": "0.3.71"},
                     corrections=[{"id": "c1", "statement": "an earlier statement was corrected"}])
         text = comparison.to_markdown([comparison.compare(base, cand, "ab_transport")])
         self.assertIn("regression", text)
@@ -278,7 +278,7 @@ class Reporting(unittest.TestCase):
 
     def test_contextual_view_never_computes_a_ratio(self):
         v = snap("vllm.tpot.p128-o32.c1.cuda>metal", STEADY)
-        e = snap("exo.tpot.p128-o32.c1.MlxTbccl.mac>linux", STEADY)
+        e = snap("exo.tpot.p128-o32.c1.MlxBoltccl.mac>linux", STEADY)
         view = comparison.contextual_view(v, e)
         self.assertIsNone(view["ratio"])
         self.assertFalse(view["comparable"])

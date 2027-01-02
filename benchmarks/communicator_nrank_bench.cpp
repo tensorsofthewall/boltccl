@@ -2,7 +2,7 @@
 // per-collective latency for world_size 2, 3 and 4. Diagnostic only: the reference algorithms are not optimized (the N>2 collective-selection work)
 // and nothing here is a network measurement. Usage: communicator_nrank_bench [iters]
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -14,7 +14,7 @@
 #include <vector>
 
 using Clock = std::chrono::steady_clock;
-using namespace tbccl;
+using namespace boltccl;
 
 static double us_since(Clock::time_point t) { return std::chrono::duration<double, std::micro>(Clock::now() - t).count(); }
 

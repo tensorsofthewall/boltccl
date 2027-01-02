@@ -28,9 +28,9 @@ namespace
         if (!condition) throw std::runtime_error("assertion failed: " + message);
     }
 
-    using tbccl_bench::tensor::expected_bucket_byte;
-    using tbccl_bench::tensor::launch_bucket_compute;
-    using tbccl_bench::tensor::launch_bucket_fill_input;
+    using boltccl_bench::tensor::expected_bucket_byte;
+    using boltccl_bench::tensor::launch_bucket_compute;
+    using boltccl_bench::tensor::launch_bucket_fill_input;
 
     // Verifies the kernel's actual GPU output matches the CPU-computed
     // expected_bucket_byte() formula exactly, for several (bytes, seed,

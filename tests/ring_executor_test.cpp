@@ -16,8 +16,8 @@
 // test-only observability rather than comparing OS thread IDs (which
 // may be reused after a thread terminates).
 
-#include <tbccl/collectives.hpp>
-#include <tbccl/tcp_world.hpp>
+#include <boltccl/collectives.hpp>
+#include <boltccl/tcp_world.hpp>
 
 #include "all_gather_internal.hpp"
 #include "all_reduce_internal.hpp"
@@ -41,23 +41,23 @@
 #include <utility>
 #include <vector>
 
-using tbccl_test::deterministic_buffer;
-using tbccl_test::expect;
-using tbccl_test::join_and_check;
-using tbccl_test::make_local_peers;
-using tbccl_test::make_options;
-using tbccl_test::run_rank;
+using boltccl_test::deterministic_buffer;
+using boltccl_test::expect;
+using boltccl_test::join_and_check;
+using boltccl_test::make_local_peers;
+using boltccl_test::make_options;
+using boltccl_test::run_rank;
 
-using tbccl::detail::all_gather_reference;
-using tbccl::detail::all_gather_ring;
-using tbccl::detail::all_reduce_reference;
-using tbccl::detail::all_reduce_ring;
-using tbccl::detail::reduce_scatter_reference;
-using tbccl::detail::reduce_scatter_ring;
-using tbccl::detail::RingExecutor;
-using tbccl::detail::RingExecutorAccess;
-using tbccl::detail::RingExecutorStats;
-using tbccl::detail::RingSession;
+using boltccl::detail::all_gather_reference;
+using boltccl::detail::all_gather_ring;
+using boltccl::detail::all_reduce_reference;
+using boltccl::detail::all_reduce_ring;
+using boltccl::detail::reduce_scatter_reference;
+using boltccl::detail::reduce_scatter_ring;
+using boltccl::detail::RingExecutor;
+using boltccl::detail::RingExecutorAccess;
+using boltccl::detail::RingExecutorStats;
+using boltccl::detail::RingSession;
 
 namespace
 {
@@ -91,7 +91,7 @@ namespace
     void run_on_ranks(
         std::uint16_t base_port,
         std::size_t size,
-        const std::function<void(tbccl::World &, std::size_t)> &body,
+        const std::function<void(boltccl::World &, std::size_t)> &body,
         int timeout_ms = 5000)
     {
         auto peers = make_local_peers(base_port, size);
@@ -102,7 +102,7 @@ namespace
         {
             threads.emplace_back(
                 run_rank, make_options(rank, peers, timeout_ms),
-                [rank, &body](tbccl::World &world) { body(world, rank); },
+                [rank, &body](boltccl::World &world) { body(world, rank); },
                 std::ref(errors[rank]));
         }
 
@@ -512,7 +512,7 @@ namespace
     {
         run_on_ranks(
             kLazyWorldBase, 2,
-            [](tbccl::World &world, std::size_t rank)
+            [](boltccl::World &world, std::size_t rank)
             {
                 const RingExecutorStats before = RingExecutorAccess::stats(world);
                 expect(
@@ -561,26 +561,26 @@ namespace
     {
         run_on_ranks(
             kZeroCountBase, 2,
-            [](tbccl::World &, std::size_t) {},
+            [](boltccl::World &, std::size_t) {},
             5000);
 
         // Re-run with real (zero-count) collective calls, checked per
         // rank inside the body this time.
         run_on_ranks(
             kZeroCountBase, 2,
-            [](tbccl::World &world, std::size_t)
+            [](boltccl::World &world, std::size_t)
             {
                 std::uint8_t dummy8 = 0;
                 all_gather_ring(world, &dummy8, &dummy8, 0);
 
                 std::int32_t dummy32 = 0;
                 reduce_scatter_ring(
-                    world, &dummy32, &dummy32, 0, tbccl::DataType::Int32,
-                    tbccl::ReduceOp::Sum);
+                    world, &dummy32, &dummy32, 0, boltccl::DataType::Int32,
+                    boltccl::ReduceOp::Sum);
 
                 all_reduce_ring(
-                    world, &dummy32, &dummy32, 0, tbccl::DataType::Int32,
-                    tbccl::ReduceOp::Sum);
+                    world, &dummy32, &dummy32, 0, boltccl::DataType::Int32,
+                    boltccl::ReduceOp::Sum);
 
                 expect(
                     RingExecutorAccess::stats(world).worker_start_count == 0,
@@ -595,7 +595,7 @@ namespace
     {
         run_on_ranks(
             kSingleRankBase, 1,
-            [](tbccl::World &world, std::size_t)
+            [](boltccl::World &world, std::size_t)
             {
                 std::vector<std::uint8_t> send(64, 7);
                 std::vector<std::uint8_t> recv(64, 0);
@@ -620,7 +620,7 @@ namespace
     {
         run_on_ranks(
             kMixedReuseBase, 3,
-            [](tbccl::World &world, std::size_t rank)
+            [](boltccl::World &world, std::size_t rank)
             {
                 constexpr std::size_t kSize = 3;
                 constexpr int kIterations = 100;
@@ -642,7 +642,7 @@ namespace
                         std::vector<std::int32_t> recv(2, 0);
                         reduce_scatter_ring(
                             world, send.data(), recv.data(), 2,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
                         ++expected_jobs;
                     }
                     {
@@ -651,7 +651,7 @@ namespace
                         std::vector<std::int32_t> recv(3, 0);
                         all_reduce_ring(
                             world, send.data(), recv.data(), 3,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
                         expected_jobs += 2;
                     }
                     {
@@ -667,7 +667,7 @@ namespace
                         std::vector<std::int32_t> recv(3, 0);
                         all_reduce_ring(
                             world, send.data(), recv.data(), 3,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
                         expected_jobs += 2;
                     }
                 }
@@ -697,7 +697,7 @@ namespace
     {
         run_on_ranks(
             kRefToRingBase, 3,
-            [](tbccl::World &world, std::size_t rank)
+            [](boltccl::World &world, std::size_t rank)
             {
                 constexpr std::size_t kSize = 3;
 
@@ -730,7 +730,7 @@ namespace
 
                 reduce_scatter_reference(
                     world, rs_send.data(), rs_recv.data(), 2,
-                    tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                    boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
 
                 stats = RingExecutorAccess::stats(world);
                 expect(
@@ -740,7 +740,7 @@ namespace
 
                 reduce_scatter_ring(
                     world, rs_send.data(), rs_recv.data(), 2,
-                    tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                    boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
 
                 stats = RingExecutorAccess::stats(world);
                 expect(
@@ -754,7 +754,7 @@ namespace
 
                 all_reduce_reference(
                     world, ar_send.data(), ar_recv.data(), 3,
-                    tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                    boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
 
                 stats = RingExecutorAccess::stats(world);
                 expect(
@@ -764,7 +764,7 @@ namespace
 
                 all_reduce_ring(
                     world, ar_send.data(), ar_recv.data(), 3,
-                    tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                    boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
 
                 stats = RingExecutorAccess::stats(world);
                 expect(
@@ -790,7 +790,7 @@ namespace
 
     // Env vars are process-wide state, and every rank in run_on_ranks()
     // runs as its own std::thread within this one test process —
-    // setting/unsetting TBCCL_ALGORITHM from inside the per-rank body
+    // setting/unsetting BOLTCCL_ALGORITHM from inside the per-rank body
     // would race across those threads (concurrent, unsynchronized
     // getenv/setenv/unsetenv on the same name), and could even let two
     // ranks briefly observe different override values for the same
@@ -806,16 +806,16 @@ namespace
         constexpr std::size_t kSize = 3;
 
         {
-            EnvOverride global("TBCCL_ALGORITHM", "reference");
+            EnvOverride global("BOLTCCL_ALGORITHM", "reference");
 
             run_on_ranks(
                 kForcedAlgoBase, kSize,
-                [](tbccl::World &world, std::size_t rank)
+                [](boltccl::World &world, std::size_t rank)
                 {
                     std::vector<std::uint8_t> send(
                         8, static_cast<std::uint8_t>(rank + 1));
                     std::vector<std::uint8_t> recv(8 * kSize, 0);
-                    tbccl::all_gather(world, send.data(), recv.data(), 8);
+                    boltccl::all_gather(world, send.data(), recv.data(), 8);
 
                     for (std::size_t r = 0; r < kSize; ++r)
                     {
@@ -827,22 +827,22 @@ namespace
                     expect(
                         RingExecutorAccess::stats(world)
                                 .worker_start_count == 0,
-                        "TBCCL_ALGORITHM=reference must never create a "
+                        "BOLTCCL_ALGORITHM=reference must never create a "
                         "ring executor");
                 });
         }
 
         {
-            EnvOverride global("TBCCL_ALGORITHM", "ring");
+            EnvOverride global("BOLTCCL_ALGORITHM", "ring");
 
             run_on_ranks(
                 static_cast<std::uint16_t>(kForcedAlgoBase + 3), kSize,
-                [](tbccl::World &world, std::size_t rank)
+                [](boltccl::World &world, std::size_t rank)
                 {
                     std::vector<std::uint8_t> send(
                         8, static_cast<std::uint8_t>(rank + 1));
                     std::vector<std::uint8_t> recv(8 * kSize, 0);
-                    tbccl::all_gather(world, send.data(), recv.data(), 8);
+                    boltccl::all_gather(world, send.data(), recv.data(), 8);
 
                     for (std::size_t r = 0; r < kSize; ++r)
                     {
@@ -854,7 +854,7 @@ namespace
                     expect(
                         RingExecutorAccess::stats(world)
                                 .worker_start_count == 1,
-                        "TBCCL_ALGORITHM=ring should have created the "
+                        "BOLTCCL_ALGORITHM=ring should have created the "
                         "executor");
                 });
         }
@@ -862,16 +862,16 @@ namespace
         {
             // N=3, 8 bytes/rank is below every configured Auto
             // threshold for AllGather, so this must resolve Reference.
-            EnvOverride global("TBCCL_ALGORITHM", "auto");
+            EnvOverride global("BOLTCCL_ALGORITHM", "auto");
 
             run_on_ranks(
                 static_cast<std::uint16_t>(kForcedAlgoBase + 6), kSize,
-                [](tbccl::World &world, std::size_t rank)
+                [](boltccl::World &world, std::size_t rank)
                 {
                     std::vector<std::uint8_t> send(
                         8, static_cast<std::uint8_t>(rank + 1));
                     std::vector<std::uint8_t> recv(8 * kSize, 0);
-                    tbccl::all_gather(world, send.data(), recv.data(), 8);
+                    boltccl::all_gather(world, send.data(), recv.data(), 8);
 
                     for (std::size_t r = 0; r < kSize; ++r)
                     {
@@ -898,7 +898,7 @@ namespace
     {
         run_on_ranks(
             base_port, size,
-            [iterations](tbccl::World &world, std::size_t rank)
+            [iterations](boltccl::World &world, std::size_t rank)
             {
                 constexpr std::size_t kBytesPerRank = 64;
                 const std::size_t total = world.size() * kBytesPerRank;
@@ -953,21 +953,21 @@ namespace
     {
         run_on_ranks(
             base_port, size,
-            [iterations](tbccl::World &world, std::size_t rank)
+            [iterations](boltccl::World &world, std::size_t rank)
             {
                 constexpr std::size_t kRecvCount = 4;
                 const std::size_t total_count = world.size() * kRecvCount;
 
-                const std::array<tbccl::ReduceOp, 4> ops = {
-                    tbccl::ReduceOp::Sum, tbccl::ReduceOp::Max,
-                    tbccl::ReduceOp::Min, tbccl::ReduceOp::Product};
+                const std::array<boltccl::ReduceOp, 4> ops = {
+                    boltccl::ReduceOp::Sum, boltccl::ReduceOp::Max,
+                    boltccl::ReduceOp::Min, boltccl::ReduceOp::Product};
 
                 std::vector<std::int32_t> send(total_count);
                 std::vector<std::int32_t> recv(kRecvCount, 0);
 
                 for (int i = 0; i < iterations; ++i)
                 {
-                    const tbccl::ReduceOp op =
+                    const boltccl::ReduceOp op =
                         ops[static_cast<std::size_t>(i) % ops.size()];
 
                     for (std::size_t j = 0; j < total_count; ++j)
@@ -983,7 +983,7 @@ namespace
                     // worker reuse below.
                     reduce_scatter_ring(
                         world, send.data(), recv.data(), kRecvCount,
-                        tbccl::DataType::Int32, op);
+                        boltccl::DataType::Int32, op);
                 }
 
                 const RingExecutorStats stats =
@@ -1014,7 +1014,7 @@ namespace
 
         run_on_ranks(
             kRepeatedAllReduceBase, kSize,
-            [](tbccl::World &world, std::size_t rank)
+            [](boltccl::World &world, std::size_t rank)
             {
                 constexpr std::size_t kCount = 3; // divisible by kSize
 
@@ -1029,7 +1029,7 @@ namespace
                 {
                     all_reduce_ring(
                         world, send.data(), recv.data(), kCount,
-                        tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                        boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
 
                     for (std::size_t j = 0; j < kCount; ++j)
                     {
@@ -1073,7 +1073,7 @@ namespace
 
             run_on_ranks(
                 base, 2,
-                [](tbccl::World &world, std::size_t rank)
+                [](boltccl::World &world, std::size_t rank)
                 {
                     std::vector<std::uint8_t> send(
                         16, static_cast<std::uint8_t>(rank + 1));
@@ -1104,7 +1104,7 @@ namespace
 
         run_on_ranks(
             kIndependentWorldABase, 2,
-            [&stats_a](tbccl::World &world, std::size_t rank)
+            [&stats_a](boltccl::World &world, std::size_t rank)
             {
                 std::vector<std::uint8_t> send(
                     8, static_cast<std::uint8_t>(rank + 1));
@@ -1121,7 +1121,7 @@ namespace
 
         run_on_ranks(
             kIndependentWorldBBase, 2,
-            [&stats_b](tbccl::World &world, std::size_t rank)
+            [&stats_b](boltccl::World &world, std::size_t rank)
             {
                 std::vector<std::uint8_t> send(
                     8, static_cast<std::uint8_t>(rank + 1));

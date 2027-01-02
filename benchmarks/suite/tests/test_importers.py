@@ -120,7 +120,7 @@ class JsonAndJsonl(SuiteTestCase):
 
     def test_incompatible_schema_versions_are_rejected(self):
         p = self.dir / "r.json"
-        p.write_text(json.dumps({"schema_version": "tbccl-bench-result/2", "x": 1}))
+        p.write_text(json.dumps({"schema_version": "boltccl-bench-result/2", "x": 1}))
         with self.assertRaises(ImportFailure) as ctx:
             import_path(p)
         self.assertNotEqual(str(ctx.exception), "")

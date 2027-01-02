@@ -2,7 +2,7 @@
 # Physical (Thunderbolt) campaign. The real addresses, paths and launcher live in a git-ignored overlay (see docs/development/benchmark-suite.md); this file holds the
 # workload matrix and the safety limits. Start with a preliminary overlay (few iterations, one repetition), run `doctor --probe --allow-physical` and `--dry-run`
 # first, and only then run with --allow-physical.  Results are local and git-ignored.  Performance numbers are never CI gates.
-schema: tbccl-bench-config/1
+schema: boltccl-bench-config/1
 name: b3b-validation
 description: "controlled host-memory verification before the campaign (one repetition, tiny payloads, both rank orientations)"
 defaults:
@@ -24,7 +24,7 @@ limits:
   max_campaign_s: 600
 topology:
   kind: direct-link
-  interconnect: thunderbolt4-ip      # a label for reports; TBCCL's transport is TCP over IPv4, never RDMA
+  interconnect: thunderbolt4-ip      # a label for reports; BoltCCL's transport is TCP over IPv4, never RDMA
   transport: tcp
   physical: true
 hosts:

@@ -10,7 +10,7 @@ S = 1_000_000_000
 
 
 def req(submit_ms, event_ms, status="ok", usage=None, warmup=False):
-    r = {"schema": "tbccl-exo-request/1", "t_submit_ns": submit_ms * 1_000_000, "events": [[t * 1_000_000, 1, None] for t in event_ms], "status": status, "warmup": warmup}
+    r = {"schema": "boltccl-exo-request/1", "t_submit_ns": submit_ms * 1_000_000, "events": [[t * 1_000_000, 1, None] for t in event_ms], "status": status, "warmup": warmup}
     if usage is not None:
         r["usage"] = {"completion_tokens": usage}
     return r

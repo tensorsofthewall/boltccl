@@ -10,10 +10,10 @@
 // only ever measuring an opaque end-to-end transfer.
 //
 // This header, and every backend built against it, lives entirely
-// under benchmarks/ -- the core tbccl library (include/tbccl,
+// under benchmarks/ -- the core boltccl library (include/boltccl,
 // src/core, src/transport, src/collectives) has no dependency on it
 // and no CUDA/Metal awareness. World::send()/World::recv() remain the
-// only network primitives a backend uses; no new public TBCCL API is
+// only network primitives a backend uses; no new public BoltCCL API is
 // introduced.
 //
 // Buffer lifetime: a backend's source/destination buffers
@@ -30,12 +30,12 @@
 #include <memory>
 #include <string>
 
-namespace tbccl
+namespace boltccl
 {
 class World;
-} // namespace tbccl
+} // namespace boltccl
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
 // One shared cross-platform deterministic byte pattern. Every backend
@@ -67,7 +67,7 @@ std::string backend_kind_name(BackendKind kind);
 BackendKind parse_backend_kind(const std::string &name);
 
 // True for backends compiled into this build (host is always true;
-// cuda-*/metal-* are true only when TBCCL_ENABLE_CUDA/TBCCL_ENABLE_METAL
+// cuda-*/metal-* are true only when BOLTCCL_ENABLE_CUDA/BOLTCCL_ENABLE_METAL
 // were on at build time). Checked before make_backend() so an
 // unavailable backend produces a clear, distinct error rather than a
 // generic communication failure (, requirement 10).
@@ -141,12 +141,12 @@ public:
     // Sends exactly capacity() bytes of the host-visible source
     // staging area to `peer` over `world`. Equivalent to
     // `world.send(peer, source_staging_data(), capacity())`.
-    virtual void host_send_data(tbccl::World &world, std::size_t peer) = 0;
+    virtual void host_send_data(boltccl::World &world, std::size_t peer) = 0;
 
     // Receives exactly capacity() bytes from `peer` over `world` into
     // the host-visible destination staging area. Equivalent to
     // `world.recv(peer, destination_staging_data(), capacity())`.
-    virtual void host_recv_data(tbccl::World &world, std::size_t peer) = 0;
+    virtual void host_recv_data(boltccl::World &world, std::size_t peer) = 0;
 
     // Copies the (received) host-visible destination staging area
     // into the destination device buffer and completes any
@@ -179,4 +179,4 @@ protected:
 // fails (e.g. no CUDA device present at runtime).
 std::unique_ptr<TensorBackend> make_backend(BackendKind kind);
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

@@ -13,17 +13,17 @@
 // reusing one persistent connection/worker/staging pool throughout
 // (never benchmark initialization as steady-state).
 
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/peer_capabilities.hpp>
-#include <tbccl/tcp.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/peer_capabilities.hpp>
+#include <boltccl/tcp.hpp>
+#include <boltccl/transport.hpp>
 
 #include "tensor/host_async_backend.hpp"
 #include "tensor/metal_shared_direct_async_backend.hpp"
 #include "tensor/tensor_backend.hpp"
 #include "tensor/tensor_backend_async_adapter.hpp"
 
-#if defined(TBCCL_ENABLE_CUDA)
+#if defined(BOLTCCL_ENABLE_CUDA)
 #include "tensor/cuda_chunked_async_backend.hpp"
 #endif
 
@@ -161,7 +161,7 @@ namespace
         return values[std::min(index, values.size() - 1)];
     }
 
-    std::unique_ptr<tbccl::Connection> establish_connection(const Options &options)
+    std::unique_ptr<boltccl::Connection> establish_connection(const Options &options)
     {
         if (options.rank == 0)
         {
@@ -172,11 +172,11 @@ namespace
             // connect() completed and the kernel showed the socket
             // ESTABLISHED, while binding to the specific TB4 interface
             // address does not exhibit this.
-            auto listener = tbccl::tcp_listen(
+            auto listener = boltccl::tcp_listen(
                 options.peers[0].host, options.peers[0].port, {});
             return listener->accept();
         }
-        return tbccl::tcp_connect(
+        return boltccl::tcp_connect(
             options.peers[0].host, options.peers[0].port, {});
     }
 
@@ -194,46 +194,46 @@ int main(int argc, char **argv)
         // Real control-plane exchange: negotiate before doing anything
         // data-plane, even though there is only one transport to
         // select.
-        const auto local_caps = tbccl::local_capabilities();
-        const auto remote_caps = tbccl::exchange_capabilities(*connection, local_caps);
-        const auto negotiation = tbccl::negotiate(local_caps, remote_caps);
+        const auto local_caps = boltccl::local_capabilities();
+        const auto remote_caps = boltccl::exchange_capabilities(*connection, local_caps);
+        const auto negotiation = boltccl::negotiate(local_caps, remote_caps);
         if (!negotiation.ok)
         {
             throw std::runtime_error("capability negotiation failed: " + negotiation.failure_reason);
         }
 
-        tbccl::TcpTransport transport(std::move(connection));
+        boltccl::TcpTransport transport(std::move(connection));
 
         const bool use_cuda_chunked_backend = (options.backend == "cuda-chunked");
         const bool use_device_backend = (options.backend != "host") && !use_cuda_chunked_backend;
 
         // Host path: a plain buffer + HostAsyncBackend.
         std::vector<std::uint8_t> buffer;
-        std::unique_ptr<tbccl_bench::tensor::HostAsyncBackend> host_backend;
+        std::unique_ptr<boltccl_bench::tensor::HostAsyncBackend> host_backend;
 
         // Device path: a real TensorBackend (CUDA/Metal) wrapped by
         // TensorBackendAsyncAdapter (Commit 4) -- exercises the actual
         // device staging cost, not a host memcpy stand-in.
-        std::unique_ptr<tbccl_bench::tensor::TensorBackend> device_backend;
-        std::unique_ptr<tbccl_bench::tensor::TensorBackendAsyncAdapter> device_adapter;
-        std::unique_ptr<tbccl_bench::tensor::MetalSharedDirectAsyncBackend> device_direct;
+        std::unique_ptr<boltccl_bench::tensor::TensorBackend> device_backend;
+        std::unique_ptr<boltccl_bench::tensor::TensorBackendAsyncAdapter> device_adapter;
+        std::unique_ptr<boltccl_bench::tensor::MetalSharedDirectAsyncBackend> device_direct;
         const bool use_metal_direct =
             (options.backend == "metal-shared") && (options.metal_async_path == "direct");
 
-#if defined(TBCCL_ENABLE_CUDA)
+#if defined(BOLTCCL_ENABLE_CUDA)
         // The true per-chunk async CUDA D2H/H2D staging backend,
         // selected via --backend cuda-chunked. Bypasses
         // TensorBackend/ TensorBackendAsyncAdapter's
         // whole-buffer-only staging entirely.
-        std::unique_ptr<tbccl_bench::tensor::CudaChunkedAsyncBackend> cuda_chunked_backend;
+        std::unique_ptr<boltccl_bench::tensor::CudaChunkedAsyncBackend> cuda_chunked_backend;
 #endif
 
-        tbccl::AsyncMemoryBackend *backend = nullptr;
+        boltccl::AsyncMemoryBackend *backend = nullptr;
 
         if (use_cuda_chunked_backend)
         {
-#if defined(TBCCL_ENABLE_CUDA)
-            cuda_chunked_backend = std::make_unique<tbccl_bench::tensor::CudaChunkedAsyncBackend>();
+#if defined(BOLTCCL_ENABLE_CUDA)
+            cuda_chunked_backend = std::make_unique<boltccl_bench::tensor::CudaChunkedAsyncBackend>();
             const std::size_t max_chunk_bytes =
                 (options.chunk_bytes == 0) ? options.bytes : options.chunk_bytes;
             cuda_chunked_backend->allocate(options.bytes, max_chunk_bytes);
@@ -247,21 +247,21 @@ int main(int argc, char **argv)
             if (options.metal_async_path != "adapter" && options.metal_async_path != "direct")
                 throw std::runtime_error("unknown --metal-async-path: " + options.metal_async_path);
 
-            const auto kind = tbccl_bench::tensor::parse_backend_kind(options.backend);
-            if (!tbccl_bench::tensor::backend_kind_available(kind))
+            const auto kind = boltccl_bench::tensor::parse_backend_kind(options.backend);
+            if (!boltccl_bench::tensor::backend_kind_available(kind))
             {
                 throw std::runtime_error("backend not available in this build: " + options.backend);
             }
-            device_backend = tbccl_bench::tensor::make_backend(kind);
+            device_backend = boltccl_bench::tensor::make_backend(kind);
             device_backend->allocate(options.bytes);
             if (use_metal_direct)
             {
-                device_direct = std::make_unique<tbccl_bench::tensor::MetalSharedDirectAsyncBackend>(*device_backend);
+                device_direct = std::make_unique<boltccl_bench::tensor::MetalSharedDirectAsyncBackend>(*device_backend);
                 backend = device_direct.get();
             }
             else
             {
-                device_adapter = std::make_unique<tbccl_bench::tensor::TensorBackendAsyncAdapter>(*device_backend);
+                device_adapter = std::make_unique<boltccl_bench::tensor::TensorBackendAsyncAdapter>(*device_backend);
                 backend = device_adapter.get();
             }
         }
@@ -275,17 +275,17 @@ int main(int argc, char **argv)
                     buffer[i] = pattern_byte(i, 0xA5A5A5A5u);
                 }
             }
-            host_backend = std::make_unique<tbccl_bench::tensor::HostAsyncBackend>(buffer.data(), buffer.size());
+            host_backend = std::make_unique<boltccl_bench::tensor::HostAsyncBackend>(buffer.data(), buffer.size());
             backend = host_backend.get();
         }
 
-        tbccl::TensorCommWorker worker(options.pipeline_depth, /*queue_depth=*/2);
+        boltccl::TensorCommWorker worker(options.pipeline_depth, /*queue_depth=*/2);
 
         std::vector<double> enqueue_us;
         std::vector<double> completion_us;
         bool verify_ok = true;
 
-        const auto chunk_plan = tbccl::plan_chunks(options.bytes, options.chunk_bytes, 1);
+        const auto chunk_plan = boltccl::plan_chunks(options.bytes, options.chunk_bytes, 1);
         const std::size_t chunk_count = chunk_plan.empty() ? 1 : chunk_plan.size();
 
         // The worker execution-context work finding: a per-round
@@ -296,7 +296,7 @@ int main(int argc, char **argv)
         // but the receiver doesn't re-post its next recv() until it
         // finishes that round's verify, so large sends back up against
         // TCP flow control waiting on a receiver that's busy verifying
-        // instead of reading. tbccl_tensor_transfer_bench never had
+        // instead of reading. boltccl_tensor_transfer_bench never had
         // this problem: it verifies exactly ONCE, in an explicitly
         // untimed round after the whole measured loop (see its own
         // comment: "One untimed, full-byte-verified round -- never
@@ -314,17 +314,17 @@ int main(int argc, char **argv)
                 if (use_metal_direct) device_direct->begin_transfer(chunk_count);
                 else device_adapter->begin_transfer(chunk_count);
             }
-#if defined(TBCCL_ENABLE_CUDA)
+#if defined(BOLTCCL_ENABLE_CUDA)
             else if (use_cuda_chunked_backend && is_sender)
             {
                 cuda_chunked_backend->initialize_source(0xA5A5A5A5u);
             }
 #endif
 
-            tbccl::TransferRequest request;
+            boltccl::TransferRequest request;
             request.transfer_id = transfer_id;
-            request.direction = is_sender ? tbccl::TransferDirection::Send
-                                           : tbccl::TransferDirection::Recv;
+            request.direction = is_sender ? boltccl::TransferDirection::Send
+                                           : boltccl::TransferDirection::Recv;
             request.backend = backend;
             request.transport = &transport;
             request.total_bytes = options.bytes;
@@ -353,7 +353,7 @@ int main(int argc, char **argv)
             // measurement concern, not a TensorCommWorker/TransferWork
             // semantic change (the library's own completion contract
             // is unchanged); it exists solely so this tool's numbers
-            // are comparable to tbccl_tensor_transfer_bench's.
+            // are comparable to boltccl_tensor_transfer_bench's.
             std::uint8_t ack = 0;
             if (is_sender)
             {
@@ -392,7 +392,7 @@ int main(int argc, char **argv)
                 {
                     verify_ok = device_backend->verify_destination(0xA5A5A5A5u);
                 }
-#if defined(TBCCL_ENABLE_CUDA)
+#if defined(BOLTCCL_ENABLE_CUDA)
                 else if (use_cuda_chunked_backend)
                 {
                     verify_ok = cuda_chunked_backend->verify_destination(0xA5A5A5A5u);
@@ -425,7 +425,7 @@ int main(int argc, char **argv)
              << "  \"warmup\": " << options.warmup << ",\n"
              << "  \"iterations\": " << options.iterations << ",\n"
              << "  \"verify_ok\": " << (verify_ok ? "true" : "false") << ",\n"
-             << "  \"negotiated_transport\": \"" << tbccl::transport_kind_name(negotiation.transport) << "\",\n";
+             << "  \"negotiated_transport\": \"" << boltccl::transport_kind_name(negotiation.transport) << "\",\n";
 
         if (is_sender)
         {

@@ -6,7 +6,7 @@
 #include "../../src/core/communicator_debug.hpp"
 #include "../../src/transport/verbs/link.hpp"
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include <chrono>
 #include <csignal>
@@ -19,10 +19,10 @@
 namespace qual
 {
 
-using tbccl::BufferView;
-using tbccl::Communicator;
-using tbccl::DataType;
-using tbccl::MemoryKind;
+using boltccl::BufferView;
+using boltccl::Communicator;
+using boltccl::DataType;
+using boltccl::MemoryKind;
 
 struct Options
 {
@@ -49,7 +49,7 @@ struct Run
         std::printf("CHECK FAIL rank=%d %s\n", rank, what.c_str());
         std::fflush(stdout);
     }
-    bool done(tbccl::Work w, const std::string &what)
+    bool done(boltccl::Work w, const std::string &what)
     {
         w.wait();
         check(!w.has_error(), what + (w.has_error() ? ": " + w.error() : ""));
@@ -107,27 +107,27 @@ inline void p2p(Run &r)
 inline void split(Run &r)
 {
     if (!r.opt.native) return;
-    auto link = tbccl::detail::debug_native_link(r.com, r.peer());
+    auto link = boltccl::detail::debug_native_link(r.com, r.peer());
     r.check(link != nullptr, "split: native link");
     if (!link) return;
     const std::size_t total = 3u << 20;
     const std::size_t send_cuts[] = {1, 4064, 4065, 70000, 13}, recv_cuts[] = {9000, 1, 4063, 300000, 5};
     std::vector<std::uint8_t> out = bytes_for(total, 7u + r.rank), in(total);
     const std::uint16_t tx = r.rank == 0 ? 2 : 3, rx = r.rank == 0 ? 3 : 2;
-    std::vector<tbccl::detail::verbs::StreamOpPtr> ops;
+    std::vector<boltccl::detail::verbs::StreamOpPtr> ops;
     auto post = [&](bool send, const std::size_t (&cuts)[5]) {
         std::size_t off = 0;
         for (unsigned i = 0; off < total; ++i)
         {
             const std::size_t n = std::min(cuts[i % 5], total - off);
-            tbccl::detail::verbs::StreamOpPtr op;
+            boltccl::detail::verbs::StreamOpPtr op;
             for (;;)
             {
                 const auto e = send ? link->post_send(tx, out.data() + off, n, op) : link->post_recv(rx, in.data() + off, n, op);
-                if (e == tbccl::detail::verbs::LinkErr::Ok) break;
-                if (e != tbccl::detail::verbs::LinkErr::ResourceExhausted || link->failed()) // the per-channel queue is bounded
+                if (e == boltccl::detail::verbs::LinkErr::Ok) break;
+                if (e != boltccl::detail::verbs::LinkErr::ResourceExhausted || link->failed()) // the per-channel queue is bounded
                 {
-                    r.check(false, std::string("split: post rejected: ") + tbccl::detail::verbs::link_err_name(e));
+                    r.check(false, std::string("split: post rejected: ") + boltccl::detail::verbs::link_err_name(e));
                     return false;
                 }
                 std::this_thread::sleep_for(std::chrono::microseconds(100));
@@ -139,17 +139,17 @@ inline void split(Run &r)
     };
     bool receiver_ok = false;
     std::thread receiver([&] { receiver_ok = post(false, recv_cuts); });
-    std::vector<tbccl::detail::verbs::StreamOpPtr> sent;
+    std::vector<boltccl::detail::verbs::StreamOpPtr> sent;
     {
         std::size_t off = 0;
         for (unsigned i = 0; off < total; ++i)
         {
             const std::size_t n = std::min(send_cuts[i % 5], total - off);
-            tbccl::detail::verbs::StreamOpPtr op;
-            tbccl::detail::verbs::LinkErr e;
-            while ((e = link->post_send(tx, out.data() + off, n, op)) == tbccl::detail::verbs::LinkErr::ResourceExhausted && !link->failed())
+            boltccl::detail::verbs::StreamOpPtr op;
+            boltccl::detail::verbs::LinkErr e;
+            while ((e = link->post_send(tx, out.data() + off, n, op)) == boltccl::detail::verbs::LinkErr::ResourceExhausted && !link->failed())
                 std::this_thread::sleep_for(std::chrono::microseconds(100));
-            if (e != tbccl::detail::verbs::LinkErr::Ok) break;
+            if (e != boltccl::detail::verbs::LinkErr::Ok) break;
             sent.push_back(op);
             off += n;
         }
@@ -160,7 +160,7 @@ inline void split(Run &r)
     for (auto *list : {&sent, &ops})
         for (auto &op : *list)
         {
-            if (!link->wait(op, 30000) || op->status() != tbccl::detail::verbs::OpStatus::Done)
+            if (!link->wait(op, 30000) || op->status() != boltccl::detail::verbs::OpStatus::Done)
             {
                 r.check(false, "split: operation not done: " + op->message());
                 return;
@@ -177,7 +177,7 @@ inline void collectives(Run &r)
         // Integer-valued floats: the reference result is exact.
         std::vector<float> a(n), sum(n);
         for (std::size_t i = 0; i < n; ++i) a[i] = float(i % 1000 + 1 + 10 * r.rank);
-        if (r.done(r.com.all_reduce(view(a), view(sum), n, DataType::Float32, tbccl::ReduceOp::Sum), tag + " all_reduce"))
+        if (r.done(r.com.all_reduce(view(a), view(sum), n, DataType::Float32, boltccl::ReduceOp::Sum), tag + " all_reduce"))
         {
             bool ok = true;
             for (std::size_t i = 0; i < n; ++i) ok = ok && sum[i] == float(2 * (i % 1000 + 1) + 10);
@@ -208,13 +208,13 @@ inline void mixed(Run &r)
     {
         auto pending = r.com.send(view(data), n, DataType::UInt8, 1);
         r.done(r.com.barrier(), "mixed barrier past a pending send");
-        r.done(r.com.all_reduce(view(f), view(f), f.size(), DataType::Float32, tbccl::ReduceOp::Sum), "mixed all_reduce past a pending send");
+        r.done(r.com.all_reduce(view(f), view(f), f.size(), DataType::Float32, boltccl::ReduceOp::Sum), "mixed all_reduce past a pending send");
         r.done(pending, "mixed pending send");
     }
     else
     {
         r.done(r.com.barrier(), "mixed barrier before recv");
-        r.done(r.com.all_reduce(view(f), view(f), f.size(), DataType::Float32, tbccl::ReduceOp::Sum), "mixed all_reduce before recv");
+        r.done(r.com.all_reduce(view(f), view(f), f.size(), DataType::Float32, boltccl::ReduceOp::Sum), "mixed all_reduce before recv");
         std::vector<std::uint8_t> got(n);
         r.done(r.com.recv(view(got), n, DataType::UInt8, 0), "mixed late recv");
         r.check(got == data, "mixed late payload");
@@ -228,7 +228,7 @@ inline void mixed(Run &r)
         rx.emplace_back(m);
         coll.push_back(bytes_for(m, r.rank == 0 ? 60 + i : 99));
     }
-    std::vector<tbccl::Work> works;
+    std::vector<boltccl::Work> works;
     auto points = [&] {
         for (unsigned i = 0; i < 4; ++i)
         {
@@ -278,7 +278,7 @@ inline std::string quiet(std::string text)
 }
 
 // A Work that must end with an error, within the bound.
-inline void must_fail(Run &r, tbccl::Work w, const std::string &what)
+inline void must_fail(Run &r, boltccl::Work w, const std::string &what)
 {
     const auto start = std::chrono::steady_clock::now();
     w.wait();
@@ -288,7 +288,7 @@ inline void must_fail(Run &r, tbccl::Work w, const std::string &what)
 }
 
 // Returns once a few MiB of this rank's send have left, so the transfer is under way and far from done. TCP has no such counter.
-inline bool moving_out(Run &r, const std::shared_ptr<tbccl::detail::verbs::VerbsLink> &link, std::uint64_t before)
+inline bool moving_out(Run &r, const std::shared_ptr<boltccl::detail::verbs::VerbsLink> &link, std::uint64_t before)
 {
     if (link) return within(r.opt.detect_seconds, [&] { return link->stats().data_bytes_sent - before > (8u << 20); });
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -307,7 +307,7 @@ inline void loss(Run &r, bool busy)
     {
         if (busy)
         {
-            auto link = r.opt.native ? tbccl::detail::debug_native_link(r.com, r.peer()) : nullptr;
+            auto link = r.opt.native ? boltccl::detail::debug_native_link(r.com, r.peer()) : nullptr;
             const std::uint64_t before = link ? link->stats().data_bytes_sent : 0;
             (void)r.com.send(view(big), big.size(), DataType::UInt8, r.peer());
             r.check(moving_out(r, link, before), "loss: data moving");
@@ -337,7 +337,7 @@ inline void abort_midway(Run &r)
 {
     std::vector<std::uint8_t> big(std::size_t{1} << 30, r.rank == 0 ? 1 : 0);
     r.done(r.com.barrier(), "abort: barrier");
-    auto link = r.opt.native && r.rank == 0 ? tbccl::detail::debug_native_link(r.com, r.peer()) : nullptr;
+    auto link = r.opt.native && r.rank == 0 ? boltccl::detail::debug_native_link(r.com, r.peer()) : nullptr;
     const std::uint64_t before = link ? link->stats().data_bytes_sent : 0;
     auto moving = r.rank == 0 ? r.com.send(view(big), big.size(), DataType::UInt8, 1) : r.com.recv(view(big), big.size(), DataType::UInt8, 0);
     if (r.rank == 0)
@@ -372,7 +372,7 @@ inline void run_scenario(const std::string &name, Run &r)
 // One line of completion and backpressure counters; the two ranks' lines are compared offline (sent here equals received there).
 inline void print_link(Run &r)
 {
-    auto link = r.opt.native ? tbccl::detail::debug_native_link(r.com, r.peer()) : nullptr;
+    auto link = r.opt.native ? boltccl::detail::debug_native_link(r.com, r.peer()) : nullptr;
     if (!link) return;
     const auto s = link->stats();
     const auto c = link->ledger();

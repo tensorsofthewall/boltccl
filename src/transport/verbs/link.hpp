@@ -3,7 +3,7 @@
 // VerbsLink: the native-transport core for ONE UC queue pair between two ranks. It multiplexes independent logical byte streams
 // (channels) over that QP and is independent of how the QP was obtained (real Verbs wrapper or test fabric).
 //
-// Streams. Every channel is a byte stream per direction with the exact-byte-count semantics of tbccl::Transport: the sizes of the
+// Streams. Every channel is a byte stream per direction with the exact-byte-count semantics of boltccl::Transport: the sizes of the
 // sender's calls and of the receiver's calls are unrelated. The receiver publishes cumulative window (bytes of posted receive buffers);
 // the sender never sends beyond it, so every segment lands directly in a user buffer: nothing is buffered on the link beyond the fixed
 // registered slots, a slow consumer cannot hold a slot, and an unexpected byte cannot exist.
@@ -35,7 +35,7 @@
 #include "link_wire.hpp"
 #include "verbs_api.hpp"
 
-#include <tbccl/types.hpp>
+#include <boltccl/types.hpp>
 
 #include <atomic>
 #include <condition_variable>
@@ -47,7 +47,7 @@
 #include <string>
 #include <vector>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 
 enum class LinkErr : int
@@ -73,7 +73,7 @@ enum class LinkErr : int
 };
 
 const char *link_err_name(LinkErr e) noexcept;
-tbccl::ErrorCode link_error_code(LinkErr e) noexcept;
+boltccl::ErrorCode link_error_code(LinkErr e) noexcept;
 
 enum class OpStatus : int
 {
@@ -132,31 +132,31 @@ struct LinkConfig
     std::uint32_t poll_timer_slack_ns = 0;
     // Local, never sent to the peer. A framed receive of this side announces the window for header and payload together (post_recv_framed)
     // instead of announcing the payload only after the header has arrived and was checked. The sender does not have to know. On by default;
-    // TBCCL_VERBS_COMBINED_FRAMED_RECV=0 turns it off. The header check then runs on the link thread with the link lock held, and a
+    // BOLTCCL_VERBS_COMBINED_FRAMED_RECV=0 turns it off. The header check then runs on the link thread with the link lock held, and a
     // rejected header fails the whole link on an unleased link and closes the one channel on a leased link (see post_recv_framed).
     bool combined_framed_recv = true;
     // Local, never sent to the peer (K01 mitigation). A framed send (send_framed) whose header and payload together are at most this many bytes (capped at kMaxCoalescedFramedBytes and at one slot's payload)
     // is submitted as ONE link send instead of two, so that header and payload leave in one message and the receiver can never find a header-only message followed by a separate payload message of the same
     // frame. The wire format is unchanged (the receiver already accepts a joined segment; a receiver with the combined framed receive off cuts it at the header). 0 = off, the value of every setup that does
-    // not say otherwise; the shipped 16 KiB profile sets 256 on the Linux rank only (native_config.cpp). TBCCL_VERBS_COALESCE_FRAMED_MAX chooses it explicitly.
+    // not say otherwise; the shipped 16 KiB profile sets 256 on the Linux rank only (native_config.cpp). BOLTCCL_VERBS_COALESCE_FRAMED_MAX chooses it explicitly.
     std::uint32_t coalesce_framed_max = 0;
     // Local, never sent to the peer. BCCL-6B instrumentation: count polls, empty polls, idle waits (and their measured length) and the sizes of posted operations in LinkStats. Off by default
-    // (TBCCL_VERBS_POLL_COUNTERS=1 turns it on); off, none of the added counters is touched and no clock is read.
+    // (BOLTCCL_VERBS_POLL_COUNTERS=1 turns it on); off, none of the added counters is touched and no clock is read.
     bool poll_counters = false;
     // Local, never sent to the peer. What the thread that polls for completions does when a pass found nothing. Timed (default, unchanged):
     // sleep 20 us (200 us after 2000 idle passes in a row). Spin (DIAGNOSTIC, one CPU fully busy for as long as the link lives): poll again at once,
     // never sleep. Adaptive: poll again at once for at most spin_budget_us after the last activity, then fall back to the Timed behaviour; CPU use is
-    // bounded by the budget per burst of traffic. TBCCL_VERBS_IDLE_POLICY (0, 1, 2) and TBCCL_VERBS_SPIN_US choose them.
+    // bounded by the budget per burst of traffic. BOLTCCL_VERBS_IDLE_POLICY (0, 1, 2) and BOLTCCL_VERBS_SPIN_US choose them.
     // Events (BCCL-6D, opt-in, non-hub links only): the thread sleeps until a completion event, a post by a caller or event_timeout_us, whichever is first; the CQ is armed, one more pass
-    // follows the arm, and only then does the thread sleep, so a completion between the last poll and the arm is found by that pass. TBCCL_VERBS_IDLE_POLICY=3.
+    // follows the arm, and only then does the thread sleep, so a completion between the last poll and the arm is found by that pass. BOLTCCL_VERBS_IDLE_POLICY=3.
     enum class IdlePolicy : std::uint8_t { Timed = 0, Spin = 1, Adaptive = 2, Events = 3 };
     IdlePolicy idle_policy = IdlePolicy::Timed;
-    std::uint32_t event_timeout_us = 1000; // the longest sleep of the Events policy (link timers and shutdown are noticed at least this often); TBCCL_VERBS_EVENT_TIMEOUT_US
+    std::uint32_t event_timeout_us = 1000; // the longest sleep of the Events policy (link timers and shutdown are noticed at least this often); BOLTCCL_VERBS_EVENT_TIMEOUT_US
     std::uint32_t spin_budget_us = 200;
     // Local, never sent to the peer. Linux, DIAGNOSTIC: the CPUs the polling thread is restricted to (its own thread only, not the process), for placement experiments on
-    // machines with different core types. Empty (default) leaves the thread as created. TBCCL_VERBS_LINK_CPUS, a list such as 16-23 or 0-3,8. A refusal only costs speed.
+    // machines with different core types. Empty (default) leaves the thread as created. BOLTCCL_VERBS_LINK_CPUS, a list such as 16-23 or 0-3,8. A refusal only costs speed.
     std::vector<int> poll_cpus;
-    // Local. DIAGNOSTIC: when set (TBCCL_VERBS_LINK_REPORT=<prefix>), the link appends one JSON line with its mode and counters to <prefix>.<pid> as it is destroyed.
+    // Local. DIAGNOSTIC: when set (BOLTCCL_VERBS_LINK_REPORT=<prefix>), the link appends one JSON line with its mode and counters to <prefix>.<pid> as it is destroyed.
     // It reports which receive path and idle policy a link really ran, so a qualification run can tell a configuration that was requested from one that was used.
     std::string report_prefix;
     // Size of every registered slot, and so of the largest message: 4096, 16384, 65536 or 131072. Both sides must use the same value.
@@ -168,7 +168,7 @@ struct LinkConfig
 constexpr std::uint32_t kMaxUnackedPureControl = 2;
 
 // Parameters exchanged out of band by the bootstrap (not part of this layer's wire format). link_version is the VerbsLink protocol
-// version, independent of the TBCCL wire protocol and of the bootstrap record version.
+// version, independent of the BoltCCL wire protocol and of the bootstrap record version.
 struct LinkParams
 {
     std::uint32_t link_version = kLinkVersion;
@@ -291,7 +291,7 @@ struct LinkStats
 class VerbsLink
 {
 public:
-    // Registers the pools (16 KiB aligned, length a multiple of 16 KiB) and posts every receive. Throws tbccl::Error
+    // Registers the pools (16 KiB aligned, length a multiple of 16 KiB) and posts every receive. Throws boltccl::Error
     // (ResourceExhausted / InvalidArgument) when that is impossible; nothing stays registered then.
     VerbsLink(QueuePair &qp, MemoryRegistry &registry, const LinkConfig &cfg, const NegotiatedLink &neg);
     ~VerbsLink();
@@ -379,4 +379,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

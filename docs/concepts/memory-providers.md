@@ -5,21 +5,21 @@ BoltCCL moves bytes that live in memory it does not own. A **memory provider** k
 ## Memory kinds
 
 ```cpp
-enum class tbccl::MemoryKind { Host, Cuda, MetalShared };
+enum class boltccl::MemoryKind { Host, Cuda, MetalShared };
 ```
 
 | Kind | What it is | Requirements |
 |---|---|---|
 | `Host` | an ordinary CPU pointer from `malloc`, `new` or `std::vector` | none |
 | `MetalShared` | the CPU-visible `contents` pointer of an `MTLBuffer` created with `MTLResourceStorageModeShared` | none; once `contents` is taken it is ordinary CPU-visible memory for the transport. `MTLResourceStorageModePrivate` buffers are not supported (not CPU-addressable) |
-| `Cuda` | a `cudaMalloc` device pointer | the optional CUDA component (`-DTBCCL_ENABLE_CUDA=ON`, `TBCCL::tbccl_cuda`) and one call to `tbccl::register_cuda_support()` per process (`tbcclRegisterCudaSupport()` in C) |
+| `Cuda` | a `cudaMalloc` device pointer | the optional CUDA component (`-DBOLTCCL_ENABLE_CUDA=ON`, `BoltCCL::boltccl_cuda`) and one call to `boltccl::register_cuda_support()` per process (`boltcclRegisterCudaSupport()` in C) |
 
 An unregistered kind is an `Unsupported` error, as for any other unsupported kind.
 
 ## BufferView
 
 ```cpp
-tbccl::BufferView view{tbccl::MemoryKind::Host, ptr, bytes, /*device_ordinal=*/0};
+boltccl::BufferView view{boltccl::MemoryKind::Host, ptr, bytes, /*device_ordinal=*/0};
 ```
 
 A `BufferView` **never owns memory**. The caller keeps the allocation valid, and unmodified for sends, until the returned `Work` is terminal; BoltCCL never frees, reallocates or copies it to relax this contract. The byte count is explicit and is checked against `count * datatype_size` with overflow-safe arithmetic. `device_ordinal` only matters for `Cuda`. See {doc}`../adr/0002-non-owning-buffer-view`.
@@ -36,7 +36,7 @@ Device memory is never registered with a transport. Data moves through a pinned 
 
 **Ownership.** The buffer must stay valid (and unmodified for sends) until the `Work` is terminal. After a failure or `abort()`, a terminal `Work` means BoltCCL will not touch the buffer again. Abort does not preempt producer work that a copy is waiting for; the `Work` ends after it. The contents of a destination buffer whose `Work` failed are unspecified: a staged transfer of more than one chunk may have written part of it.
 
-**Staging memory.** A staged transfer of up to 32 MiB is one chunk; a larger one is cut into 32 MiB chunks (`TBCCL_STAGED_CHUNK_BYTES` overrides the size). With two ranks, each peer has a point-to-point and a collective worker with a send and a receive lane, and a lane holds at most two chunk-sized staging buffers, which it keeps for reuse; the pinned block holds one chunk per communicator. The `all_reduce` root also keeps a device buffer the size of the largest reduced payload. With more than two ranks, collective transfers are not chunked.
+**Staging memory.** A staged transfer of up to 32 MiB is one chunk; a larger one is cut into 32 MiB chunks (`BOLTCCL_STAGED_CHUNK_BYTES` overrides the size). With two ranks, each peer has a point-to-point and a collective worker with a send and a receive lane, and a lane holds at most two chunk-sized staging buffers, which it keeps for reuse; the pinned block holds one chunk per communicator. The `all_reduce` root also keeps a device buffer the size of the largest reduced payload. With more than two ranks, collective transfers are not chunked.
 
 Out-of-place `all_reduce` (`send` buffer different from `recv` buffer) is not supported for `Cuda`; pass the same view for both.
 

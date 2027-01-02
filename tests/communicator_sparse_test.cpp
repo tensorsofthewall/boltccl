@@ -11,23 +11,23 @@
 #include <set>
 
 using namespace mesh_test;
-using tbccl::BufferView;
-using tbccl::DataType;
-using tbccl::MemoryKind;
+using boltccl::BufferView;
+using boltccl::DataType;
+using boltccl::MemoryKind;
 
 namespace
 {
     BufferView view(std::vector<std::uint8_t> &v) { return BufferView{MemoryKind::Host, v.data(), v.size(), 0}; }
 
-    std::set<std::size_t> peers(const tbccl::Communicator &c)
+    std::set<std::size_t> peers(const boltccl::Communicator &c)
     {
-        auto v = tbccl::detail::debug_connected_data_peers(c);
+        auto v = boltccl::detail::debug_connected_data_peers(c);
         return std::set<std::size_t>(v.begin(), v.end());
     }
 
     void test_no_data_connections_after_init(std::size_t world)
     {
-        run_world(world, [world](std::size_t, tbccl::Communicator &comm) {
+        run_world(world, [world](std::size_t, boltccl::Communicator &comm) {
             expect(peers(comm).empty(), "no data connection exists right after initialization at world_size " + std::to_string(world));
             comm.barrier().wait(); // descriptors and verdicts travel on the CONTROL plane
             expect(peers(comm).empty(), "a barrier does not open any data connection");
@@ -38,9 +38,9 @@ namespace
     // A reference broadcast from rank 0: rank 0 needs an edge to every rank, every other rank only to rank 0.
     void test_edges_follow_the_algorithm(std::size_t world)
     {
-        setenv("TBCCL_BROADCAST_ALGORITHM", "reference", 1); // the default is now the tree; this test is about the reference fan-out's edges
-        struct Restore { ~Restore() { unsetenv("TBCCL_BROADCAST_ALGORITHM"); } } restore;
-        run_world(world, [world](std::size_t rank, tbccl::Communicator &comm) {
+        setenv("BOLTCCL_BROADCAST_ALGORITHM", "reference", 1); // the default is now the tree; this test is about the reference fan-out's edges
+        struct Restore { ~Restore() { unsetenv("BOLTCCL_BROADCAST_ALGORITHM"); } } restore;
+        run_world(world, [world](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::uint8_t> buf(1000, rank == 0 ? 7 : 0);
             auto w = comm.broadcast(view(buf), 0);
             w.wait();
@@ -63,14 +63,14 @@ namespace
     {
         const int fds_before_any = open_fd_count();
         (void)fds_before_any;
-        run_world(world, [world](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [world](std::size_t rank, boltccl::Communicator &comm) {
             const std::size_t a = 1, b = world - 1; // a < b: b dials a's data listener
             expect(peers(comm).empty(), "starts sparse");
             if (rank == a || rank == b)
             {
                 const std::size_t other = rank == a ? b : a;
                 std::vector<std::uint8_t> out(2u << 20, static_cast<std::uint8_t>(rank + 1)), in(2u << 20, 0);
-                std::vector<tbccl::Work> ws;
+                std::vector<boltccl::Work> ws;
                 ws.push_back(comm.send(view(out), out.size(), DataType::UInt8, other)); // both sides send first: simultaneous dial / accept
                 ws.push_back(comm.recv(view(in), in.size(), DataType::UInt8, other));
                 for (auto &w : ws)
@@ -111,9 +111,9 @@ namespace
     // Every pair sends to every other at once as the FIRST data use: the full mesh is built lazily and concurrently without a deadlock or a duplicate.
     void test_all_to_all_first_use(std::size_t world)
     {
-        run_world(world, [world](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [world](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::vector<std::uint8_t>> out(world), in(world);
-            std::vector<tbccl::Work> ws;
+            std::vector<boltccl::Work> ws;
             for (std::size_t p = 0; p < world; ++p)
             {
                 if (p == rank) continue;

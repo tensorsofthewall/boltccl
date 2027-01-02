@@ -12,9 +12,9 @@
 
 #include "../src/core/tensor_comm_worker_probe.hpp"
 
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/error.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/error.hpp>
+#include <boltccl/transport.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -181,7 +181,7 @@ struct OpaqueFailure
 
 struct Plan
 {
-    bool opaque = false;          // transport failures throw OpaqueFailure instead of tbccl::Error
+    bool opaque = false;          // transport failures throw OpaqueFailure instead of boltccl::Error
     std::size_t request_id = 1;
     int fail_stage_at = -1;       // send: stage_source_chunk throws at this chunk index; recv: not used
     int fail_commit_at = -1;      // recv: commit_destination_chunk throws at this chunk index
@@ -191,11 +191,11 @@ struct Plan
     Gate *hold_commit = nullptr;  // commit_destination_chunk waits here before it (possibly) fails
 };
 
-class FakeBackend final : public tbccl::AsyncMemoryBackend
+class FakeBackend final : public boltccl::AsyncMemoryBackend
 {
 public:
     FakeBackend(std::size_t bytes, Plan &plan) : data_(bytes, 0), plan_(plan) {}
-    void stage_source_chunk(const tbccl::Chunk &chunk, void *staging) override
+    void stage_source_chunk(const boltccl::Chunk &chunk, void *staging) override
     {
         const int index = static_cast<int>(chunk.offset / kChunk);
         staged.add();
@@ -203,11 +203,11 @@ public:
             std::lock_guard<std::mutex> lock(m_);
             staging_pointers.insert(staging);
         }
-        if (index == plan_.fail_stage_at) throw tbccl::Error(tbccl::ErrorCode::DeviceError, "injected staging failure");
+        if (index == plan_.fail_stage_at) throw boltccl::Error(boltccl::ErrorCode::DeviceError, "injected staging failure");
         auto *p = static_cast<std::uint8_t *>(staging);
         for (std::size_t j = 0; j < chunk.size; ++j) p[j] = pattern(plan_.request_id, chunk.offset + j);
     }
-    void commit_destination_chunk(const tbccl::Chunk &chunk, const void *staging) override
+    void commit_destination_chunk(const boltccl::Chunk &chunk, const void *staging) override
     {
         const int index = static_cast<int>(chunk.offset / kChunk);
         committed_calls.add();
@@ -216,7 +216,7 @@ public:
             staging_pointers.insert(const_cast<void *>(staging));
         }
         if (plan_.hold_commit && index == 0) plan_.hold_commit->wait(30s);
-        if (index == plan_.fail_commit_at) throw tbccl::Error(tbccl::ErrorCode::DeviceError, "injected commit failure");
+        if (index == plan_.fail_commit_at) throw boltccl::Error(boltccl::ErrorCode::DeviceError, "injected commit failure");
         std::memcpy(data_.data() + chunk.offset, staging, chunk.size);
     }
     bool destination_matches(std::size_t request_id) const
@@ -234,7 +234,7 @@ private:
     std::mutex m_;
 };
 
-class FakeTransport final : public tbccl::Transport
+class FakeTransport final : public boltccl::Transport
 {
 public:
     explicit FakeTransport(Plan &plan) : plan_(plan) {}
@@ -244,7 +244,7 @@ public:
         send_calls_.add();
         if (plan_.hold_send && index == 0) plan_.hold_send->wait(30s);
         if (index == plan_.fail_send_at && plan_.opaque) throw OpaqueFailure{};
-        if (index == plan_.fail_send_at) throw tbccl::Error(tbccl::ErrorCode::TransportError, "injected send failure");
+        if (index == plan_.fail_send_at) throw boltccl::Error(boltccl::ErrorCode::TransportError, "injected send failure");
         const auto *p = static_cast<const std::uint8_t *>(data);
         std::lock_guard<std::mutex> lock(m_);
         sent_.insert(sent_.end(), p, p + bytes);
@@ -254,12 +254,12 @@ public:
         const int index = static_cast<int>(recv_calls.value());
         recv_calls.add();
         if (index == plan_.fail_recv_at && plan_.opaque) throw OpaqueFailure{};
-        if (index == plan_.fail_recv_at) throw tbccl::Error(tbccl::ErrorCode::TransportError, "injected recv failure");
+        if (index == plan_.fail_recv_at) throw boltccl::Error(boltccl::ErrorCode::TransportError, "injected recv failure");
         auto *p = static_cast<std::uint8_t *>(data);
         const std::size_t offset = static_cast<std::size_t>(index) * kChunk;
         for (std::size_t j = 0; j < bytes; ++j) p[j] = pattern(plan_.request_id, offset + j);
     }
-    tbccl::TransportCapabilities capabilities() const noexcept override { return {}; }
+    boltccl::TransportCapabilities capabilities() const noexcept override { return {}; }
     std::string peer_name() const override { return "fake"; }
     bool sent_matches(std::size_t request_id, std::size_t bytes) const
     {
@@ -279,9 +279,9 @@ private:
     std::vector<std::uint8_t> sent_;
 };
 
-tbccl::TransferRequest make_request(tbccl::TransferDirection dir, FakeBackend &backend, FakeTransport &transport, std::size_t chunks, std::size_t id)
+boltccl::TransferRequest make_request(boltccl::TransferDirection dir, FakeBackend &backend, FakeTransport &transport, std::size_t chunks, std::size_t id)
 {
-    tbccl::TransferRequest r;
+    boltccl::TransferRequest r;
     r.transfer_id = id;
     r.direction = dir;
     r.backend = &backend;
@@ -291,7 +291,7 @@ tbccl::TransferRequest make_request(tbccl::TransferDirection dir, FakeBackend &b
     return r;
 }
 
-void check_failed(tbccl::TransferWork &work, tbccl::ErrorCode code, const char *original_text)
+void check_failed(boltccl::TransferWork &work, boltccl::ErrorCode code, const char *original_text)
 {
     expect(work.wait_for(10s), "the request did not reach a terminal state");
     expect(work.is_completed(), "the request is terminal");
@@ -339,13 +339,13 @@ void scenario_send_network_failure(const char *step, bool opaque = false)
     plan.opaque = opaque;
     FakeBackend backend(6 * kChunk, plan);
     FakeTransport transport(plan);
-    tbccl::TensorCommWorker worker(2, 8);
+    boltccl::TensorCommWorker worker(2, 8);
     g_probe.stage = "send.network";
     g_probe.step = step;
     g_probe.hits = 0;
     g_probe.armed = true;
-    tbccl::detail::set_pipeline_failure_probe(&probe_fn);
-    auto work = worker.enqueue(make_request(tbccl::TransferDirection::Send, backend, transport, 6, 1));
+    boltccl::detail::set_pipeline_failure_probe(&probe_fn);
+    auto work = worker.enqueue(make_request(boltccl::TransferDirection::Send, backend, transport, 6, 1));
     expect(backend.staged.wait_at_least(2, 10s), "the staging stage should have filled both slots");
     expect(transport.send_calls().wait_at_least(1, 10s), "the network stage should be inside send()");
     hold_send.open(); // send() of chunk 0 now throws
@@ -353,13 +353,13 @@ void scenario_send_network_failure(const char *step, bool opaque = false)
     // Let the staging stage run on while the failing stage is stalled. Before the fix, it took the freed slot, published chunk 2 and blocked in acquire() for chunk 3.
     let_other_stage_run(backend.staged, 3, std::string(step) == "slot_released" ? 700ms : 100ms);
     g_probe.release.open();
-    if (opaque) check_failed(work, tbccl::ErrorCode::InternalError, "unknown exception");
-    else check_failed(work, tbccl::ErrorCode::TransportError, "injected send failure");
+    if (opaque) check_failed(work, boltccl::ErrorCode::InternalError, "unknown exception");
+    else check_failed(work, boltccl::ErrorCode::TransportError, "injected send failure");
     worker.wait_idle();
     const auto stats = worker.stats();
     expect(stats.submitted == 1 && stats.failed == 1 && stats.completed == 0, "exactly one terminal completion, a failure");
     expect(backend.staged.value() <= 3, "no chunk beyond the ones the pipeline could stage may be processed");
-    tbccl::detail::set_pipeline_failure_probe(nullptr);
+    boltccl::detail::set_pipeline_failure_probe(nullptr);
     g_probe.armed = false;
     std::printf("PASS %s\n", g_scenario.c_str());
 }
@@ -377,13 +377,13 @@ void scenario_recv_staging_failure(const char *step)
     plan.fail_commit_at = 0;
     FakeBackend backend(6 * kChunk, plan);
     FakeTransport transport(plan);
-    tbccl::TensorCommWorker worker(2, 8);
+    boltccl::TensorCommWorker worker(2, 8);
     g_probe.stage = "recv.staging";
     g_probe.step = step;
     g_probe.hits = 0;
     g_probe.armed = true;
-    tbccl::detail::set_pipeline_failure_probe(&probe_fn);
-    auto work = worker.enqueue(make_request(tbccl::TransferDirection::Recv, backend, transport, 6, 2));
+    boltccl::detail::set_pipeline_failure_probe(&probe_fn);
+    auto work = worker.enqueue(make_request(boltccl::TransferDirection::Recv, backend, transport, 6, 2));
     expect(transport.recv_calls.wait_at_least(2, 10s), "the network stage should have received chunks 0 and 1");
     expect(backend.committed_calls.wait_at_least(1, 10s), "the staging stage should be inside the commit of chunk 0");
     hold_commit.open(); // commit of chunk 0 now throws
@@ -391,11 +391,11 @@ void scenario_recv_staging_failure(const char *step)
     // Before the fix, the network stage took the freed slot, received chunk 2 and blocked in acquire() for chunk 3.
     let_other_stage_run(transport.recv_calls, 3, std::string(step) == "slot_released" ? 700ms : 100ms);
     g_probe.release.open();
-    check_failed(work, tbccl::ErrorCode::DeviceError, "injected commit failure");
+    check_failed(work, boltccl::ErrorCode::DeviceError, "injected commit failure");
     worker.wait_idle();
     const auto stats = worker.stats();
     expect(stats.submitted == 1 && stats.failed == 1 && stats.completed == 0, "exactly one terminal completion, a failure");
-    tbccl::detail::set_pipeline_failure_probe(nullptr);
+    boltccl::detail::set_pipeline_failure_probe(nullptr);
     g_probe.armed = false;
     std::printf("PASS %s\n", g_scenario.c_str());
 }
@@ -412,22 +412,22 @@ void scenario_recv_network_unknown_exception(const char *step)
     plan.opaque = true;
     FakeBackend backend(6 * kChunk, plan);
     FakeTransport transport(plan);
-    tbccl::TensorCommWorker worker(2, 8);
+    boltccl::TensorCommWorker worker(2, 8);
     g_probe.stage = "recv.network";
     g_probe.step = step;
     g_probe.hits = 0;
     g_probe.armed = true;
-    tbccl::detail::set_pipeline_failure_probe(&probe_fn);
-    auto work = worker.enqueue(make_request(tbccl::TransferDirection::Recv, backend, transport, 6, 5));
+    boltccl::detail::set_pipeline_failure_probe(&probe_fn);
+    auto work = worker.enqueue(make_request(boltccl::TransferDirection::Recv, backend, transport, 6, 5));
     expect(g_probe.reached.wait(10s), std::string("the failure transition never reached step ") + step);
     std::this_thread::sleep_for(100ms); // the staging stage, if it can run at all, does so now
     g_probe.release.open();
-    check_failed(work, tbccl::ErrorCode::InternalError, "unknown exception");
+    check_failed(work, boltccl::ErrorCode::InternalError, "unknown exception");
     worker.wait_idle();
     const auto stats = worker.stats();
     expect(stats.submitted == 1 && stats.failed == 1 && stats.completed == 0, "exactly one terminal completion, a failure");
     expect(backend.committed_calls.value() == 0, "nothing may be committed after the network stage failed on chunk 0");
-    tbccl::detail::set_pipeline_failure_probe(nullptr);
+    boltccl::detail::set_pipeline_failure_probe(nullptr);
     g_probe.armed = false;
     std::printf("PASS %s\n", g_scenario.c_str());
 }
@@ -436,8 +436,8 @@ void scenario_recv_network_unknown_exception(const char *step)
 struct Injection
 {
     const char *name;
-    tbccl::TransferDirection dir;
-    tbccl::ErrorCode code;
+    boltccl::TransferDirection dir;
+    boltccl::ErrorCode code;
     const char *text;
     std::function<void(Plan &, int)> set;
 };
@@ -456,7 +456,7 @@ void scenario_injection(const Injection &inj, std::size_t depth, int at, std::si
     {
         g_scenario += std::string(", exception thrown inside the transition at ") + throw_at_step;
         g_throw_step = throw_at_step;
-        tbccl::detail::set_pipeline_failure_probe(&throwing_probe);
+        boltccl::detail::set_pipeline_failure_probe(&throwing_probe);
     }
     Deadline deadline(40s);
     Plan plan;
@@ -464,7 +464,7 @@ void scenario_injection(const Injection &inj, std::size_t depth, int at, std::si
     inj.set(plan, at);
     FakeBackend backend(chunks * kChunk, plan);
     FakeTransport transport(plan);
-    tbccl::TensorCommWorker worker(depth, 8);
+    boltccl::TensorCommWorker worker(depth, 8);
     auto work = worker.enqueue(make_request(inj.dir, backend, transport, chunks, 3));
     check_failed(work, inj.code, inj.text);
     worker.wait_idle();
@@ -472,7 +472,7 @@ void scenario_injection(const Injection &inj, std::size_t depth, int at, std::si
     expect(stats.submitted == 1 && stats.failed == 1 && stats.completed == 0, "exactly one terminal completion, a failure");
     if (throw_at_step != nullptr)
     {
-        tbccl::detail::set_pipeline_failure_probe(nullptr);
+        boltccl::detail::set_pipeline_failure_probe(nullptr);
         g_throw_step = nullptr;
     }
 
@@ -484,7 +484,7 @@ void scenario_injection(const Injection &inj, std::size_t depth, int at, std::si
     auto work2 = worker.enqueue(make_request(inj.dir, backend2, transport2, chunks, 4));
     expect(work2.wait_for(10s), "the request after a failure did not finish");
     expect(!work2.has_error(), "the request after a failure must succeed, got: " + work2.error());
-    if (inj.dir == tbccl::TransferDirection::Send) expect(transport2.sent_matches(4, chunks * kChunk), "data of the request after a failure");
+    if (inj.dir == boltccl::TransferDirection::Send) expect(transport2.sent_matches(4, chunks * kChunk), "data of the request after a failure");
     else expect(backend2.destination_matches(4), "data of the request after a failure");
     worker.wait_idle();
     stats = worker.stats();
@@ -493,11 +493,11 @@ void scenario_injection(const Injection &inj, std::size_t depth, int at, std::si
 }
 
 // --- successful transfers: geometry, ordering, pool reuse ---------------------------------------------------------------------------------------------------------------------
-void scenario_success(tbccl::TransferDirection dir, std::size_t depth, std::size_t chunks, std::size_t total_extra)
+void scenario_success(boltccl::TransferDirection dir, std::size_t depth, std::size_t chunks, std::size_t total_extra)
 {
-    g_scenario = std::string(dir == tbccl::TransferDirection::Send ? "send" : "recv") + " success, depth " + std::to_string(depth) + ", " + std::to_string(chunks) + " chunks +" + std::to_string(total_extra);
+    g_scenario = std::string(dir == boltccl::TransferDirection::Send ? "send" : "recv") + " success, depth " + std::to_string(depth) + ", " + std::to_string(chunks) + " chunks +" + std::to_string(total_extra);
     Deadline deadline(40s);
-    tbccl::TensorCommWorker worker(depth, 8);
+    boltccl::TensorCommWorker worker(depth, 8);
     std::set<void *> first_pointers;
     for (std::size_t round = 0; round < 3; ++round)
     {
@@ -511,7 +511,7 @@ void scenario_success(tbccl::TransferDirection dir, std::size_t depth, std::size
         auto work = worker.enqueue(r);
         expect(work.wait_for(10s), "a successful request did not finish");
         expect(!work.has_error(), "a successful request reported an error: " + work.error());
-        if (dir == tbccl::TransferDirection::Send) expect(transport.sent_matches(plan.request_id, bytes), "sent bytes in order and complete");
+        if (dir == boltccl::TransferDirection::Send) expect(transport.sent_matches(plan.request_id, bytes), "sent bytes in order and complete");
         else expect(backend.destination_matches(plan.request_id), "received bytes in order and complete");
         // Which slots a request touches depends on when the other stage returns them, so the sets need not be equal; a reused pool must however hand out buffers of the earlier
         // request. (A pool allocated while the old one is alive would have entirely different addresses.)
@@ -541,15 +541,15 @@ void scenario_abort_with_full_pipeline()
     plan.fail_send_at = 0;
     FakeBackend backend(8 * kChunk, plan);
     FakeTransport transport(plan);
-    tbccl::TensorCommWorker worker(2, 8);
-    auto work = worker.enqueue(make_request(tbccl::TransferDirection::Send, backend, transport, 8, 5));
+    boltccl::TensorCommWorker worker(2, 8);
+    auto work = worker.enqueue(make_request(boltccl::TransferDirection::Send, backend, transport, 8, 5));
     expect(backend.staged.wait_at_least(2, 10s), "both slots should fill");
     expect(transport.send_calls().wait_at_least(1, 10s), "the network stage should be inside send()");
     worker.abort("test abort");
     worker.abort("test abort again"); // idempotent
     hold_send.open();                 // the interrupted send() fails
     expect(work.wait_for(10s), "the aborted request did not reach a terminal state");
-    expect(work.has_error() && work.error_code() == tbccl::ErrorCode::Aborted, "an aborted request reports Aborted, got: " + work.error());
+    expect(work.has_error() && work.error_code() == boltccl::ErrorCode::Aborted, "an aborted request reports Aborted, got: " + work.error());
     worker.wait_idle();
     const auto stats = worker.stats();
     expect(stats.submitted == 1 && stats.failed == 1 && stats.completed == 0, "exactly one terminal completion");
@@ -581,12 +581,12 @@ int main(int argc, char **argv)
     }
 
     const Injection injections[] = {
-        {"send: transport failure", tbccl::TransferDirection::Send, tbccl::ErrorCode::TransportError, "injected send failure", [](Plan &p, int at) { p.fail_send_at = at; }},
-        {"send: source staging failure", tbccl::TransferDirection::Send, tbccl::ErrorCode::DeviceError, "injected staging failure", [](Plan &p, int at) { p.fail_stage_at = at; }},
-        {"recv: transport failure", tbccl::TransferDirection::Recv, tbccl::ErrorCode::TransportError, "injected recv failure", [](Plan &p, int at) { p.fail_recv_at = at; }},
-        {"recv: destination commit failure", tbccl::TransferDirection::Recv, tbccl::ErrorCode::DeviceError, "injected commit failure", [](Plan &p, int at) { p.fail_commit_at = at; }},
-        {"send: transport throws a non-std exception", tbccl::TransferDirection::Send, tbccl::ErrorCode::InternalError, "unknown exception", [](Plan &p, int at) { p.fail_send_at = at; p.opaque = true; }},
-        {"recv: transport throws a non-std exception", tbccl::TransferDirection::Recv, tbccl::ErrorCode::InternalError, "unknown exception", [](Plan &p, int at) { p.fail_recv_at = at; p.opaque = true; }},
+        {"send: transport failure", boltccl::TransferDirection::Send, boltccl::ErrorCode::TransportError, "injected send failure", [](Plan &p, int at) { p.fail_send_at = at; }},
+        {"send: source staging failure", boltccl::TransferDirection::Send, boltccl::ErrorCode::DeviceError, "injected staging failure", [](Plan &p, int at) { p.fail_stage_at = at; }},
+        {"recv: transport failure", boltccl::TransferDirection::Recv, boltccl::ErrorCode::TransportError, "injected recv failure", [](Plan &p, int at) { p.fail_recv_at = at; }},
+        {"recv: destination commit failure", boltccl::TransferDirection::Recv, boltccl::ErrorCode::DeviceError, "injected commit failure", [](Plan &p, int at) { p.fail_commit_at = at; }},
+        {"send: transport throws a non-std exception", boltccl::TransferDirection::Send, boltccl::ErrorCode::InternalError, "unknown exception", [](Plan &p, int at) { p.fail_send_at = at; p.opaque = true; }},
+        {"recv: transport throws a non-std exception", boltccl::TransferDirection::Recv, boltccl::ErrorCode::InternalError, "unknown exception", [](Plan &p, int at) { p.fail_recv_at = at; p.opaque = true; }},
     };
     for (const auto &inj : injections)
         for (std::size_t depth : {1u, 2u, 4u})
@@ -603,12 +603,12 @@ int main(int argc, char **argv)
             if (wanted(name)) { scenario_injection(inj, 2, 3, 6, step); ++ran; }
         }
 
-    for (auto dir : {tbccl::TransferDirection::Send, tbccl::TransferDirection::Recv})
+    for (auto dir : {boltccl::TransferDirection::Send, boltccl::TransferDirection::Recv})
         for (std::size_t depth : {1u, 2u, 3u})
             for (std::size_t chunks : {1u, 2u, 3u, 7u})
                 for (std::size_t extra : {0u, 100u})
                 {
-                    const std::string name = std::string(dir == tbccl::TransferDirection::Send ? "send" : "recv") + " success, depth " + std::to_string(depth) + ", " + std::to_string(chunks) + " chunks +" + std::to_string(extra);
+                    const std::string name = std::string(dir == boltccl::TransferDirection::Send ? "send" : "recv") + " success, depth " + std::to_string(depth) + ", " + std::to_string(chunks) + " chunks +" + std::to_string(extra);
                     if (wanted(name)) { scenario_success(dir, depth, chunks, extra); ++ran; }
                 }
 

@@ -80,7 +80,7 @@ namespace fs = std::filesystem;
 
 struct Root
 {
-    fs::path dir = fs::temp_directory_path() / ("tbccl_ring_unit_" + std::to_string(::getpid()));
+    fs::path dir = fs::temp_directory_path() / ("boltccl_ring_unit_" + std::to_string(::getpid()));
     Root() { fs::create_directories(dir / "dev0"); }
     ~Root()
     {
@@ -150,7 +150,7 @@ void test_contract_constants()
     INV(std::string(kRxRingAttribute) == "rx_ring_descriptors" && std::string(kInfinibandSysfsRoot) == "/sys/class/infiniband");
     // The 16 KiB geometry is exactly the larger validated size, and nothing but the larger size admits it.
     INV(rx_ring_required(16384, kW) == kRxRingValidatedSizes[1]);
-    std::ifstream in(std::string(TBCCL_RING_CONTRACT_FILE));
+    std::ifstream in(std::string(BOLTCCL_RING_CONTRACT_FILE));
     INV(static_cast<bool>(in));
     std::string line, sizes, reserve, attr, root, req;
     while (std::getline(in, line))

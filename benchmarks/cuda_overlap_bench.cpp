@@ -1,15 +1,15 @@
-// Real CUDA compute / TBCCL communication overlap benchmark.
+// Real CUDA compute / BoltCCL communication overlap benchmark.
 // Simulates a DDP-like gradient-bucket production pattern (NOT actual
 // DDP) -- N independent CUDA buckets, each genuinely computed
 // by a real GPU kernel on the SENDER (always Linux/CUDA), then
-// communicated with TBCCL's existing per-chunk async CUDA staging
+// communicated with BoltCCL's existing per-chunk async CUDA staging
 // (CudaChunkedAsyncBackend, the CUDA/Metal device-pipeline work) to a portable RECEIVER backend
 // (host or Metal shared, matching async_transfer_bench.cpp's existing
 // cross-platform pattern -- the receiver does no compute
 // and must build/run on a non-CUDA machine).
 //
 // This is a plain .cpp (not .cu): all CUDA-specific code is guarded
-// behind TBCCL_ENABLE_CUDA, using the CUDA-type-free headers
+// behind BOLTCCL_ENABLE_CUDA, using the CUDA-type-free headers
 // (cuda_bucket_compute.hpp, cuda_chunked_async_backend.hpp -- both use
 // void* for device pointers/streams) so this file itself never
 // includes cuda_runtime.h or CUDA syntax. The sender role REQUIRES a
@@ -40,10 +40,10 @@
 // "comm-only" isolate each half for the speedup/hidden-fraction
 // calculation.
 
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/peer_capabilities.hpp>
-#include <tbccl/tcp.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/peer_capabilities.hpp>
+#include <boltccl/tcp.hpp>
+#include <boltccl/transport.hpp>
 
 #include "tensor/tensor_backend.hpp"
 #include "tensor/tensor_backend_async_adapter.hpp"
@@ -54,10 +54,10 @@
 // Mac's Metal-shared destination) can still verify CUDA-computed
 // bytes it received. Only launch_bucket_compute()/
 // launch_bucket_fill_input() (actual kernel launches) require
-// TBCCL_ENABLE_CUDA and are never called outside that guard below.
+// BOLTCCL_ENABLE_CUDA and are never called outside that guard below.
 #include "tensor/cuda_bucket_compute.hpp"
 
-#if defined(TBCCL_ENABLE_CUDA)
+#if defined(BOLTCCL_ENABLE_CUDA)
 #include "tensor/cuda_chunked_async_backend.hpp"
 #include <cuda_runtime.h>
 #endif
@@ -173,7 +173,7 @@ namespace
     // constructible.
     struct SenderBucket
     {
-        std::optional<tbccl::TransferWork> work;
+        std::optional<boltccl::TransferWork> work;
         bool work_valid = false;
     };
 
@@ -186,8 +186,8 @@ namespace
         double enqueue_end_us = 0;
     };
 
-#if defined(TBCCL_ENABLE_CUDA)
-    using tbccl_bench::tensor::CudaChunkedAsyncBackend;
+#if defined(BOLTCCL_ENABLE_CUDA)
+    using boltccl_bench::tensor::CudaChunkedAsyncBackend;
 
     // --calibrate mode: no networking at all. Finds, by simple scaling
     // + linear interpolation, a round count whose kernel time is close
@@ -203,12 +203,12 @@ namespace
 
         // A dedicated throwaway stream for timing only -- not the
         // backend's own copy stream.
-        tbccl_bench::tensor::launch_bucket_fill_input(backend->source_device_ptr(), options.bucket_bytes, 1u, nullptr);
+        boltccl_bench::tensor::launch_bucket_fill_input(backend->source_device_ptr(), options.bucket_bytes, 1u, nullptr);
 
         const double target_us = static_cast<double>(options.calibrate_target_us);
         auto measure = [&](int rounds) {
             const auto start = std::chrono::steady_clock::now();
-            tbccl_bench::tensor::launch_bucket_compute(
+            boltccl_bench::tensor::launch_bucket_compute(
                 backend->source_device_ptr(), options.bucket_bytes, 1u, rounds, nullptr);
             // No explicit stream handle here (nullptr => default
             // stream), so a subsequent synchronous CUDA op on the same
@@ -247,7 +247,7 @@ int main(int argc, char **argv)
     {
         const Options options = parse_args(argc, argv);
 
-#if defined(TBCCL_ENABLE_CUDA)
+#if defined(BOLTCCL_ENABLE_CUDA)
         if (options.calibrate)
         {
             run_calibration(options);
@@ -266,29 +266,29 @@ int main(int argc, char **argv)
         const bool is_sender = (options.rank == options.source_rank);
         if (is_sender)
         {
-#if !defined(TBCCL_ENABLE_CUDA)
+#if !defined(BOLTCCL_ENABLE_CUDA)
             throw std::runtime_error(
                 "the sender role requires a CUDA-enabled build (real CUDA "
                 "compute is the authoritative result, never a CPU substitute)");
 #endif
         }
 
-        std::unique_ptr<tbccl::Connection> connection;
+        std::unique_ptr<boltccl::Connection> connection;
         if (options.rank == 0)
         {
-            auto listener = tbccl::tcp_listen(options.peers[0].host, options.peers[0].port, {});
+            auto listener = boltccl::tcp_listen(options.peers[0].host, options.peers[0].port, {});
             std::fprintf(stderr, "READY\n");
             std::fflush(stderr);
             connection = listener->accept();
         }
         else
         {
-            connection = tbccl::tcp_connect(options.peers[0].host, options.peers[0].port, {});
+            connection = boltccl::tcp_connect(options.peers[0].host, options.peers[0].port, {});
         }
 
-        const auto local_caps = tbccl::local_capabilities();
-        tbccl::exchange_capabilities(*connection, local_caps);
-        tbccl::TcpTransport transport(std::move(connection));
+        const auto local_caps = boltccl::local_capabilities();
+        boltccl::exchange_capabilities(*connection, local_caps);
+        boltccl::TcpTransport transport(std::move(connection));
 
         const bool do_compute = (options.schedule != "comm-only");
         const bool do_comm = (options.schedule != "compute-only");
@@ -296,9 +296,9 @@ int main(int argc, char **argv)
         // Generic AsyncMemoryBackend handles for whichever concrete
         // type this role actually uses -- TransferRequest/
         // TensorCommWorker never know the difference.
-        std::vector<tbccl::AsyncMemoryBackend *> backend_ptrs(options.bucket_count, nullptr);
+        std::vector<boltccl::AsyncMemoryBackend *> backend_ptrs(options.bucket_count, nullptr);
 
-#if defined(TBCCL_ENABLE_CUDA)
+#if defined(BOLTCCL_ENABLE_CUDA)
         std::vector<std::unique_ptr<CudaChunkedAsyncBackend>> cuda_backends;
 #endif
 
@@ -306,11 +306,11 @@ int main(int argc, char **argv)
         // (host or metal-shared) wrapped by the existing async
         // tensor-transfer adapter -- identical to
         // async_transfer_bench.cpp's pattern.
-        std::vector<std::unique_ptr<tbccl_bench::tensor::TensorBackend>> device_backends;
-        std::vector<std::unique_ptr<tbccl_bench::tensor::TensorBackendAsyncAdapter>> device_adapters;
+        std::vector<std::unique_ptr<boltccl_bench::tensor::TensorBackend>> device_backends;
+        std::vector<std::unique_ptr<boltccl_bench::tensor::TensorBackendAsyncAdapter>> device_adapters;
 
         // --- Allocate backends for this rank's role ---
-#if defined(TBCCL_ENABLE_CUDA)
+#if defined(BOLTCCL_ENABLE_CUDA)
         void *compute_stream = nullptr;
         void *copy_stream = nullptr;
         if (is_sender)
@@ -339,14 +339,14 @@ int main(int argc, char **argv)
 #endif
         if (!is_sender)
         {
-            const auto kind = tbccl_bench::tensor::parse_backend_kind(options.receiver_backend);
-            if (!tbccl_bench::tensor::backend_kind_available(kind))
+            const auto kind = boltccl_bench::tensor::parse_backend_kind(options.receiver_backend);
+            if (!boltccl_bench::tensor::backend_kind_available(kind))
                 throw std::runtime_error("receiver backend not available in this build: " + options.receiver_backend);
             for (std::size_t i = 0; i < options.bucket_count; ++i)
             {
-                auto backend = tbccl_bench::tensor::make_backend(kind);
+                auto backend = boltccl_bench::tensor::make_backend(kind);
                 backend->allocate(options.bucket_bytes);
-                auto adapter = std::make_unique<tbccl_bench::tensor::TensorBackendAsyncAdapter>(*backend);
+                auto adapter = std::make_unique<boltccl_bench::tensor::TensorBackendAsyncAdapter>(*backend);
                 backend_ptrs[i] = adapter.get();
                 device_backends.push_back(std::move(backend));
                 device_adapters.push_back(std::move(adapter));
@@ -357,10 +357,10 @@ int main(int argc, char **argv)
         // blocks waiting for TensorCommWorker to drain mid-batch --
         // that would serialize the very overlap this benchmark
         // measures. Measured and reported via enqueue_us.
-        std::unique_ptr<tbccl::TensorCommWorker> worker;
+        std::unique_ptr<boltccl::TensorCommWorker> worker;
         if (do_comm)
         {
-            worker = std::make_unique<tbccl::TensorCommWorker>(
+            worker = std::make_unique<boltccl::TensorCommWorker>(
                 options.depth, /*queue_depth=*/options.bucket_count + 1);
         }
 
@@ -371,10 +371,10 @@ int main(int argc, char **argv)
         // -- the chunk count is fixed for a given (bucket_bytes,
         // chunk_bytes), so compute it once here and call
         // begin_transfer() per round below.
-        const auto chunk_plan = tbccl::plan_chunks(options.bucket_bytes, options.chunk_bytes, 1);
+        const auto chunk_plan = boltccl::plan_chunks(options.bucket_bytes, options.chunk_bytes, 1);
         const std::size_t chunk_count = chunk_plan.empty() ? 1 : chunk_plan.size();
 
-#if defined(TBCCL_ENABLE_CUDA)
+#if defined(BOLTCCL_ENABLE_CUDA)
         // Comm-only mode uses precomputed buckets -- filled ONCE here,
         // outside the timed loop, with content_round=0 (no compute
         // happens per round in this mode, so content never changes
@@ -384,7 +384,7 @@ int main(int argc, char **argv)
         {
             for (std::size_t i = 0; i < options.bucket_count; ++i)
             {
-                tbccl_bench::tensor::launch_bucket_fill_input(
+                boltccl_bench::tensor::launch_bucket_fill_input(
                     cuda_backends[i]->source_device_ptr(), options.bucket_bytes, bucket_seed(0, i), copy_stream);
             }
             cudaStreamSynchronize(static_cast<cudaStream_t>(copy_stream));
@@ -420,15 +420,15 @@ int main(int argc, char **argv)
             {
                 std::vector<SenderBucket> state(options.bucket_count);
 
-#if defined(TBCCL_ENABLE_CUDA)
+#if defined(BOLTCCL_ENABLE_CUDA)
                 auto launch_and_sync = [&](std::size_t i) {
                     const std::uint32_t seed = bucket_seed(round, i);
                     timeline[i].compute_start_us = rel_us();
                     if (do_compute)
                     {
-                        tbccl_bench::tensor::launch_bucket_fill_input(
+                        boltccl_bench::tensor::launch_bucket_fill_input(
                             cuda_backends[i]->source_device_ptr(), options.bucket_bytes, seed, compute_stream);
-                        tbccl_bench::tensor::launch_bucket_compute(
+                        boltccl_bench::tensor::launch_bucket_compute(
                             cuda_backends[i]->source_device_ptr(), options.bucket_bytes, seed,
                             options.compute_rounds, compute_stream);
                         cudaStreamSynchronize(static_cast<cudaStream_t>(compute_stream));
@@ -437,9 +437,9 @@ int main(int argc, char **argv)
                 };
 
                 auto enqueue_bucket = [&](std::size_t i) {
-                    tbccl::TransferRequest request;
+                    boltccl::TransferRequest request;
                     request.transfer_id = static_cast<std::uint64_t>(i);
-                    request.direction = tbccl::TransferDirection::Send;
+                    request.direction = boltccl::TransferDirection::Send;
                     request.backend = backend_ptrs[i];
                     request.transport = &transport;
                     request.total_bytes = options.bucket_bytes;
@@ -499,13 +499,13 @@ int main(int argc, char **argv)
                 if (do_comm)
                 {
                     for (auto &adapter : device_adapters) adapter->begin_transfer(chunk_count);
-                    std::vector<tbccl::TransferWork> works;
+                    std::vector<boltccl::TransferWork> works;
                     works.reserve(options.bucket_count);
                     for (std::size_t i = 0; i < options.bucket_count; ++i)
                     {
-                        tbccl::TransferRequest request;
+                        boltccl::TransferRequest request;
                         request.transfer_id = static_cast<std::uint64_t>(i);
-                        request.direction = tbccl::TransferDirection::Recv;
+                        request.direction = boltccl::TransferDirection::Recv;
                         request.backend = backend_ptrs[i];
                         request.transport = &transport;
                         request.total_bytes = options.bucket_bytes;
@@ -543,15 +543,15 @@ int main(int argc, char **argv)
         // compute-driving schedules, that's the last measured round;
         // for comm-only, content was fixed once at content_round=0.
         const std::size_t content_round = do_compute ? (total_rounds - 1) : 0;
-#if defined(TBCCL_ENABLE_CUDA)
+#if defined(BOLTCCL_ENABLE_CUDA)
         if (is_sender && do_compute)
         {
             for (std::size_t i = 0; i < options.bucket_count; ++i)
             {
                 const std::uint32_t seed = bucket_seed(content_round, i);
-                tbccl_bench::tensor::launch_bucket_fill_input(
+                boltccl_bench::tensor::launch_bucket_fill_input(
                     cuda_backends[i]->source_device_ptr(), options.bucket_bytes, seed, compute_stream);
-                tbccl_bench::tensor::launch_bucket_compute(
+                boltccl_bench::tensor::launch_bucket_compute(
                     cuda_backends[i]->source_device_ptr(), options.bucket_bytes, seed, options.compute_rounds,
                     compute_stream);
             }
@@ -564,9 +564,9 @@ int main(int argc, char **argv)
             {
                 for (std::size_t i = 0; i < options.bucket_count; ++i)
                 {
-                    tbccl::TransferRequest request;
+                    boltccl::TransferRequest request;
                     request.transfer_id = 1000000 + static_cast<std::uint64_t>(i);
-                    request.direction = tbccl::TransferDirection::Send;
+                    request.direction = boltccl::TransferDirection::Send;
                     request.backend = backend_ptrs[i];
                     request.transport = &transport;
                     request.total_bytes = options.bucket_bytes;
@@ -580,13 +580,13 @@ int main(int argc, char **argv)
             else
             {
                 for (auto &adapter : device_adapters) adapter->begin_transfer(chunk_count);
-                std::vector<tbccl::TransferWork> works;
+                std::vector<boltccl::TransferWork> works;
                 works.reserve(options.bucket_count);
                 for (std::size_t i = 0; i < options.bucket_count; ++i)
                 {
-                    tbccl::TransferRequest request;
+                    boltccl::TransferRequest request;
                     request.transfer_id = 1000000 + static_cast<std::uint64_t>(i);
-                    request.direction = tbccl::TransferDirection::Recv;
+                    request.direction = boltccl::TransferDirection::Recv;
                     request.backend = backend_ptrs[i];
                     request.transport = &transport;
                     request.total_bytes = options.bucket_bytes;
@@ -610,8 +610,8 @@ int main(int argc, char **argv)
                     for (std::size_t b = 0; b < options.bucket_bytes; ++b)
                     {
                         const std::uint8_t expected = do_compute
-                            ? tbccl_bench::tensor::expected_bucket_byte(b, seed, options.compute_rounds)
-                            : tbccl_bench::tensor::pattern_byte(b, seed);
+                            ? boltccl_bench::tensor::expected_bucket_byte(b, seed, options.compute_rounds)
+                            : boltccl_bench::tensor::pattern_byte(b, seed);
                         if (host_copy[b] != expected) { verify_ok = false; break; }
                     }
                 }
@@ -672,7 +672,7 @@ int main(int argc, char **argv)
         }
         std::cout << json.str();
 
-#if defined(TBCCL_ENABLE_CUDA)
+#if defined(BOLTCCL_ENABLE_CUDA)
         if (compute_stream) cudaStreamDestroy(static_cast<cudaStream_t>(compute_stream));
         if (copy_stream) cudaStreamDestroy(static_cast<cudaStream_t>(copy_stream));
 #endif

@@ -11,8 +11,8 @@ from benchmarks.suite.reporting import summary
 from benchmarks.suite.tests.common import REPO, SuiteTestCase
 from benchmarks.suite.tests.test_compare_report import rec, reps
 
-PROVIDER = {"provider_id": "torch-tbccl", "host": "local", "protocol_version": 1, "provider_version": "0.2.0", "status": "available", "interpreter": "/venv/bin/python", "directory": "/p",
-            "framework_versions": {"torch": "2.13.0", "python": "3.13.0"}, "native_modules": {"torch_tbccl/_C.cpython-313.so": {"sha256": "cd" * 32, "bytes": 7}}, "entry_point_sha256": {"communication": "ab" * 32}, "result_schema_versions": ["tbccl-bench-result/1"]}
+PROVIDER = {"provider_id": "torch-boltccl", "host": "local", "protocol_version": 1, "provider_version": "0.2.0", "status": "available", "interpreter": "/venv/bin/python", "directory": "/p",
+            "framework_versions": {"torch": "2.13.0", "python": "3.13.0"}, "native_modules": {"torch_boltccl/_C.cpython-313.so": {"sha256": "cd" * 32, "bytes": 7}}, "entry_point_sha256": {"communication": "ab" * 32}, "result_schema_versions": ["boltccl-bench-result/1"]}
 
 
 def with_provider(records, entry=PROVIDER):
@@ -49,11 +49,11 @@ class Formats(SuiteTestCase):
     def test_json_lists_results_providers_and_the_invalid_points_apart(self):
         recs = self.records()
         doc = json.loads(summary.to_json(summary.summarize(recs), recs, "t", {"run_id": "r1", "status": "success"}))
-        self.assertEqual(doc["report_version"], "tbccl-bench-report/1")
+        self.assertEqual(doc["report_version"], "boltccl-bench-report/1")
         self.assertEqual([r["payload_bytes"] for r in doc["results"] if r["successful"]], [4096])
         self.assertEqual(doc["record_states"], {"success": 3, "failure": 1})
         self.assertEqual(doc["points_without_valid_measurement"][0]["state"], "failure")
-        self.assertEqual(doc["providers"][0]["provider_id"], "torch-tbccl")
+        self.assertEqual(doc["providers"][0]["provider_id"], "torch-boltccl")
 
     def test_the_html_page_is_self_contained_and_offline(self):
         recs = self.records()
@@ -80,19 +80,19 @@ class Formats(SuiteTestCase):
         self.assertRegex(page, r'src="data:image/png;base64,[A-Za-z0-9+/=]+"')
         self.assertEqual(re.findall(r'(?:src|href)="(?!data:)[^"]+"', page), [])
 
-    def test_the_framework_backend_is_a_column_so_gloo_and_tbccl_rows_are_distinguishable(self):
+    def test_the_framework_backend_is_a_column_so_gloo_and_boltccl_rows_are_distinguishable(self):
         a, b = reps([10, 11, 12], run="r1"), reps([500, 510, 490], run="r1")
         for r in a:
-            r["benchmark"]["backend"] = "pytorch-tbccl"
-            r["configuration"]["options"] = {"backend": "tbccl"}
+            r["benchmark"]["backend"] = "pytorch-boltccl"
+            r["configuration"]["options"] = {"backend": "boltccl"}
         for r in b:
             r["benchmark"]["backend"] = "pytorch-gloo"
             r["configuration"]["options"] = {"backend": "gloo"}
         rows = summary.summarize(a + b)
-        self.assertEqual(sorted(r["backend"] for r in rows), ["pytorch-gloo", "pytorch-tbccl"])
+        self.assertEqual(sorted(r["backend"] for r in rows), ["pytorch-gloo", "pytorch-boltccl"])
         md = summary.to_markdown(rows, a + b)
         self.assertIn("pytorch-gloo", md)
-        self.assertIn("pytorch-tbccl", md)
+        self.assertIn("pytorch-boltccl", md)
 
     def test_the_two_rank_orientations_are_separate_rows_with_an_orientation_column(self):
         fwd, rev = reps([100, 101, 99], run="r1"), reps([130, 131, 129], run="r1")
@@ -124,11 +124,11 @@ class Formats(SuiteTestCase):
         for r in recs:
             r["environment"]["multi_host"] = True
             r["environment"]["hosts"][0]["build"] = {"build_type": "Release", "compiler": "cc", "status": "stamped", "build_commit": "abcdef1234567890", "executable_sha256": "ab" * 32,
-                                                      "tbccl_package_version": "0.6.0", "c_abi": 1, "wire_protocol": 4}
+                                                      "boltccl_package_version": "0.6.0", "c_abi": 1, "wire_protocol": 4}
             r["artifacts"]["ranks"] = [{"rank": 0, "host_id": "h", "supervised": True, "cleanup_confirmed": True}]
         rows = summary.summarize(recs)
         doc = json.loads(summary.to_json(rows, recs))
-        self.assertEqual((doc["hosts"][0]["host"], doc["hosts"][0]["tbccl_version"], doc["cleanup"]["state"]), ("h", "0.6.0", "confirmed"))
+        self.assertEqual((doc["hosts"][0]["host"], doc["hosts"][0]["boltccl_version"], doc["cleanup"]["state"]), ("h", "0.6.0", "confirmed"))
         for text in (summary.to_markdown(rows, recs), summary.to_html(rows, recs)):
             self.assertIn("Cleanup was confirmed", text)
             self.assertIn("stamped (commit abcdef1234)", text)

@@ -1,4 +1,4 @@
-// Tests for the TBCCL_ASYNC_NO_STAGING_THREAD
+// Tests for the BOLTCCL_ASYNC_NO_STAGING_THREAD
 // diagnostic control (src/core/tensor_comm_worker.cpp), which skips
 // creating TensorCommWorker's staging thread entirely -- used to test
 // the "idle staging thread affects network-thread scheduling"
@@ -15,9 +15,9 @@
 // point would have no effect. setenv() must happen here, first, before
 // any TensorCommWorker exists in this process.
 
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/tcp.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/tcp.hpp>
+#include <boltccl/transport.hpp>
 
 #include <cstdint>
 #include <cstdlib>
@@ -44,15 +44,15 @@ namespace
     // Plain host memory: directly transport-accessible, exercising
     // TensorCommWorker's direct path -- the only path this diagnostic
     // mode supports (no staging thread to service the staged path).
-    class VectorAsyncBackend : public tbccl::AsyncMemoryBackend
+    class VectorAsyncBackend : public boltccl::AsyncMemoryBackend
     {
     public:
         explicit VectorAsyncBackend(std::vector<std::uint8_t> &buffer) : buffer_(buffer) {}
-        void stage_source_chunk(const tbccl::Chunk &chunk, void *staging) override
+        void stage_source_chunk(const boltccl::Chunk &chunk, void *staging) override
         {
             std::memcpy(staging, buffer_.data() + chunk.offset, chunk.size);
         }
-        void commit_destination_chunk(const tbccl::Chunk &chunk, const void *staging) override
+        void commit_destination_chunk(const boltccl::Chunk &chunk, const void *staging) override
         {
             std::memcpy(buffer_.data() + chunk.offset, staging, chunk.size);
         }
@@ -67,7 +67,7 @@ namespace
     void test_direct_transfer_correct_with_no_staging_thread()
     {
         constexpr std::size_t kBytes = 65536;
-        auto listener = tbccl::tcp_listen("127.0.0.1", kPort, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", kPort, {});
 
         std::vector<std::uint8_t> destination(kBytes, 0);
         VectorAsyncBackend dest_backend(destination);
@@ -75,12 +75,12 @@ namespace
 
         std::thread receiver([&]() {
             auto connection = listener->accept();
-            tbccl::TcpTransport transport(std::move(connection));
-            tbccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
+            boltccl::TcpTransport transport(std::move(connection));
+            boltccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
 
-            tbccl::TransferRequest request;
+            boltccl::TransferRequest request;
             request.transfer_id = 0;
-            request.direction = tbccl::TransferDirection::Recv;
+            request.direction = boltccl::TransferDirection::Recv;
             request.backend = &dest_backend;
             request.transport = &transport;
             request.total_bytes = kBytes;
@@ -93,13 +93,13 @@ namespace
 
         std::vector<std::uint8_t> source(kBytes, 0xC3);
         VectorAsyncBackend source_backend(source);
-        auto connection = tbccl::tcp_connect("127.0.0.1", kPort, {});
-        tbccl::TcpTransport transport(std::move(connection));
-        tbccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
+        auto connection = boltccl::tcp_connect("127.0.0.1", kPort, {});
+        boltccl::TcpTransport transport(std::move(connection));
+        boltccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
 
-        tbccl::TransferRequest request;
+        boltccl::TransferRequest request;
         request.transfer_id = 0;
-        request.direction = tbccl::TransferDirection::Send;
+        request.direction = boltccl::TransferDirection::Send;
         request.backend = &source_backend;
         request.transport = &transport;
         request.total_bytes = kBytes;
@@ -125,7 +125,7 @@ namespace
         // for a staging thread that was never created -- the safety
         // net in tensor_comm_worker.cpp's process_request().
         constexpr std::size_t kBytes = 65536;
-        auto listener = tbccl::tcp_listen("127.0.0.1", kPort + 1, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", kPort + 1, {});
 
         std::vector<std::uint8_t> destination(kBytes, 0);
         VectorAsyncBackend dest_backend(destination);
@@ -137,13 +137,13 @@ namespace
 
         std::vector<std::uint8_t> source(kBytes, 0x5A);
         VectorAsyncBackend source_backend(source);
-        auto connection = tbccl::tcp_connect("127.0.0.1", kPort + 1, {});
-        tbccl::TcpTransport transport(std::move(connection));
-        tbccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
+        auto connection = boltccl::tcp_connect("127.0.0.1", kPort + 1, {});
+        boltccl::TcpTransport transport(std::move(connection));
+        boltccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
 
-        tbccl::TransferRequest request;
+        boltccl::TransferRequest request;
         request.transfer_id = 0;
-        request.direction = tbccl::TransferDirection::Send;
+        request.direction = boltccl::TransferDirection::Send;
         request.backend = &source_backend;
         request.transport = &transport;
         request.total_bytes = kBytes;
@@ -165,9 +165,9 @@ int main()
     // Must happen before any TensorCommWorker is constructed in this
     // process -- see file header comment.
 #if defined(_WIN32)
-    _putenv_s("TBCCL_ASYNC_NO_STAGING_THREAD", "1");
+    _putenv_s("BOLTCCL_ASYNC_NO_STAGING_THREAD", "1");
 #else
-    setenv("TBCCL_ASYNC_NO_STAGING_THREAD", "1", 1);
+    setenv("BOLTCCL_ASYNC_NO_STAGING_THREAD", "1", 1);
 #endif
 
     try

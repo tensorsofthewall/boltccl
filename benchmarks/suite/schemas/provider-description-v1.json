@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "tbccl-bench-provider-description/1",
-  "title": "TBCCL benchmark provider description (protocol 1)",
+  "$id": "boltccl-bench-provider-description/1",
+  "title": "BoltCCL benchmark provider description (protocol 1)",
   "description": "The one JSON object a provider prints for `provider.py describe`. The suite also enforces rules a schema cannot express (see providers.validate_description): the protocol and result schema versions it speaks, a reason for every unavailable state, entry points that stay inside the provider directory, and hash digests that name known entry points.",
   "type": "object",
   "required": [

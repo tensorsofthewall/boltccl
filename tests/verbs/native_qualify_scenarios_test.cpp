@@ -37,11 +37,11 @@ void run(const std::vector<std::string> &names, bool corrupt, int expected_faili
     setup.factory = std::make_shared<Factory>(dev);
     std::atomic<int> failing{0};
     auto rank = [&](int me) {
-        tbccl::CommunicatorOptions o;
+        boltccl::CommunicatorOptions o;
         o.rank = static_cast<std::size_t>(me);
         o.peers = {{"127.0.0.1", port}, {"127.0.0.1", static_cast<std::uint16_t>(port + 1)}};
         g_native_setup_override = &setup;
-        auto com = tbccl::Communicator::create(o);
+        auto com = boltccl::Communicator::create(o);
         g_native_setup_override = nullptr;
         qual::Options opt;
         opt.big = 2u << 20;

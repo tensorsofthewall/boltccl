@@ -10,9 +10,9 @@
 //   3. The same arithmetic through the real N=2 collectives on TCP loopback: World reference/ring/pipelined all_reduce and the
 //      production Communicator::all_reduce on host buffers (in place and out of place).
 
-#include <tbccl/collectives.hpp>
-#include <tbccl/communicator.hpp>
-#include <tbccl/reduction.hpp>
+#include <boltccl/collectives.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/reduction.hpp>
 
 #include "all_reduce_internal.hpp"
 #include "low_precision.hpp"
@@ -32,8 +32,8 @@
 #include <thread>
 #include <vector>
 
-using tbccl_test::expect;
-namespace lowp = tbccl::detail::lowp;
+using boltccl_test::expect;
+namespace lowp = boltccl::detail::lowp;
 using lowp_test::Bf16;
 using lowp_test::edge_patterns;
 using lowp_test::expected_sum;
@@ -246,7 +246,7 @@ namespace
                 want.push_back(expected_sum<F>(x, y));
             }
         }
-        tbccl::detail::apply_reduction(a.data(), b.data(), a.size(), tbccl::ReduceOp::Sum);
+        boltccl::detail::apply_reduction(a.data(), b.data(), a.size(), boltccl::ReduceOp::Sum);
         for (std::size_t i = 0; i < a.size(); ++i)
         {
             expect(same<F>(a[i].bits, want[i]), std::string(F::name) + ": edge sum mismatch at pair " + std::to_string(i));
@@ -255,7 +255,7 @@ namespace
         const auto sum = [](std::uint16_t x, std::uint16_t y) {
             E l{x};
             const E r{y};
-            tbccl::detail::apply_reduction(&l, &r, 1, tbccl::ReduceOp::Sum);
+            boltccl::detail::apply_reduction(&l, &r, 1, boltccl::ReduceOp::Sum);
             return l.bits;
         };
         expect(sum(F::enc(1.0f), F::enc(-1.0f)) == 0x0000, std::string(F::name) + ": 1 + -1 must be +0");
@@ -283,7 +283,7 @@ namespace
                 acc[i] = E{x[i]};
                 other[i] = E{y[i]};
             }
-            tbccl::detail::apply_reduction(acc.data(), other.data(), count, tbccl::ReduceOp::Sum);
+            boltccl::detail::apply_reduction(acc.data(), other.data(), count, boltccl::ReduceOp::Sum);
             for (std::size_t i = 0; i < count; ++i)
             {
                 expect(same<F>(acc[i].bits, expected_sum<F>(x[i], y[i])), std::string(F::name) + ": random sum mismatch, count " + std::to_string(count) + " index " + std::to_string(i));
@@ -314,24 +314,24 @@ namespace
         return p;
     }
 
-    using WorldAllReduce = std::function<void(tbccl::World &, const void *, void *, std::size_t, tbccl::DataType)>;
+    using WorldAllReduce = std::function<void(boltccl::World &, const void *, void *, std::size_t, boltccl::DataType)>;
 
     template <class F>
     void run_world_all_reduce(const char *label, const WorldAllReduce &fn, std::size_t count)
     {
         const auto in0 = random_patterns<F>(count, 7u + static_cast<std::uint32_t>(count));
         const auto in1 = random_patterns<F>(count, 1301u + static_cast<std::uint32_t>(count));
-        auto peers = tbccl_test::make_local_peers(take_world_port(), 2);
+        auto peers = boltccl_test::make_local_peers(take_world_port(), 2);
         std::vector<std::vector<std::uint16_t>> out(2, std::vector<std::uint16_t>(count, 0));
         std::vector<std::exception_ptr> errors(2);
         std::vector<std::thread> threads;
         for (std::size_t rank = 0; rank < 2; ++rank)
         {
             threads.emplace_back(
-                tbccl_test::run_rank, tbccl_test::make_options(rank, peers),
-                [&, rank](tbccl::World &world) { fn(world, (rank == 0 ? in0 : in1).data(), out[rank].data(), count, F::dt); }, std::ref(errors[rank]));
+                boltccl_test::run_rank, boltccl_test::make_options(rank, peers),
+                [&, rank](boltccl::World &world) { fn(world, (rank == 0 ? in0 : in1).data(), out[rank].data(), count, F::dt); }, std::ref(errors[rank]));
         }
-        tbccl_test::join_and_check(threads, errors);
+        boltccl_test::join_and_check(threads, errors);
         for (std::size_t i = 0; i < count; ++i)
         {
             const std::uint16_t want = expected_sum<F>(in0[i], in1[i]);
@@ -343,11 +343,11 @@ namespace
     template <class F>
     void test_world_all_reduce()
     {
-        const WorldAllReduce selected = [](tbccl::World &w, const void *s, void *r, std::size_t n, tbccl::DataType t) { tbccl::all_reduce(w, s, r, n, t, tbccl::ReduceOp::Sum); };
-        const WorldAllReduce reference = [](tbccl::World &w, const void *s, void *r, std::size_t n, tbccl::DataType t) { tbccl::detail::all_reduce_reference(w, s, r, n, t, tbccl::ReduceOp::Sum); };
-        const WorldAllReduce ring = [](tbccl::World &w, const void *s, void *r, std::size_t n, tbccl::DataType t) { tbccl::detail::all_reduce_ring(w, s, r, n, t, tbccl::ReduceOp::Sum); };
-        const WorldAllReduce pipelined = [](tbccl::World &w, const void *s, void *r, std::size_t n, tbccl::DataType t) {
-            tbccl::detail::all_reduce_pipelined(w, s, r, n, t, tbccl::ReduceOp::Sum, 1024);
+        const WorldAllReduce selected = [](boltccl::World &w, const void *s, void *r, std::size_t n, boltccl::DataType t) { boltccl::all_reduce(w, s, r, n, t, boltccl::ReduceOp::Sum); };
+        const WorldAllReduce reference = [](boltccl::World &w, const void *s, void *r, std::size_t n, boltccl::DataType t) { boltccl::detail::all_reduce_reference(w, s, r, n, t, boltccl::ReduceOp::Sum); };
+        const WorldAllReduce ring = [](boltccl::World &w, const void *s, void *r, std::size_t n, boltccl::DataType t) { boltccl::detail::all_reduce_ring(w, s, r, n, t, boltccl::ReduceOp::Sum); };
+        const WorldAllReduce pipelined = [](boltccl::World &w, const void *s, void *r, std::size_t n, boltccl::DataType t) {
+            boltccl::detail::all_reduce_pipelined(w, s, r, n, t, boltccl::ReduceOp::Sum, 1024);
         };
         for (std::size_t count : {std::size_t{1}, std::size_t{17}, std::size_t{4096}, std::size_t{100000}})
         {
@@ -362,18 +362,18 @@ namespace
         std::cout << "[PASS] test_world_all_reduce<" << F::name << ">\n";
     }
 
-    void run_pair(std::uint16_t port, const std::function<void(tbccl::Communicator &)> &rank0_fn, const std::function<void(tbccl::Communicator &)> &rank1_fn)
+    void run_pair(std::uint16_t port, const std::function<void(boltccl::Communicator &)> &rank0_fn, const std::function<void(boltccl::Communicator &)> &rank1_fn)
     {
-        tbccl::CommunicatorOptions opts0;
+        boltccl::CommunicatorOptions opts0;
         opts0.rank = 0;
         opts0.peers = {{"127.0.0.1", port}, {"127.0.0.1", static_cast<std::uint16_t>(port + 1)}};
-        tbccl::CommunicatorOptions opts1 = opts0;
+        boltccl::CommunicatorOptions opts1 = opts0;
         opts1.rank = 1;
         std::exception_ptr err0, err1;
         std::thread t1([&] {
-            try { auto c = tbccl::Communicator::create(opts1); rank1_fn(*c); } catch (...) { err1 = std::current_exception(); }
+            try { auto c = boltccl::Communicator::create(opts1); rank1_fn(*c); } catch (...) { err1 = std::current_exception(); }
         });
-        try { auto c = tbccl::Communicator::create(opts0); rank0_fn(*c); } catch (...) { err0 = std::current_exception(); }
+        try { auto c = boltccl::Communicator::create(opts0); rank0_fn(*c); } catch (...) { err0 = std::current_exception(); }
         t1.join();
         if (err0) std::rethrow_exception(err0);
         if (err1) std::rethrow_exception(err1);
@@ -389,15 +389,15 @@ namespace
                 const auto in0 = random_patterns<F>(count, 31u + static_cast<std::uint32_t>(count));
                 const auto in1 = random_patterns<F>(count, 977u + static_cast<std::uint32_t>(count));
                 std::vector<std::uint16_t> out0 = in0, out1 = in1, dst0(count, 0), dst1(count, 0);
-                auto body = [&](tbccl::Communicator &comm, std::vector<std::uint16_t> &inout, std::vector<std::uint16_t> &dst) {
-                    tbccl::BufferView in_view{tbccl::MemoryKind::Host, inout.data(), inout.size() * 2, -1};
-                    tbccl::BufferView out_view{tbccl::MemoryKind::Host, dst.data(), dst.size() * 2, -1};
-                    tbccl::Work work = in_place ? comm.all_reduce(in_view, in_view, count, F::dt, tbccl::ReduceOp::Sum)
-                                                : comm.all_reduce(in_view, out_view, count, F::dt, tbccl::ReduceOp::Sum);
+                auto body = [&](boltccl::Communicator &comm, std::vector<std::uint16_t> &inout, std::vector<std::uint16_t> &dst) {
+                    boltccl::BufferView in_view{boltccl::MemoryKind::Host, inout.data(), inout.size() * 2, -1};
+                    boltccl::BufferView out_view{boltccl::MemoryKind::Host, dst.data(), dst.size() * 2, -1};
+                    boltccl::Work work = in_place ? comm.all_reduce(in_view, in_view, count, F::dt, boltccl::ReduceOp::Sum)
+                                                : comm.all_reduce(in_view, out_view, count, F::dt, boltccl::ReduceOp::Sum);
                     work.wait();
                     expect(!work.has_error(), std::string(F::name) + ": Communicator::all_reduce failed: " + work.error());
                 };
-                run_pair(take_comm_port(), [&](tbccl::Communicator &c) { body(c, out0, dst0); }, [&](tbccl::Communicator &c) { body(c, out1, dst1); });
+                run_pair(take_comm_port(), [&](boltccl::Communicator &c) { body(c, out0, dst0); }, [&](boltccl::Communicator &c) { body(c, out1, dst1); });
                 const auto &r0 = in_place ? out0 : dst0;
                 const auto &r1 = in_place ? out1 : dst1;
                 for (std::size_t i = 0; i < count; ++i)
@@ -415,16 +415,16 @@ namespace
     void test_capabilities()
     {
         run_pair(take_comm_port(),
-                 [](tbccl::Communicator &c) {
+                 [](boltccl::Communicator &c) {
                      const auto &caps = c.capabilities();
-                     for (tbccl::DataType t : {tbccl::DataType::Float16, tbccl::DataType::BFloat16})
+                     for (boltccl::DataType t : {boltccl::DataType::Float16, boltccl::DataType::BFloat16})
                      {
-                         expect(caps.supports_collective_all_reduce(tbccl::MemoryKind::Host, t, tbccl::ReduceOp::Sum), "host must support 16-bit float sum");
-                         expect(!caps.supports_collective_all_reduce(tbccl::MemoryKind::Host, t, tbccl::ReduceOp::Product), "product is not supported for 16-bit floats");
+                         expect(caps.supports_collective_all_reduce(boltccl::MemoryKind::Host, t, boltccl::ReduceOp::Sum), "host must support 16-bit float sum");
+                         expect(!caps.supports_collective_all_reduce(boltccl::MemoryKind::Host, t, boltccl::ReduceOp::Product), "product is not supported for 16-bit floats");
                      }
-                     expect(caps.supports_collective_all_reduce(tbccl::MemoryKind::Host, tbccl::DataType::Float32, tbccl::ReduceOp::Sum), "float32 sum unchanged");
+                     expect(caps.supports_collective_all_reduce(boltccl::MemoryKind::Host, boltccl::DataType::Float32, boltccl::ReduceOp::Sum), "float32 sum unchanged");
                  },
-                 [](tbccl::Communicator &) {});
+                 [](boltccl::Communicator &) {});
         std::cout << "[PASS] test_capabilities\n";
     }
 

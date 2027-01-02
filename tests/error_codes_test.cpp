@@ -5,7 +5,7 @@
 
 #include "communicator_debug.hpp"
 
-#include <tbccl/error.hpp>
+#include <boltccl/error.hpp>
 
 #include <cstdlib>
 #include <iostream>
@@ -14,25 +14,25 @@
 #include <stdexcept>
 
 using namespace mesh_test;
-using tbccl::BufferView;
-using tbccl::DataType;
-using tbccl::ErrorCode;
-using tbccl::MemoryKind;
-using tbccl::ReduceOp;
+using boltccl::BufferView;
+using boltccl::DataType;
+using boltccl::ErrorCode;
+using boltccl::MemoryKind;
+using boltccl::ReduceOp;
 
 namespace
 {
     BufferView view(std::vector<std::uint8_t> &v) { return BufferView{MemoryKind::Host, v.data(), v.size(), 0}; }
     BufferView fview(std::vector<float> &v) { return BufferView{MemoryKind::Host, v.data(), v.size() * 4, 0}; }
 
-    // Runs `f` and returns the code of the tbccl::Error it throws; fails the test if it throws anything else or nothing.
+    // Runs `f` and returns the code of the boltccl::Error it throws; fails the test if it throws anything else or nothing.
     template <typename F> ErrorCode thrown_code(F &&f, const std::string &what)
     {
         try
         {
             f();
         }
-        catch (const tbccl::Error &e)
+        catch (const boltccl::Error &e)
         {
             return e.code();
         }
@@ -46,16 +46,16 @@ namespace
 
     void test_carrier()
     {
-        const tbccl::Error plain(ErrorCode::Timeout, "invalid_argument: this text says something else");
+        const boltccl::Error plain(ErrorCode::Timeout, "invalid_argument: this text says something else");
         expect(plain.code() == ErrorCode::Timeout, "the code is the constructor's, whatever the text says");
         expect(std::string(plain.what()).find("invalid_argument") == 0, "the text is preserved verbatim");
-        expect(tbccl::error_code_of(plain) == ErrorCode::Timeout, "error_code_of(Error)");
-        expect(tbccl::error_code_of(std::bad_alloc()) == ErrorCode::ResourceExhausted, "bad_alloc -> ResourceExhausted");
-        expect(tbccl::error_code_of(std::runtime_error("aborted: looks like an abort")) == ErrorCode::InternalError, "an untyped std::exception is InternalError, its text is not parsed");
-        expect(tbccl::error_code_of(std::logic_error("timeout: nope")) == ErrorCode::InternalError, "an untyped logic_error is InternalError");
-        const tbccl::Error wrapped(tbccl::wrapped_code(plain, ErrorCode::TransportError), "transport_error: wrapping");
+        expect(boltccl::error_code_of(plain) == ErrorCode::Timeout, "error_code_of(Error)");
+        expect(boltccl::error_code_of(std::bad_alloc()) == ErrorCode::ResourceExhausted, "bad_alloc -> ResourceExhausted");
+        expect(boltccl::error_code_of(std::runtime_error("aborted: looks like an abort")) == ErrorCode::InternalError, "an untyped std::exception is InternalError, its text is not parsed");
+        expect(boltccl::error_code_of(std::logic_error("timeout: nope")) == ErrorCode::InternalError, "an untyped logic_error is InternalError");
+        const boltccl::Error wrapped(boltccl::wrapped_code(plain, ErrorCode::TransportError), "transport_error: wrapping");
         expect(wrapped.code() == ErrorCode::Timeout, "a wrapped typed cause keeps its code");
-        expect(tbccl::wrapped_code(std::runtime_error("x"), ErrorCode::TransportError) == ErrorCode::TransportError, "an untyped cause uses the fallback");
+        expect(boltccl::wrapped_code(std::runtime_error("x"), ErrorCode::TransportError) == ErrorCode::TransportError, "an untyped cause uses the fallback");
         std::cout << "[PASS] Error carrier: code independent of text; bad_alloc and untyped exceptions mapped centrally\n";
     }
 
@@ -65,32 +65,32 @@ namespace
                                  ErrorCode::ProtocolMismatch, ErrorCode::TransportError, ErrorCode::PeerFailure, ErrorCode::DeviceError, ErrorCode::InternalError};
         for (ErrorCode code : all)
         {
-            tbccl::Work w = tbccl::detail::TransferWorkAccess::make();
+            boltccl::Work w = boltccl::detail::TransferWorkAccess::make();
             expect(!w.is_completed() && w.error_code() == ErrorCode::Success, "a live Work reports Success until terminal");
             expect(!w.wait_for(std::chrono::milliseconds(1)), "wait_for on a live Work times out and does not complete it");
             expect(!w.is_completed(), "a timed-out wait_for does not change the Work");
-            tbccl::detail::TransferWorkAccess::complete_error(tbccl::detail::TransferWorkAccess::state_of(w), code, "success: every text here claims something else");
+            boltccl::detail::TransferWorkAccess::complete_error(boltccl::detail::TransferWorkAccess::state_of(w), code, "success: every text here claims something else");
             expect(w.wait_for(std::chrono::milliseconds(1)), "wait_for returns true on a terminal Work");
-            expect(w.has_error() && w.error_code() == code, "error_code() is exactly what the failure carried: " + tbccl::error_code_name(code));
-            tbccl::detail::TransferWorkAccess::complete_error(tbccl::detail::TransferWorkAccess::state_of(w), ErrorCode::InternalError, "second completion");
+            expect(w.has_error() && w.error_code() == code, "error_code() is exactly what the failure carried: " + boltccl::error_code_name(code));
+            boltccl::detail::TransferWorkAccess::complete_error(boltccl::detail::TransferWorkAccess::state_of(w), ErrorCode::InternalError, "second completion");
             expect(w.error_code() == code, "exactly one terminal transition");
         }
-        tbccl::Work ok = tbccl::detail::TransferWorkAccess::make();
-        tbccl::detail::TransferWorkAccess::complete_ok(tbccl::detail::TransferWorkAccess::state_of(ok));
+        boltccl::Work ok = boltccl::detail::TransferWorkAccess::make();
+        boltccl::detail::TransferWorkAccess::complete_ok(boltccl::detail::TransferWorkAccess::state_of(ok));
         expect(!ok.has_error() && ok.error_code() == ErrorCode::Success, "a successful Work reports Success");
         std::cout << "[PASS] Work terminal state carries the code separately from the text (every category, one terminal transition)\n";
     }
 
     void test_call_errors()
     {
-        run_world(3, [](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(3, [](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::uint8_t> buf(64, 1);
             expect(thrown_code([&] { comm.send(view(buf), buf.size(), DataType::UInt8, rank); }, "send to self") == ErrorCode::InvalidArgument, "send to self -> InvalidArgument");
             expect(thrown_code([&] { comm.recv(view(buf), buf.size(), DataType::UInt8, 99); }, "recv from rank 99") == ErrorCode::InvalidArgument, "peer out of range -> InvalidArgument");
             expect(thrown_code([&] { comm.send(BufferView{MemoryKind::Host, nullptr, 64, 0}, 64, DataType::UInt8, (rank + 1) % 3); }, "null buffer") == ErrorCode::InvalidArgument, "null data -> InvalidArgument");
             expect(thrown_code([&] { comm.send(BufferView{MemoryKind::Cuda, buf.data(), buf.size(), 0}, buf.size(), DataType::UInt8, (rank + 1) % 3); }, "unregistered kind") == ErrorCode::Unsupported, "unregistered memory kind -> Unsupported");
             // Allocation failure at admission: reported at once, nothing accepted, communicator still usable.
-            tbccl::detail::debug_fail_next_admissions(comm, 2);
+            boltccl::detail::debug_fail_next_admissions(comm, 2);
             expect(thrown_code([&] { comm.send(view(buf), buf.size(), DataType::UInt8, (rank + 1) % 3); }, "injected allocation failure") == ErrorCode::ResourceExhausted, "bad_alloc at admission -> ResourceExhausted");
             expect(thrown_code([&] { comm.recv(view(buf), buf.size(), DataType::UInt8, (rank + 2) % 3); }, "injected allocation failure (recv)") == ErrorCode::ResourceExhausted, "bad_alloc at recv admission -> ResourceExhausted");
             expect(!comm.failed(), "ResourceExhausted at admission does not poison the communicator");
@@ -108,7 +108,7 @@ namespace
 
     void test_mismatch_and_abort()
     {
-        run_world(3, [](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(3, [](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<float> f(200, 1.0f);
             const std::size_t count = rank == 0 ? 100 : 101; // rank 0 disagrees
             auto w = comm.all_reduce(fview(f), fview(f), count, DataType::Float32, ReduceOp::Sum);
@@ -122,7 +122,7 @@ namespace
             expect(thrown_code([&] { std::vector<std::uint8_t> b(8); comm.send(view(b), 8, DataType::UInt8, (rank + 1) % 3); }, "send after abort") == ErrorCode::Aborted, "a call on an aborted communicator throws Aborted");
         });
         Latch posted(3);
-        run_world(3, [&posted](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(3, [&posted](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::uint8_t> buf(1 << 20, 0);
             auto pending = comm.recv(view(buf), buf.size(), DataType::UInt8, (rank + 1) % 3); // nobody sends: stays pending
             posted.arrive_and_wait(); // every rank has posted before anyone aborts
@@ -138,11 +138,11 @@ namespace
 
     void test_bootstrap_timeout()
     {
-        tbccl::CommunicatorOptions o;
+        boltccl::CommunicatorOptions o;
         o.rank = 1;
         o.peers = {{"127.0.0.1", 1}, {"127.0.0.1", 0}}; // rank 0's endpoint: nobody listens on port 1
         o.bootstrap_timeout = std::chrono::milliseconds(300);
-        const ErrorCode c = thrown_code([&] { (void)tbccl::Communicator::create(o); }, "bootstrap against a dead endpoint");
+        const ErrorCode c = thrown_code([&] { (void)boltccl::Communicator::create(o); }, "bootstrap against a dead endpoint");
         expect(c == ErrorCode::Timeout, "an unreachable peer at bootstrap -> Timeout");
         std::cout << "[PASS] bootstrap timeout -> Timeout\n";
     }

@@ -6,9 +6,9 @@ Design source: <https://www.figma.com/design/uOP5Ilb13nZ0ejLSnLlpuT>. The files 
 
 | File | Use |
 |---|---|
-| `logo/tbccl-mark.svg` | Primary colour mark on a light background. Transparent. |
-| `logo/tbccl-mark-white.svg` | Single-colour mark on a dark background. Transparent. |
-| `logo/tbccl-mark-black.svg` | Single-colour mark (navy `#0F172A`) for print and light backgrounds. |
+| `logo/boltccl-mark.svg` | Primary colour mark on a light background. Transparent. |
+| `logo/boltccl-mark-white.svg` | Single-colour mark on a dark background. Transparent. |
+| `logo/boltccl-mark-black.svg` | Single-colour mark (navy `#0F172A`) for print and light backgrounds. |
 | `logo/*-editable.svg` | The same lockups with live text (font Inter). For editing, not for publishing. |
 | `icons/favicon.svg`, `favicon.ico`, `favicon-{32,64,256}.png` | Transparent favicon formats. |
 | `icons/github-avatar-512.png` | White mark on a navy square, for profile pictures. |

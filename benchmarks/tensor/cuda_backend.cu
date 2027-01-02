@@ -1,6 +1,6 @@
 #include "cuda_backend.hpp"
 
-#include <tbccl/world.hpp>
+#include <boltccl/world.hpp>
 
 #include <cuda_runtime.h>
 
@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
 namespace
@@ -29,12 +29,12 @@ namespace
 
 } // namespace
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor
 
-#define TBCCL_CUDA_CHECK(expr) \
-    ::tbccl_bench::tensor::check_cuda((expr), #expr)
+#define BOLTCCL_CUDA_CHECK(expr) \
+    ::boltccl_bench::tensor::check_cuda((expr), #expr)
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
 namespace
@@ -87,7 +87,7 @@ namespace
         fill_pattern_kernel<<<blocks, kThreadsPerBlock, 0, stream>>>(
             device_data, count, seed);
 
-        TBCCL_CUDA_CHECK(cudaGetLastError());
+        BOLTCCL_CUDA_CHECK(cudaGetLastError());
     }
 
     // -----------------------------------------------------------------------------
@@ -122,7 +122,7 @@ namespace
 
             if (bytes > 0)
             {
-                TBCCL_CUDA_CHECK(cudaMalloc(&ptr_, bytes));
+                BOLTCCL_CUDA_CHECK(cudaMalloc(&ptr_, bytes));
             }
 
             size_ = bytes;
@@ -159,7 +159,7 @@ namespace
     public:
         CudaStream()
         {
-            TBCCL_CUDA_CHECK(cudaStreamCreate(&stream_));
+            BOLTCCL_CUDA_CHECK(cudaStreamCreate(&stream_));
         }
 
         CudaStream(const CudaStream &) = delete;
@@ -180,7 +180,7 @@ namespace
 
         void synchronize() const
         {
-            TBCCL_CUDA_CHECK(cudaStreamSynchronize(stream_));
+            BOLTCCL_CUDA_CHECK(cudaStreamSynchronize(stream_));
         }
 
     private:
@@ -245,7 +245,7 @@ namespace
 
             if (bytes > 0)
             {
-                TBCCL_CUDA_CHECK(cudaHostAlloc(&ptr_, bytes, cudaHostAllocDefault));
+                BOLTCCL_CUDA_CHECK(cudaHostAlloc(&ptr_, bytes, cudaHostAllocDefault));
             }
 
             size_ = bytes;
@@ -380,14 +380,14 @@ namespace
 
             if (kind_ == BackendKind::CudaPinned)
             {
-                TBCCL_CUDA_CHECK(cudaMemcpyAsync(
+                BOLTCCL_CUDA_CHECK(cudaMemcpyAsync(
                     source_staging_->data(), source_device_.get(), capacity_,
                     cudaMemcpyDeviceToHost, stream_.get()));
                 stream_.synchronize();
             }
             else
             {
-                TBCCL_CUDA_CHECK(cudaMemcpy(
+                BOLTCCL_CUDA_CHECK(cudaMemcpy(
                     source_staging_->data(), source_device_.get(), capacity_,
                     cudaMemcpyDeviceToHost));
             }
@@ -403,13 +403,13 @@ namespace
             return destination_staging_->data();
         }
 
-        void host_send_data(tbccl::World &world, std::size_t peer) override
+        void host_send_data(boltccl::World &world, std::size_t peer) override
         {
             require_allocated("host_send_data");
             world.send(peer, source_staging_->data(), capacity_);
         }
 
-        void host_recv_data(tbccl::World &world, std::size_t peer) override
+        void host_recv_data(boltccl::World &world, std::size_t peer) override
         {
             require_allocated("host_recv_data");
             world.recv(peer, destination_staging_->data(), capacity_);
@@ -426,14 +426,14 @@ namespace
 
             if (kind_ == BackendKind::CudaPinned)
             {
-                TBCCL_CUDA_CHECK(cudaMemcpyAsync(
+                BOLTCCL_CUDA_CHECK(cudaMemcpyAsync(
                     destination_device_.get(), destination_staging_->data(),
                     capacity_, cudaMemcpyHostToDevice, stream_.get()));
                 stream_.synchronize();
             }
             else
             {
-                TBCCL_CUDA_CHECK(cudaMemcpy(
+                BOLTCCL_CUDA_CHECK(cudaMemcpy(
                     destination_device_.get(), destination_staging_->data(),
                     capacity_, cudaMemcpyHostToDevice));
             }
@@ -531,4 +531,4 @@ std::unique_ptr<TensorBackend> make_cuda_backend(BackendKind kind)
     return std::make_unique<CudaBackend>(kind);
 }
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

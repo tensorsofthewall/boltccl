@@ -21,7 +21,7 @@ The helper uses the `uv` or `pip` you have. Use uv 0.13.4 or later and pip 26.2.
 |---|---|
 | `torch` | CPython 3.13, Linux x86-64 and macOS arm64, PyTorch 2.13.x |
 | `vllm` | CPython 3.12 or 3.13, Linux x86-64 and macOS arm64, vLLM 0.31.0 (install vLLM first, as in the vllm-boltccl guide) |
-| `exo` | not installed by this script: use `uv sync --no-dev --locked --extra mlx-cuda13 --extra tbccl` (macOS: `--extra mlx --extra tbccl`) in a checkout of `tbccl-integration-v3` |
+| `exo` | not installed by this script: use `uv sync --no-dev --locked --extra mlx-cuda13 --extra boltccl` (macOS: `--extra mlx --extra boltccl`) in a checkout of `tbccl-integration-v3` |
 
 ## What it checks before changing anything
 
@@ -31,6 +31,6 @@ The helper uses the `uv` or `pip` you have. Use uv 0.13.4 or later and pip 26.2.
 4. That the environment is writable.
 5. After downloading to a temporary file: the SHA-256 must equal both the inventory and the release's own `SHA256SUMS`, and the wheel's tags and version must match.
 
-Then it installs with `--no-deps` (uv if available, otherwise pip) and runs the adapter's verification (`python -m torch_tbccl.info` or `vllm_tbccl.info`). Exit codes: 2 unsupported configuration, 3 network, 4 integrity (checksum or metadata), 5 installer failure. Every error names the problem and what is supported.
+Then it installs with `--no-deps` (uv if available, otherwise pip) and runs the adapter's verification (`python -m torch_boltccl.info` or `vllm_boltccl.info`). Exit codes: 2 unsupported configuration, 3 network, 4 integrity (checksum or metadata), 5 installer failure. Every error names the problem and what is supported.
 
 It does not self-update, does not use `sudo`, and sends nothing anywhere except the downloads above.

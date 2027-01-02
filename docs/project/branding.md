@@ -12,8 +12,8 @@
 :height: 64px
 ```
 
-tbccl uses the BoltCCL Geometric Crossing mark next to its package name.
-The mark is shared by the BoltCCL projects and is never redrawn or recoloured. tbccl uses no logo, symbol or mascot of any other project.
+boltccl uses the BoltCCL Geometric Crossing mark next to its package name.
+The mark is shared by the BoltCCL projects and is never redrawn or recoloured. boltccl uses no logo, symbol or mascot of any other project.
 
 ## Using the artwork
 
@@ -27,4 +27,4 @@ The mark is shared by the BoltCCL projects and is never redrawn or recoloured. t
 
 BoltCCL is an independent project. It is not affiliated with, sponsored by or endorsed by the PyTorch Foundation, the vLLM project, exo labs, NVIDIA, Apple or any other company or project named in its documentation. PyTorch, vLLM, exo, CUDA, Metal, Thunderbolt and other product and company names mentioned here are trademarks of their respective owners.
 
-The name tbccl says what the package works with. It does not mean that the project is endorsed by, or part of, any other project. If you hold a mark mentioned here and have a concern about how it is used, please [open an issue](https://github.com/tensorsofthewall/boltccl/issues).
+The name boltccl says what the package works with. It does not mean that the project is endorsed by, or part of, any other project. If you hold a mark mentioned here and have a concern about how it is used, please [open an issue](https://github.com/tensorsofthewall/boltccl/issues).

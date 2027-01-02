@@ -1,12 +1,12 @@
 // CommunicatorOptions -> explicit, validated world description (bootstrap_config.hpp).
 
-#include <tbccl/error.hpp>
+#include <boltccl/error.hpp>
 #include "bootstrap_config.hpp"
 
 #include <stdexcept>
 #include <string>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 namespace
@@ -62,4 +62,4 @@ ResolvedBootstrap resolve_bootstrap(const CommunicatorOptions &options)
     return out;
 }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

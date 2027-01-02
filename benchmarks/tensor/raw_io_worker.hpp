@@ -9,7 +9,7 @@
 // async fast-path regression on its own?"
 #pragma once
 
-#include <tbccl/transport.hpp>
+#include <boltccl/transport.hpp>
 
 #include <condition_variable>
 #include <mutex>
@@ -27,7 +27,7 @@
 #include <sys/qos.h>
 #endif
 
-namespace tbccl_bench
+namespace boltccl_bench
 {
 
 // One persistent thread, one outstanding request at a time,
@@ -44,11 +44,11 @@ public:
     // thread body before it processes any request (a controlled Mac
     // QoS A/B). Default-constructed (nullopt) means "leave the new
     // thread at whatever QoS pthread_create gives it."
-    explicit RawIoWorker(tbccl::Transport *transport,
+    explicit RawIoWorker(boltccl::Transport *transport,
                           std::optional<qos_class_t> requested_qos = std::nullopt)
         : transport_(transport), requested_qos_(requested_qos)
 #else
-    explicit RawIoWorker(tbccl::Transport *transport) : transport_(transport)
+    explicit RawIoWorker(boltccl::Transport *transport) : transport_(transport)
 #endif
     {
         std::unique_lock<std::mutex> lock(mutex_);
@@ -137,7 +137,7 @@ private:
         }
     }
 
-    tbccl::Transport *transport_;
+    boltccl::Transport *transport_;
     std::thread thread_;
     std::mutex mutex_;
     std::condition_variable cv_request_;
@@ -158,4 +158,4 @@ private:
 #endif
 };
 
-} // namespace tbccl_bench
+} // namespace boltccl_bench

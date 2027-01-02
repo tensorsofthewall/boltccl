@@ -1,16 +1,16 @@
 #pragma once
 
 // Internal (non-installed) implementation API for reduce_scatter()
-// algorithm variants. Not part of the public tbccl:: surface — kept
+// algorithm variants. Not part of the public boltccl:: surface — kept
 // under src/ and exposed to tests only via a private include path, not
 // the public include/ tree.
 
 #include <cstddef>
 
-#include <tbccl/reduction.hpp>
-#include <tbccl/world.hpp>
+#include <boltccl/reduction.hpp>
+#include <boltccl/world.hpp>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 // Shared argument validation for every reduce_scatter() algorithm
@@ -32,7 +32,7 @@ std::size_t validate_reduce_scatter_args(
 // implementation, unchanged in behavior. The public reduce_scatter()
 // routes through the algorithm selector (see algorithm_selector.hpp)
 // and may call this or reduce_scatter_ring() depending on world size,
-// segment size, and any TBCCL_ALGORITHM/TBCCL_REDUCE_SCATTER_ALGORITHM
+// segment size, and any BOLTCCL_ALGORITHM/BOLTCCL_REDUCE_SCATTER_ALGORITHM
 // override; this remains the correctness oracle other algorithms are
 // compared against.
 void reduce_scatter_reference(
@@ -82,4 +82,4 @@ void reduce_scatter_pipelined(
     ReduceOp op,
     std::size_t chunk_bytes);
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

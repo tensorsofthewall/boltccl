@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install a TBCCL adapter wheel from its GitHub Release into an explicitly named Python environment. Standard library only.
+"""Install a BoltCCL adapter wheel from its GitHub Release into an explicitly named Python environment. Standard library only.
 
     install_adapter.py install --adapter torch|vllm --python ENV_PYTHON [--device cpu|cuda|mps|metal] [--version V] [--dry-run] [--reinstall]
     install_adapter.py list [--adapter A]
@@ -8,7 +8,7 @@
 What it does, in order: reads the target environment (Python, platform, installed torch/vllm), picks the one wheel in release/wheels.json that matches it, checks the
 installed framework against the recorded pin, downloads the wheel to a temporary file, requires the SHA-256 to agree with BOTH the inventory and the release's own
 SHA256SUMS, inspects the wheel's tags, installs it with --no-deps, and runs the adapter's verification module. It never installs, upgrades or removes PyTorch or vLLM,
-never guesses a filename, and never installs into an environment you did not name. Exo is installed with its own `uv sync --extra tbccl`, not by this script.
+never guesses a filename, and never installs into an environment you did not name. Exo is installed with its own `uv sync --extra boltccl`, not by this script.
 The manual installation commands in the documentation remain supported; --dry-run prints them.
 """
 import argparse
@@ -27,8 +27,8 @@ import zipfile
 from pathlib import Path
 
 DEFAULT_INVENTORY = "https://raw.githubusercontent.com/tensorsofthewall/boltccl/main/release/wheels.json"
-VERIFY_MODULE = {"torch": "torch_tbccl.info", "vllm": "vllm_tbccl.info"}
-DIST_NAME = {"torch": "torch-tbccl", "vllm": "vllm-tbccl", "exo": "exo-tbccl"}
+VERIFY_MODULE = {"torch": "torch_boltccl.info", "vllm": "vllm_boltccl.info"}
+DIST_NAME = {"torch": "torch-boltccl", "vllm": "vllm-boltccl", "exo": "exo-boltccl"}
 EXIT = {"unsupported": 2, "network": 3, "integrity": 4, "install": 5}
 
 PROBE = r"""
@@ -42,7 +42,7 @@ def ver(n):
 pure = sysconfig.get_paths()["purelib"]
 print(json.dumps({"impl": sys.implementation.name, "py": list(sys.version_info[:3]), "platform": sys.platform, "machine": platform.machine(),
   "mac": platform.mac_ver()[0], "libc": list(platform.libc_ver()), "purelib": pure, "writable": os.access(pure, os.W_OK),
-  "venv": sys.prefix != sys.base_prefix, "torch": ver("torch"), "vllm": ver("vllm"), "installed": {n: ver(n) for n in ("torch-tbccl", "vllm-tbccl", "exo-tbccl")}}))
+  "venv": sys.prefix != sys.base_prefix, "torch": ver("torch"), "vllm": ver("vllm"), "installed": {n: ver(n) for n in ("torch-boltccl", "vllm-boltccl", "exo-boltccl")}}))
 """
 
 
@@ -137,8 +137,8 @@ def check_framework(adapter, entry, env):
     if fw is None:
         return None
     installed = env[fw["name"]]
-    install_hint = {"torch": "Install PyTorch first (see the torch-tbccl installation guide), then run this again.",
-                    "vllm": "Install vLLM first (see the vllm-tbccl installation guide), then run this again."}[fw["name"]]
+    install_hint = {"torch": "Install PyTorch first (see the torch-boltccl installation guide), then run this again.",
+                    "vllm": "Install vLLM first (see the vllm-boltccl installation guide), then run this again."}[fw["name"]]
     if installed is None:
         raise Fail("unsupported", f"{fw['name']} is not installed in this environment; {DIST_NAME[adapter]} {entry['version']} needs {fw['name']} {fw.get('series', fw.get('exact'))}. This script does not install frameworks. {install_hint}")
     rel = release_tuple(installed)
@@ -169,8 +169,8 @@ def check_device(adapter, device, env, cuda=None):
     if device == "cuda":
         if plat != "linux_x86_64":
             raise Fail("unsupported", "CUDA is supported on Linux x86-64 only. On macOS use --device mps (or cpu); the CPU wheel is the same file.")
-        if not os.path.exists("/proc/driver/nvidia") and not shutil.which("nvidia-smi") and not os.environ.get("TBCCL_SKIP_GPU_CHECK"):
-            raise Fail("unsupported", "--device cuda but no NVIDIA driver was found on this machine (/proc/driver/nvidia, nvidia-smi). Install the driver, or use --device cpu. Set TBCCL_SKIP_GPU_CHECK=1 to skip this check (for example inside a container).")
+        if not os.path.exists("/proc/driver/nvidia") and not shutil.which("nvidia-smi") and not os.environ.get("BOLTCCL_SKIP_GPU_CHECK"):
+            raise Fail("unsupported", "--device cuda but no NVIDIA driver was found on this machine (/proc/driver/nvidia, nvidia-smi). Install the driver, or use --device cpu. Set BOLTCCL_SKIP_GPU_CHECK=1 to skip this check (for example inside a container).")
     elif device in ("mps", "metal"):
         if plat != "macos_arm64":
             raise Fail("unsupported", f"--device {device} needs Apple silicon macOS; this is {plat or env['platform']}.")
@@ -224,7 +224,7 @@ def manual_commands(adapter, wheel, python):
 
 def cmd_install(args):
     if args.adapter == "exo":
-        raise Fail("unsupported", "Exo is installed by its own locked environment, not by this script:\n  git clone --depth 1 --branch tbccl-integration-v2 https://github.com/tensorsofthewall/exo-fork.git\n  cd exo-fork && uv sync --no-dev --locked --extra mlx-cuda13 --extra tbccl   # Linux CUDA 13; macOS: --extra mlx --extra tbccl\nSee the exo-tbccl installation guide.")
+        raise Fail("unsupported", "Exo is installed by its own locked environment, not by this script:\n  git clone --depth 1 --branch tbccl-integration-v2 https://github.com/tensorsofthewall/exo-fork.git\n  cd exo-fork && uv sync --no-dev --locked --extra mlx-cuda13 --extra boltccl   # Linux CUDA 13; macOS: --extra mlx --extra boltccl\nSee the exo-boltccl installation guide.")
     inv = load_inventory(args.inventory)
     entry = inv["adapters"][args.adapter]
     if args.version and args.version != entry["version"]:
@@ -299,13 +299,13 @@ def cmd_create_env(args):
     if r.returncode != 0:
         raise Fail("install", "uv could not create the environment (see above). Nothing else was done.")
     py = os.path.join(args.path, "bin", "python")
-    say(f"\ncreated an empty environment: {py}\nNext: install the framework yourself, pinned as the adapter's guide says (PyTorch 2.13.x for torch-tbccl; vLLM 0.31.0 for vllm-tbccl), then `install_adapter.py install --adapter torch --python {py}`.")
+    say(f"\ncreated an empty environment: {py}\nNext: install the framework yourself, pinned as the adapter's guide says (PyTorch 2.13.x for torch-boltccl; vLLM 0.31.0 for vllm-boltccl), then `install_adapter.py install --adapter torch --python {py}`.")
     return 0
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--inventory", help="path or URL of wheels.json (default: the file next to this script's repository, else the main branch of tbccl)")
+    ap.add_argument("--inventory", help="path or URL of wheels.json (default: the file next to this script's repository, else the main branch of boltccl)")
     sub = ap.add_subparsers(dest="command", required=True)
     i = sub.add_parser("install")
     i.add_argument("--adapter", required=True, choices=("torch", "vllm", "exo"))

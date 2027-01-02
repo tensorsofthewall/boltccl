@@ -1,7 +1,7 @@
 #include <atomic>
 #include <mutex>
-#include <tbccl/error.hpp>
-#include <tbccl/tcp.hpp>
+#include <boltccl/error.hpp>
+#include <boltccl/tcp.hpp>
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -21,7 +21,7 @@
 
 #include "latency_trace.hpp"
 
-namespace tbccl
+namespace boltccl
 {
 namespace
 {
@@ -671,4 +671,4 @@ std::string TcpTransport::peer_name() const
     return connection_->peer_name();
 }
 
-} // namespace tbccl
+} // namespace boltccl

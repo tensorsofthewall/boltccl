@@ -1,6 +1,6 @@
 name: release-artifacts
 
-# Builds, validates and describes every TBCCL release artifact from one exact commit. It only uploads GitHub Actions artifacts: it creates no tag, no GitHub
+# Builds, validates and describes every BoltCCL release artifact from one exact commit. It only uploads GitHub Actions artifacts: it creates no tag, no GitHub
 # Release and no package upload, and it has no tag trigger.
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ on:
       - "scripts/ci/**"
       - "scripts/check_*consumer.sh"
       - "tools/release_metadata.py"
-      - "tools/tbccl_info.cpp"
+      - "tools/boltccl_info.cpp"
       - "packaging/**"
       - "cmake/**"
       - "CMakeLists.txt"
@@ -27,6 +27,11 @@ permissions:
 env:
   MANYLINUX_IMAGE: quay.io/pypa/manylinux_2_28_x86_64@sha256:076b19ef6e698f28649fa817c49d14443201e01da85240e8e52f93e8daa49bff
   PUBLIC_VERSION: ${{ inputs.public_version }}
+
+concurrency:
+  # A newer push to the same pull request supersedes the running checks; release, manual, push and scheduled runs are never cancelled (their group is the run itself).
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   guard:
@@ -57,12 +62,12 @@ jobs:
           python-version: "3.13"
       - name: Build
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ runner.os == 'macOS' && '-DTBCCL_ENABLE_METAL=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0' || '' }}
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ runner.os == 'macOS' && '-DBOLTCCL_ENABLE_METAL=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0' || '' }}
           cmake --build build -j4
       - name: "Test (the CUDA suite is not run, the hosted runners have no GPU)"
         env:
           # The hosted macOS runner is virtualized and wakes a sleeping thread only about every 10 ms (two CI runs measured 10.1 and 10.3 ms per chunk, a real Mac 1.4 ms); the paced timing test runs its checks on the Linux runner and on real Macs
-          TBCCL_SKIP_TIMING_CHECKS: ${{ runner.os == 'macOS' && '1' || '' }}
+          BOLTCCL_SKIP_TIMING_CHECKS: ${{ runner.os == 'macOS' && '1' || '' }}
         run: ctest --test-dir build -j4 --timeout 600 --output-on-failure
 
   linux-archive:
@@ -78,7 +83,7 @@ jobs:
       - name: Build, verify and rebuild in manylinux_2_28 (CUDA 13.0 for the cuda variant)
         run: |
           mkdir -p out
-          docker run --rm -v "$PWD:/tbccl-ci-tree" -w /tbccl-ci-tree "$MANYLINUX_IMAGE" bash scripts/ci/linux_archive.sh ${{ matrix.variant }} "$PUBLIC_VERSION" /tbccl-ci-tree/out
+          docker run --rm -v "$PWD:/boltccl-ci-tree" -w /boltccl-ci-tree "$MANYLINUX_IMAGE" bash scripts/ci/linux_archive.sh ${{ matrix.variant }} "$PUBLIC_VERSION" /boltccl-ci-tree/out
           sudo chown -R "$USER" out
           ls -l out
       - name: Record the size
@@ -118,9 +123,9 @@ jobs:
       - name: Check the binaries (architecture, deployment target, install names)
         run: |
           mkdir x && tar -xzf out/*.tar.gz -C x
-          for f in x/*/bin/tbccl-info x/*/lib/*.a; do lipo -info "$f"; done
-          otool -l x/*/bin/tbccl-info | grep -A4 LC_BUILD_VERSION
-          otool -L x/*/bin/tbccl-info
+          for f in x/*/bin/boltccl-info x/*/lib/*.a; do lipo -info "$f"; done
+          otool -l x/*/bin/boltccl-info | grep -A4 LC_BUILD_VERSION
+          otool -L x/*/bin/boltccl-info
       - name: Record the size
         run: stat -f '%N %z bytes' out/*.tar.gz | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -156,8 +161,8 @@ jobs:
           cp parts/*.tar.gz staging/
           cp parts/cuda-toolkit-packages.txt staging/ || true
           EPOCH=$(date -u -d "@$(git log -1 --format=%ct)" +%Y-%m-%dT%H:%M:%SZ)
-          for a in staging/tbccl-*.tar.gz; do
-            python tools/release_metadata.py sbom "$a" --out "$a.spdx.json" --repo tbccl --commit "$GITHUB_SHA" --epoch "$EPOCH" --homepage https://boltccl.tensorsofthewall.com/
+          for a in staging/boltccl-*.tar.gz; do
+            python tools/release_metadata.py sbom "$a" --out "$a.spdx.json" --repo boltccl --commit "$GITHUB_SHA" --epoch "$EPOCH" --homepage https://boltccl.tensorsofthewall.com/
             python tools/release_metadata.py check-sbom "$a.spdx.json" "$a"
           done
           python tools/release_metadata.py sums staging
@@ -167,7 +172,7 @@ jobs:
           {
             echo "### Release artifacts for $GITHUB_SHA"
             echo '| artifact | bytes | SHA-256 |'; echo '|---|---|---|'
-            (cd staging && for f in tbccl-*.tar.gz; do echo "| $f | $(stat -c %s "$f") | $(sha256sum "$f" | cut -d' ' -f1) |"; done)
+            (cd staging && for f in boltccl-*.tar.gz; do echo "| $f | $(stat -c %s "$f") | $(sha256sum "$f" | cut -d' ' -f1) |"; done)
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Attest the artifacts (GitHub build provenance)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

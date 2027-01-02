@@ -3,7 +3,7 @@
 #include <chrono>
 #include <thread>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 
 NativePeerSession::NativePeerSession(std::unique_ptr<NativeEndpoint> endpoint, std::shared_ptr<VerbsLink> link, SessionHooks hooks)
@@ -55,4 +55,4 @@ NativePeerSession::~NativePeerSession()
     endpoint_.reset();
 }
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

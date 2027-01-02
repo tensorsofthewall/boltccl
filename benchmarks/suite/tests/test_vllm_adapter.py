@@ -48,7 +48,7 @@ class Registration(unittest.TestCase):
         for name in NAMES:
             self.assertTrue(REGISTRY[name].caps.integrated)
             self.assertEqual(REGISTRY[name].caps.category, name)
-        code = "import sys; import benchmarks.suite.adapters, benchmarks.suite.cli; print([m for m in ('vllm', 'torch', 'psutil', 'vllm_tbccl') if m in sys.modules])"
+        code = "import sys; import benchmarks.suite.adapters, benchmarks.suite.cli; print([m for m in ('vllm', 'torch', 'psutil', 'vllm_boltccl') if m in sys.modules])"
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=str(Path(__file__).resolve().parents[3]))
         self.assertEqual(out.stdout.strip(), "[]", out.stderr)
 
@@ -61,7 +61,7 @@ class Registration(unittest.TestCase):
             self.assertIn(unit, t["unit"]["enum"])
         for category in ("vllm_startup", "vllm_pipeline", "collective", "application"):
             self.assertIn(category, s["properties"]["benchmark"]["properties"]["category"]["enum"])
-        self.assertEqual(schema.SCHEMA_VERSION, "tbccl-bench-result/1")
+        self.assertEqual(schema.SCHEMA_VERSION, "boltccl-bench-result/1")
 
 
 class Configuration(unittest.TestCase):
@@ -134,11 +134,11 @@ class Planning(unittest.TestCase):
         self.assertEqual(head.argv[head.argv.index("--node-rank") + 1], "1")
         self.assertNotIn("--port", head.argv)
         self.assertEqual(api.env["VLLM_USE_V2_MODEL_RUNNER"], "0")
-        self.assertEqual(api.env["TBCCL_LOCAL_ENDPOINT"], f"{LIP}:0")
-        self.assertEqual(head.env["TBCCL_LOCAL_ENDPOINT"], f"{MIP}:0")
-        self.assertEqual(head.env["VLLM_TBCCL_BACKEND"], "metal")
-        self.assertNotIn("VLLM_TBCCL_BACKEND", api.env)
-        self.assertEqual(api.env["VLLM_TBCCL_ENABLE"], "1")
+        self.assertEqual(api.env["BOLTCCL_LOCAL_ENDPOINT"], f"{LIP}:0")
+        self.assertEqual(head.env["BOLTCCL_LOCAL_ENDPOINT"], f"{MIP}:0")
+        self.assertEqual(head.env["VLLM_BOLTCCL_BACKEND"], "metal")
+        self.assertNotIn("VLLM_BOLTCCL_BACKEND", api.env)
+        self.assertEqual(api.env["VLLM_BOLTCCL_ENABLE"], "1")
         self.assertEqual(api.env["HF_HUB_OFFLINE"], "1")  # no automatic download
         self.assertEqual(api.argv[api.argv.index("--gpu-memory-utilization") + 1], "0.5")
         self.assertEqual(head.argv[head.argv.index("--gpu-memory-utilization") + 1], "0.3")
@@ -151,7 +151,7 @@ class Planning(unittest.TestCase):
         self.assertEqual((api.host_id, head.host_id, client.host_id), ("host-b", "host-a", "host-b"))
         self.assertEqual(api.argv[api.argv.index("--host") + 1], MIP)
         self.assertEqual(api.argv[api.argv.index("--master-addr") + 1], MIP)
-        self.assertEqual(api.env["VLLM_TBCCL_BACKEND"], "metal")
+        self.assertEqual(api.env["VLLM_BOLTCCL_BACKEND"], "metal")
         spec = json.loads(base64.b64decode(client.argv[client.argv.index("--spec-b64") + 1]))
         self.assertEqual(spec["api"], {"host": MIP, "port": 36001})
         self.assertEqual(spec["workload"], "/b/work/workload.json")  # the client reads the API host's own copies
@@ -159,7 +159,7 @@ class Planning(unittest.TestCase):
     def test_cuda_cpu_pairing_uses_the_torch_backend_on_the_cpu_stage(self):
         p, g = self.plan(devices=("cuda", "host"))
         head = next(i for i in g.invocations if i.role == "headless-node")
-        self.assertEqual(head.env["VLLM_TBCCL_BACKEND"], "torch")
+        self.assertEqual(head.env["VLLM_BOLTCCL_BACKEND"], "torch")
         self.assertNotIn("--gpu-memory-utilization", head.argv)
         self.assertIn("VLLM_CPU_KVCACHE_SPACE", head.env)
 
@@ -186,7 +186,7 @@ class Planning(unittest.TestCase):
         self.assertNotIn("--nnodes", api.argv)
         self.assertNotIn("--pipeline-parallel-size", api.argv)
         self.assertEqual(api.argv[api.argv.index("--host") + 1], "127.0.0.1")
-        self.assertNotIn("VLLM_TBCCL_ENABLE", api.env)
+        self.assertNotIn("VLLM_BOLTCCL_ENABLE", api.env)
         client = g.invocations[-1]
         spec = json.loads(base64.b64decode(client.argv[client.argv.index("--spec-b64") + 1]))
         self.assertEqual(spec["api"]["host"], "127.0.0.1")
@@ -210,17 +210,17 @@ class Planning(unittest.TestCase):
 
     def test_trace_options_are_off_by_default_and_explicit_when_asked(self):
         p, g = self.plan()
-        self.assertTrue(all("VLLM_TBCCL_TRACE" not in i.env for i in g.invocations))
+        self.assertTrue(all("VLLM_BOLTCCL_TRACE" not in i.env for i in g.invocations))
         p, g = self.plan(options={**OPTIONS, "trace": "steps"})
         api = g.invocations[0]
-        self.assertEqual(api.env["VLLM_TBCCL_TRACE"], "1")
-        self.assertEqual(api.env["VLLM_TBCCL_TRACE_STEPS"], "1")
+        self.assertEqual(api.env["VLLM_BOLTCCL_TRACE"], "1")
+        self.assertEqual(api.env["VLLM_BOLTCCL_TRACE_STEPS"], "1")
         self.assertTrue(api.env["PYTHONPATH"].endswith("/bench/trace_hook"))  # the diagnostic timing hook, only in traced runs
-        self.assertEqual(api.env["TBCCL_B5_TRACE_DIR"], api.env["VLLM_TBCCL_TRACE_FILE"].rsplit("/", 1)[0])
-        self.assertTrue(api.env["TBCCL_B5_TRACE_DIR"].startswith("/a/work/trace-"))
+        self.assertEqual(api.env["BOLTCCL_B5_TRACE_DIR"], api.env["VLLM_BOLTCCL_TRACE_FILE"].rsplit("/", 1)[0])
+        self.assertTrue(api.env["BOLTCCL_B5_TRACE_DIR"].startswith("/a/work/trace-"))
         head = g.invocations[1]
-        self.assertNotEqual(head.env["TBCCL_B5_TRACE_DIR"], api.env["TBCCL_B5_TRACE_DIR"])  # a directory per host work area
-        self.assertTrue(head.env["TBCCL_B5_TRACE_DIR"].startswith("/b/work/trace-"))
+        self.assertNotEqual(head.env["BOLTCCL_B5_TRACE_DIR"], api.env["BOLTCCL_B5_TRACE_DIR"])  # a directory per host work area
+        self.assertTrue(head.env["BOLTCCL_B5_TRACE_DIR"].startswith("/b/work/trace-"))
 
 
 # ---- parsing ----
@@ -236,27 +236,27 @@ def sse_raw(phase, index, n_tokens, ttft_ms=100, itl_ms=10, prompt=128):
 
 
 def client_output(phases_ok=True, gate_ok=True, n=6):
-    out = ["TBCCL_VLLM_BENCH " + json.dumps({"phase": "ready", "kind": "ready", "ready": True, "waited_s": 70.0})]
-    out.append("TBCCL_VLLM_BENCH " + json.dumps({"phase": "gate", "kind": "check", "check": {"passed": gate_ok, "outcome": {"exact": 1}}, "distributions": None}))
+    out = ["BOLTCCL_VLLM_BENCH " + json.dumps({"phase": "ready", "kind": "ready", "ready": True, "waited_s": 70.0})]
+    out.append("BOLTCCL_VLLM_BENCH " + json.dumps({"phase": "gate", "kind": "check", "check": {"passed": gate_ok, "outcome": {"exact": 1}}, "distributions": None}))
     recs = [sse_raw("m", i, 8, ttft_ms=100 + i, itl_ms=10 + i % 2) for i in range(n)]
-    out += ["TBCCL_VLLM_RAW " + json.dumps({"phase": "m", "request": r}) for r in recs]
-    out.append("TBCCL_VLLM_SCRAPE " + json.dumps({"phase": "m", "t_ns": 1, "values": {"vllm:num_requests_running{}": 2.0}}))
-    out.append("TBCCL_VLLM_BENCH " + json.dumps({"phase": "m", "kind": "rounds", "loop": "closed-rounds", "concurrency": 2, "requests": n, "problems": [],
+    out += ["BOLTCCL_VLLM_RAW " + json.dumps({"phase": "m", "request": r}) for r in recs]
+    out.append("BOLTCCL_VLLM_SCRAPE " + json.dumps({"phase": "m", "t_ns": 1, "values": {"vllm:num_requests_running{}": 2.0}}))
+    out.append("BOLTCCL_VLLM_BENCH " + json.dumps({"phase": "m", "kind": "rounds", "loop": "closed-rounds", "concurrency": 2, "requests": n, "problems": [],
                                                  "throughput": metrics.phase_throughput(recs), "distributions": metrics.request_distributions(recs)}))
-    out.append("TBCCL_VLLM_BENCH " + json.dumps({"phase": "end", "kind": "end", "gate_failed": not gate_ok}))
+    out.append("BOLTCCL_VLLM_BENCH " + json.dumps({"phase": "end", "kind": "end", "gate_failed": not gate_ok}))
     return "\n".join(out) + "\n"
 
 
-def server_log(rank, device, backend="tbccl", version="0.31.0", extra=""):
+def server_log(rank, device, backend="boltccl", version="0.31.0", extra=""):
     lines = [f"(EngineCore pid=1) INFO 10-17 00:00:00 [core.py:129] Initializing a V1 LLM engine (v{version}) with config" if rank == 0 else f"(MainProcess pid=1) INFO [serve.py:221] Launching vLLM (v{version}) headless multiproc executor",
              f"(Worker pid=2) INFO 10-17 00:00:09 [parallel_state.py:1825] world_size=2 rank={rank} local_rank=0 distributed_init_method=tcp://{LIP}:29611 backend={backend}"]
     if device == "metal":
-        lines.append(f"(Worker pid=2) INFO [pipeline.py:175] Pipeline transport vllm_tbccl.backends.metal.TBCCLMetalPipelineTransport: rank={rank}/2")
+        lines.append(f"(Worker pid=2) INFO [pipeline.py:175] Pipeline transport vllm_boltccl.backends.metal.BoltCCLMetalPipelineTransport: rank={rank}/2")
     return "\n".join(lines) + "\n" + extra
 
 
 def sampler_output(host, link_connections=2, other=0, rx=0, tx=10_000_000, samples=4, gpu=False, lost=False):
-    out = ["TBCCL_VLLM_SAMPLE " + json.dumps({"event": "start", "role": host})]
+    out = ["BOLTCCL_VLLM_SAMPLE " + json.dumps({"event": "start", "role": host})]
     for i in range(samples):
         s = {"role": host, "t_mono_s": float(i), "wall_utc": "2026-10-17T00:00:0%dZ" % i, "cpu_percent": 30.0 + i, "mem_used_percent": 50.0, "processes": [{"pid": 1, "role": "Worker", "rss_mib": 900 + i, "cpu_percent": 90.0}],
              "link": {"rx_bytes": rx * i, "tx_bytes": tx * i, "rx_errors": 0, "tx_errors": 0, "rx_dropped": 0, "tx_dropped": 0}, "connections": {"link": link_connections, "loopback": 1, "other": other, "listen": 3},
@@ -264,9 +264,9 @@ def sampler_output(host, link_connections=2, other=0, rx=0, tx=10_000_000, sampl
         if gpu:
             s["gpu"] = {"temperature_c": "55", "utilization_gpu_percent": "40", "memory_used_mib": "4000", "clock_sm_mhz": "1500", "throttle_reasons": "0x0000000000000001"}
             s["thermal"] = {"zones_c": {"x86_pkg_temp": 80.0}, "package_throttle_count": 5 + i, "cpu_freq_khz_min": 800000}
-        out.append("TBCCL_VLLM_SAMPLE " + json.dumps(s))
+        out.append("BOLTCCL_VLLM_SAMPLE " + json.dumps(s))
     if lost:
-        out.append("TBCCL_VLLM_SAMPLE " + json.dumps({"event": "engine_lost", "role": host}))
+        out.append("BOLTCCL_VLLM_SAMPLE " + json.dumps({"event": "engine_lost", "role": host}))
     return "\n".join(out) + "\n"
 
 
@@ -325,13 +325,13 @@ class Parsing(unittest.TestCase):
 
     def test_the_transport_is_proven_from_logs_connections_and_counters(self):
         ev = self.parse().measurements["extra"]["inference"]["transport_evidence"]
-        self.assertEqual(ev["hosts"]["host-a"]["distributed_init"], [{"world_size": 2, "rank": 0, "backend": "tbccl"}])
-        self.assertTrue(ev["hosts"]["host-b"]["pipeline_transport_class"].endswith("TBCCLMetalPipelineTransport"))
+        self.assertEqual(ev["hosts"]["host-a"]["distributed_init"], [{"world_size": 2, "rank": 0, "backend": "boltccl"}])
+        self.assertTrue(ev["hosts"]["host-b"]["pipeline_transport_class"].endswith("BoltCCLMetalPipelineTransport"))
         self.assertEqual(ev["samples"]["host-a"]["link_delta"]["tx_bytes"], 30_000_000)
         self.assertEqual(ev["samples"]["host-a"]["gpu"]["temperature_c_max"], 55.0)
         self.assertEqual(ev["samples"]["host-a"]["cpu_thermal"]["package_throttle_count_last"] - ev["samples"]["host-a"]["cpu_thermal"]["package_throttle_count_first"], 3)
 
-    def test_a_backend_other_than_tbccl_invalidates_the_run(self):
+    def test_a_backend_other_than_boltccl_invalidates_the_run(self):
         for backend in ("nccl", "gloo"):
             with self.assertRaises(ParseError) as cm:
                 self.parse(api_log=server_log(0, "cuda", backend=backend))
@@ -347,7 +347,7 @@ class Parsing(unittest.TestCase):
             self.parse(api_log="(EngineCore pid=1) INFO Initializing a V1 LLM engine (v0.31.0)\n")
         self.assertIn("not proven", str(cm.exception))
         with self.assertRaises(ParseError) as cm:
-            self.parse(head_log=server_log(1, "cuda"))  # a Metal stage that never reported the TBCCL seam
+            self.parse(head_log=server_log(1, "cuda"))  # a Metal stage that never reported the BoltCCL seam
         self.assertIn("seam", str(cm.exception))
 
     def test_unsupported_vllm_versions_are_rejected(self):
@@ -355,7 +355,7 @@ class Parsing(unittest.TestCase):
             self.parse(api_log=server_log(0, "cuda", version="0.30.0"))
         self.assertIn("0.31.0", str(cm.exception))
         with self.assertRaises(ParseError):
-            self.parse(api_log="(Worker) INFO world_size=2 rank=0 local_rank=0 distributed_init_method=tcp://x backend=tbccl\n")
+            self.parse(api_log="(Worker) INFO world_size=2 rank=0 local_rank=0 distributed_init_method=tcp://x backend=boltccl\n")
 
     def test_no_link_connection_or_a_connection_outside_the_link_invalidates_the_run(self):
         with self.assertRaises(ParseError) as cm:
@@ -374,7 +374,7 @@ class Parsing(unittest.TestCase):
 
     def test_missing_sampler_data_means_the_data_path_is_unproven(self):
         with self.assertRaises(ParseError):
-            self.parse(samplers={"host-a": "TBCCL_VLLM_SAMPLE " + json.dumps({"event": "start"}) + "\n"})
+            self.parse(samplers={"host-a": "BOLTCCL_VLLM_SAMPLE " + json.dumps({"event": "start"}) + "\n"})
 
     def test_a_failed_gate_or_unfinished_client_never_yields_measurements(self):
         with self.assertRaises(ParseError) as cm:
@@ -389,10 +389,10 @@ class Parsing(unittest.TestCase):
         one_token = client_output().replace('"tokens": 8', '"tokens": 1')
         # all requests carry 8 tokens in the raw lines, so build one-token requests explicitly
         recs = [sse_raw("m", i, 1) for i in range(3)]
-        out = ["TBCCL_VLLM_BENCH " + json.dumps({"phase": "ready", "kind": "ready", "ready": True})]
-        out += ["TBCCL_VLLM_RAW " + json.dumps({"phase": "m", "request": r}) for r in recs]
-        out.append("TBCCL_VLLM_BENCH " + json.dumps({"phase": "m", "kind": "rounds", "distributions": metrics.request_distributions(recs), "throughput": metrics.phase_throughput(recs), "problems": []}))
-        out.append("TBCCL_VLLM_BENCH " + json.dumps({"phase": "end", "kind": "end"}))
+        out = ["BOLTCCL_VLLM_BENCH " + json.dumps({"phase": "ready", "kind": "ready", "ready": True})]
+        out += ["BOLTCCL_VLLM_RAW " + json.dumps({"phase": "m", "request": r}) for r in recs]
+        out.append("BOLTCCL_VLLM_BENCH " + json.dumps({"phase": "m", "kind": "rounds", "distributions": metrics.request_distributions(recs), "throughput": metrics.phase_throughput(recs), "problems": []}))
+        out.append("BOLTCCL_VLLM_BENCH " + json.dumps({"phase": "end", "kind": "end"}))
         with self.assertRaises(ParseError) as cm:
             self.parse(client="\n".join(out) + "\n")
         self.assertIn("undefined", str(cm.exception))
@@ -413,11 +413,11 @@ class TraceCollection(unittest.TestCase):
         src = tmp / "work" / "trace-x"
         src.mkdir(parents=True)
         (src / "hook.1.jsonl").write_text('{"kind": "step"}\n')
-        (src / "tbccl.2.json").write_text("[]")
+        (src / "boltccl.2.json").write_text("[]")
         a = REGISTRY["vllm_latency"]
         a._trace_sources = {"host-a": (None, True, str(src))}
         out = a._collect_traces(tmp / "rep" / "trace")
-        self.assertEqual(out["files"]["host-a"], ["trace/host-a/hook.1.jsonl", "trace/host-a/tbccl.2.json"])
+        self.assertEqual(out["files"]["host-a"], ["trace/host-a/hook.1.jsonl", "trace/host-a/boltccl.2.json"])
         self.assertTrue((tmp / "rep" / "trace" / "host-a" / "hook.1.jsonl").exists())
         self.assertFalse(src.exists())
         a._trace_sources = {"host-a": (None, True, str(tmp / "missing"))}
@@ -447,7 +447,7 @@ class SavedOutputs(unittest.TestCase):
         ev = parsed.measurements["extra"]["inference"]["transport_evidence"]
         self.assertEqual(ev["hosts"]["host-a"]["vllm_versions"], ["0.31.0"])
         self.assertEqual(ev["hosts"]["host-b"]["vllm_versions"], ["0.31.0"])
-        self.assertTrue(all(h["distributed_init"][0]["backend"] == "tbccl" for h in ev["hosts"].values()))
+        self.assertTrue(all(h["distributed_init"][0]["backend"] == "boltccl" for h in ev["hosts"].values()))
         self.assertGreaterEqual(ev["samples"]["host-a"]["max_link_connections"], 1)
         self.assertEqual(ev["samples"]["host-a"]["other_connections_max"], 0)
         t = parsed.measurements["timing"]
@@ -456,7 +456,7 @@ class SavedOutputs(unittest.TestCase):
         raw = (tmp / "vllm" / "gate-seq.requests.jsonl").read_text().splitlines()
         self.assertEqual(len(raw), 5)
         first = json.loads(raw[0])
-        self.assertEqual(first["schema"], "tbccl-vllm-request/1")
+        self.assertEqual(first["schema"], "boltccl-vllm-request/1")
         d = metrics.derive(first)
         self.assertEqual(d["token_source"], "usage")
         self.assertEqual(d["output_tokens"], 32)
@@ -464,7 +464,7 @@ class SavedOutputs(unittest.TestCase):
         self.assertEqual(d["problems"], [])
 
 
-def pg_line(rank, device, tokens=(1, 12), verified=True, backend="tbccl", communicator="TBCCLDeviceCommunicator", peers=(f"{LIP}>{MIP}",), ops=None):
+def pg_line(rank, device, tokens=(1, 12), verified=True, backend="boltccl", communicator="BoltCCLDeviceCommunicator", peers=(f"{LIP}>{MIP}",), ops=None):
     sizes = []
     for t in tokens:
         if rank == 0:
@@ -472,8 +472,8 @@ def pg_line(rank, device, tokens=(1, 12), verified=True, backend="tbccl", commun
             sizes.append({"tokens": t, "bytes_per_direction": 2 * t * 1024 * 2, "rtt_us": {"p50": 320.0}, "samples_us": samples, "echo_verified": verified})
         else:
             sizes.append({"tokens": t, "peer_received_verified": verified})
-    return "TBCCL_VLLM_PG " + json.dumps({"rank": rank, "platform": "TbcclCudaPlatform" if device == "cuda" else "TbcclCpuPlatform", "device": "cuda:0" if device == "cuda" else "cpu", "communicator": communicator,
-                                          "torch": "2.13.0", "dist_backend": backend, "hidden": 1024, "sizes": sizes, "tbccl_ops": ops if ops is not None else {"send": 40, "recv": 40}, "tbccl_bytes": 1, "connections": list(peers)}) + "\n"
+    return "BOLTCCL_VLLM_PG " + json.dumps({"rank": rank, "platform": "BoltcclCudaPlatform" if device == "cuda" else "BoltcclCpuPlatform", "device": "cuda:0" if device == "cuda" else "cpu", "communicator": communicator,
+                                          "torch": "2.13.0", "dist_backend": backend, "hidden": 1024, "sizes": sizes, "boltccl_ops": ops if ops is not None else {"send": 40, "recv": 40}, "boltccl_bytes": 1, "connections": list(peers)}) + "\n"
 
 
 class BackendPingPong(unittest.TestCase):
@@ -492,13 +492,13 @@ class BackendPingPong(unittest.TestCase):
             stdout[rank] = str(self.tmp / f"r{rank}.out")
         return self.a.parse(self.p, self.g, Outcome({0: 0, 1: 0}, set(), False, None, stdout, {}, 1.0))
 
-    def test_commands_use_each_hosts_interpreter_and_the_vllm_tbccl_platform_variables(self):
+    def test_commands_use_each_hosts_interpreter_and_the_vllm_boltccl_platform_variables(self):
         r0, r1 = self.g.invocations
         self.assertEqual(r0.argv[r0.argv.index("--init") + 1], f"tcp://{LIP}:36001")
-        self.assertEqual((r0.env["VLLM_TBCCL_PLATFORM"], r1.env["VLLM_TBCCL_PLATFORM"]), ("cuda", "cpu"))
-        self.assertEqual(r1.env["VLLM_TBCCL_BACKEND"], "torch")
+        self.assertEqual((r0.env["VLLM_BOLTCCL_PLATFORM"], r1.env["VLLM_BOLTCCL_PLATFORM"]), ("cuda", "cpu"))
+        self.assertEqual(r1.env["VLLM_BOLTCCL_BACKEND"], "torch")
         self.assertEqual((r0.listens_on, r1.wait_for_port), (36001, 36001))
-        self.assertEqual(r1.env["TBCCL_LOCAL_ENDPOINT"], f"{MIP}:0")
+        self.assertEqual(r1.env["BOLTCCL_LOCAL_ENDPOINT"], f"{MIP}:0")
 
     def test_a_good_run_reports_round_trips_per_size_and_verifies_the_echo(self):
         parsed = self.parse({0: pg_line(0, "cuda"), 1: pg_line(1, "host")})
@@ -508,8 +508,8 @@ class BackendPingPong(unittest.TestCase):
         self.assertEqual(parsed.verification["status"], "passed")
 
     def test_wrong_backend_unverified_payload_missing_traffic_or_foreign_peers_invalidate(self):
-        for lines, text in ((({0: pg_line(0, "cuda", backend="nccl"), 1: pg_line(1, "host")}), "tbccl backend"), ({0: pg_line(0, "cuda", verified=False), 1: pg_line(1, "host")}, "unchanged"),
-                            ({0: pg_line(0, "cuda", ops={}), 1: pg_line(1, "host")}, "ProcessGroupTBCCL"), ({0: pg_line(0, "cuda", peers=(f"{LIP}>192.0.2.7",)), 1: pg_line(1, "host")}, "outside the data link"),
+        for lines, text in ((({0: pg_line(0, "cuda", backend="nccl"), 1: pg_line(1, "host")}), "boltccl backend"), ({0: pg_line(0, "cuda", verified=False), 1: pg_line(1, "host")}, "unchanged"),
+                            ({0: pg_line(0, "cuda", ops={}), 1: pg_line(1, "host")}, "ProcessGroupBOLTCCL"), ({0: pg_line(0, "cuda", peers=(f"{LIP}>192.0.2.7",)), 1: pg_line(1, "host")}, "outside the data link"),
                             ({0: pg_line(0, "cuda", peers=()), 1: pg_line(1, "host")}, "cannot be verified"), ({0: pg_line(0, "host"), 1: pg_line(1, "host")}, "ran on")):
             with self.assertRaises(ParseError) as cm:
                 self.parse(lines)

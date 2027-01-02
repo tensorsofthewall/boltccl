@@ -15,7 +15,7 @@ from .adapters.network import Iperf3Baseline
 from .remote import agent
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TRACKED_REPOSITORY = "tbccl"
+TRACKED_REPOSITORY = "boltccl"
 
 
 def _run(argv, timeout=10):
@@ -27,7 +27,7 @@ def _run(argv, timeout=10):
 
 
 def candidate_dirs(build_dirs, repo_root=REPO_ROOT):
-    env = os.environ.get("TBCCL_BUILD_DIR")
+    env = os.environ.get("BOLTCCL_BUILD_DIR")
     dirs = [Path(env).resolve()] if env else []
     for d in build_dirs:
         p = Path(d)
@@ -57,10 +57,10 @@ def git_info(repo_root=REPO_ROOT):
 
 
 def build_info(exe: Path):
-    """tbccl-info output and CMake build configuration of the build directory an executable came from (the helper's probes, in this shape)."""
+    """boltccl-info output and CMake build configuration of the build directory an executable came from (the helper's probes, in this shape)."""
     cmake = agent.cmake_cache_info(str(exe.parent))
-    tool = exe.parent / "tbccl-info"
-    tb = agent.tbccl_info(str(tool)) if tool.exists() else {}
+    tool = exe.parent / "boltccl-info"
+    tb = agent.boltccl_info(str(tool)) if tool.exists() else {}
     return {"build_dir": str(exe.parent), "build_type": cmake["build_type"], "package_version": tb.get("package_version"), "wire_protocol": tb.get("wire_protocol"), "c_abi": tb.get("c_abi"),
             "providers": tb.get("providers"), "version_text": tb.get("version_text"), "compiler": cmake["compiler_version"], "generator": cmake["generator"]}
 

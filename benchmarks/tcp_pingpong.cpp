@@ -1,4 +1,4 @@
-#include <tbccl/tcp.hpp>
+#include <boltccl/tcp.hpp>
 
 #include <arpa/inet.h>
 
@@ -99,7 +99,7 @@ namespace
     //
     // The transport applies SO_BUSY_POLL (or throws on an explicit
     // request it can't honor) but does no logging of its own. This
-    // benchmark decides what to print, using tbccl::busy_poll_supported()
+    // benchmark decides what to print, using boltccl::busy_poll_supported()
     // to tell "off" (0 requested) apart from "unsupported" (nonzero
     // requested on a platform without SO_BUSY_POLL) from "applied".
     // -----------------------------------------------------------------------------
@@ -107,7 +107,7 @@ namespace
     void print_busy_poll_status(int microseconds)
     {
         const bool applied =
-            tbccl::busy_poll_supported() && microseconds > 0;
+            boltccl::busy_poll_supported() && microseconds > 0;
 
         if (applied)
         {
@@ -131,7 +131,7 @@ namespace
     // -----------------------------------------------------------------------------
 
     void send_command(
-        tbccl::Connection &connection,
+        boltccl::Connection &connection,
         uint32_t mode,
         uint64_t size,
         uint64_t iterations)
@@ -147,7 +147,7 @@ namespace
         connection.send(&command, sizeof(command));
     }
 
-    WireCommand recv_command(tbccl::Connection &connection)
+    WireCommand recv_command(boltccl::Connection &connection)
     {
         WireCommand wire{};
 
@@ -294,7 +294,7 @@ namespace
     // Server
     // -----------------------------------------------------------------------------
 
-    void server_loop(tbccl::Connection &connection)
+    void server_loop(boltccl::Connection &connection)
     {
         std::vector<uint8_t> buffer;
 
@@ -372,7 +372,7 @@ namespace
     // -----------------------------------------------------------------------------
 
     Result run_pingpong(
-        tbccl::Connection &connection,
+        boltccl::Connection &connection,
         uint64_t size)
     {
 
@@ -448,7 +448,7 @@ namespace
     }
 
     Result run_stream(
-        tbccl::Connection &connection,
+        boltccl::Connection &connection,
         uint64_t size)
     {
 
@@ -900,13 +900,13 @@ namespace
 
     int run_server(const Options &options)
     {
-        tbccl::TcpOptions transport_options;
+        boltccl::TcpOptions transport_options;
 
         transport_options.tcp_nodelay = true;
         transport_options.busy_poll_us = options.busy_poll_us;
 
         auto listener =
-            tbccl::tcp_listen(
+            boltccl::tcp_listen(
                 options.bind_address,
                 options.port,
                 transport_options);
@@ -950,13 +950,13 @@ namespace
 
     int run_client(const Options &options)
     {
-        tbccl::TcpOptions transport_options;
+        boltccl::TcpOptions transport_options;
 
         transport_options.tcp_nodelay = true;
         transport_options.busy_poll_us = options.busy_poll_us;
 
         auto connection =
-            tbccl::tcp_connect(
+            boltccl::tcp_connect(
                 options.host,
                 options.port,
                 transport_options);

@@ -1,11 +1,11 @@
 #include "ring_trace.hpp"
 
-#if defined(TBCCL_ENABLE_RING_TRACE)
+#if defined(BOLTCCL_ENABLE_RING_TRACE)
 
 #include <atomic>
 #include <chrono>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 namespace
 {
@@ -61,11 +61,11 @@ namespace
         return drained;
     }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail
 
-#endif // TBCCL_ENABLE_RING_TRACE
+#endif // BOLTCCL_ENABLE_RING_TRACE
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
     const char *ring_trace_event_name(RingTraceEventType type)
@@ -109,4 +109,4 @@ namespace tbccl::detail
         return "unknown";
     }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

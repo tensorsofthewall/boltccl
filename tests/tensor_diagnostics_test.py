@@ -26,7 +26,7 @@ def ports():
     # The bench processes bind their own endpoints, so an OS-assigned socket cannot be handed to them. The only other users of
     # the OS ephemeral range are concurrent dynamic-port tests (bind port 0, connect source ports), which can take a port
     # between a bind-0/close probe here and the bench's bind. So pick below that range: a fixed-port test cannot run beside
-    # this one (all of them share the tbccl_loopback_ports lock).
+    # this one (all of them share the boltccl_loopback_ports lock).
     floor = ephemeral_floor()
     start = 20000 + (os.getpid() * 7) % max(1, floor - 22000)
     found = []

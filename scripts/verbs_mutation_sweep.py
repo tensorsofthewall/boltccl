@@ -13,7 +13,7 @@ Classification of a kill (taken from the FIRST failing test's log, earliest FAIL
   build-error        the mutant does not compile (invalid mutant, not counted)
   SURVIVED           every test passed
 Usage: verbs_mutation_sweep.py --build-dir build-bccl2-rel [--only NAME ...] [--timeout 300] [--jobs 4]
-The build directory must already be configured with -DTBCCL_BUILD_VERBS_LINK=ON. Never run it while another heavy job is running.
+The build directory must already be configured with -DBOLTCCL_BUILD_VERBS_LINK=ON. Never run it while another heavy job is running.
 """
 import argparse, hashlib, json, os, re, shutil, signal, subprocess, sys, time
 
@@ -23,20 +23,20 @@ TESTS = ["verbs_link_test", "verbs_transport_test", "verbs_link_adversarial_test
 
 # (name, old text, new text). Each `old` must occur exactly once.
 MUTANTS = [
-    ("no-data-credit-consumption", "        if (is_data_class(h.type))\n            ++data_sent;", "        if (is_data_class(h.type))\n            ;"),
+    ("no-data-credit-consumption", "            ++data_sent;\n            st.max_data_in_flight", "            st.max_data_in_flight"),
     ("no-data-credit-piggyback", "h.data_ret = data_processed;", "h.data_ret = 0;"),
     ("no-control-ack-piggyback", "h.ctl_ack = ctl_processed;", "h.ctl_ack = 0;"),
     ("no-explicit-credit-message", "if ((data_processed - data_adv) >= cfg.credit_return_threshold && can_pure_ctl())", "if (false)"),
     ("no-control-send-slot-reserve", "(data_sent - data_peer_ret) < neg.peer_data_credits && free_send.size() > 1", "(data_sent - data_peer_ret) < neg.peer_data_credits"),
     ("ignore-data-credit-limit", "bool can_data() const { return (data_sent - data_peer_ret) < neg.peer_data_credits && free_send.size() > 1; }", "bool can_data() const { return free_send.size() > 1; }"),
     ("ignore-peer-window", "const std::uint64_t room = ch.peer_window - ch.sent_total;", "const std::uint64_t room = 1ull << 40;"),
-    ("no-window-announcement", "if (ch.granted_total <= ch.advertised_window) continue;", "continue;"),
+    ("no-window-announcement", "if (ch.granted_total <= ch.advertised_window || ch.local_closed) continue;", "continue;"),
     ("no-sequence-check", "if (h.seq != rx_seq)\n        {", "if (false)\n        {"),
     ("no-credit-overreturn-check", "!dec_i32(data_sent, h.data_ret)", "false"),
     ("no-credit-backwards-check", "if (!dec_i32(h.data_ret, data_peer_ret) ||", "if (false ||"),
     ("no-completion-generation-check", "(sslots[slot].gen & 0xffffffu) != gen)\n        {\n            fail(LinkErr::UnexpectedCompletion, \"send", "false)\n        {\n            fail(LinkErr::UnexpectedCompletion, \"send"),
     ("no-completion-state-check", "sslots[slot].state != SlotState::Posted || (sslots[slot].gen", "(sslots[slot].gen"),
-    ("send-slot-released-at-post", "++posted_send_count;\n        ++tx_seq;", "ss.state = SlotState::Free;\n        free_send.push_back(slot);\n        ++tx_seq;"),
+    ("send-slot-released-at-post", "        ++posted_send_count;\n        st.max_posted_sends = std::max(st.max_posted_sends, posted_send_count);", "        ss.state = SlotState::Free;\n        free_send.push_back(slot);"),
     ("no-send-completion-timeout", "t - ss.posted_at >= cfg.send_completion_timeout_ms", "false"),
     ("no-peer-failure-threshold", "t - last_rx >= cfg.failure_threshold_ms)", "false)"),
     ("no-no-progress-timeout", "outstanding() && t - last_progress >= cfg.no_progress_timeout_ms", "false"),
@@ -47,10 +47,10 @@ MUTANTS = [
     ("cancel-recv-always-clean", "if (it->filled == 0 && ch.advertised_window <= start)", "if (true)"),
     ("cancel-send-always-clean", "if (it->off == 0 && !it->ctx)", "if (true)"),
     ("no-zero-length-send-completion", "while (!ch.sendq.empty() && ch.sendq.front().len == 0)", "while (false)"),
-    ("recv-copy-ignores-offset", "std::memcpy(r.ptr + r.filled, src, n);", "std::memcpy(r.ptr, src, n);"),
+    ("recv-copy-ignores-offset", "                else\n                    std::memcpy(in_head ? r.head + r.filled : r.ptr + (r.filled - r.head_len), src, n);", "                else\n                    std::memcpy(in_head ? r.head + r.filled : r.ptr, src, n);"),
     ("no-receive-repost", "        repost(slot);\n        if (!live()) return;", "        if (!live()) return;"),
     ("no-processed-count", "        if (is_data_class(h.type))\n            ++data_processed;", "        if (is_data_class(h.type))\n            ;"),
-    ("no-abort-notification", "if (notify_peer && was_live && !abort_sent", "if (false && notify_peer && was_live && !abort_sent"),
+    ("no-abort-notification", "if (notify_peer && was_live) send_abort(e, msg);", "if (false && notify_peer && was_live) send_abort(e, msg);"),
     ("no-shutdown-deadline", "else if (t >= close_deadline)", "else if (false)"),
     ("pools-freed-with-outstanding-slots", "if (m.regs_done && quiescent)", "if (m.regs_done)"),
     ("no-fail-all-ops", "            if (s.ctx && !(e == LinkErr::PeerClosed && s.ctx->all_emitted)) finish_op(s.ctx->op, OpStatus::Failed, e, msg);", "            {}"),
@@ -121,7 +121,7 @@ def main():
                 continue
             verdict, where, count, total = "SURVIVED", "", 0, 0.0
             for t in TESTS:
-                exe = os.path.join(bd, "src/transport/verbs", t)
+                exe = os.path.join(bd, "tests/verbs", t)
                 rc, dt = run([exe], os.path.join(d, t + ".log"), a.timeout)
                 total += dt
                 v, w, c = classify(rc, os.path.join(d, t + ".log"))

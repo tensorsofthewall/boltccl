@@ -1,9 +1,9 @@
 # Quick check: every built-in native benchmark on loopback, two ranks, small iteration counts. Measures software overhead on this machine, not a network.
-# Profile: quick. Needs only a TBCCL build. No other framework or machine.
+# Profile: quick. Needs only a BoltCCL build. No other framework or machine.
 # Copy this file to quick.local.yaml (git-ignored) or keep your real values in an overlay passed with --overlay; fill every <PLACEHOLDER>. Nothing private belongs in this tracked file.
 #   python3 -m benchmarks.suite run benchmarks/suite/profiles/quick.yaml --dry-run
 #   python3 -m benchmarks.suite run benchmarks/suite/profiles/quick.yaml --label quick
-schema: tbccl-bench-config/1
+schema: boltccl-bench-config/1
 name: quick
 description: "Loopback check of the native benchmarks (2 ranks, small iteration counts)"
 defaults: {warmup: 5, iterations: 30, repetitions: 2, timeout_s: 60}

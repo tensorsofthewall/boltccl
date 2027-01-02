@@ -7,7 +7,7 @@
 
 #include "../../src/transport/verbs/link.hpp"
 
-#include <tbccl/error.hpp>
+#include <boltccl/error.hpp>
 #include "mock_fabric.hpp"
 
 #include <algorithm>
@@ -50,7 +50,7 @@ inline std::string g_current;
 
 namespace verbs_test
 {
-using namespace tbccl::detail::verbs;
+using namespace boltccl::detail::verbs;
 
 inline std::vector<std::uint8_t> pattern(std::size_t n, unsigned seed)
 {
@@ -73,7 +73,7 @@ inline bool all_done(const std::vector<StreamOpPtr> &ops)
 }
 
 // Stderr of the code under test, captured in a file (the adapter prints its warnings with fprintf(stderr)).
-inline std::string stderr_capture_path() { return "/tmp/tbccl_test_stderr_" + std::to_string(::getpid()); }
+inline std::string stderr_capture_path() { return "/tmp/boltccl_test_stderr_" + std::to_string(::getpid()); }
 
 struct StderrCapture
 {

@@ -1,4 +1,4 @@
-// Direct libtbccl probe of P2P + collective traffic on ONE communicator, below every framework adapter (Host buffers, loopback, W2).
+// Direct libboltccl probe of P2P + collective traffic on ONE communicator, below every framework adapter (Host buffers, loopback, W2).
 //
 // Each scenario gives every rank an ordered list of operations submitted back to back WITHOUT waiting (C = a collective of the chosen family, S = send to the
 // peer, R = recv from the peer), with seeded random submission jitter, and then waits for all the Works under a watchdog. Payloads are deterministic sentinels, so a
@@ -10,7 +10,7 @@
 // Without --gate it only reports (exit 0): this is how the pre-repair behaviour is recorded. With --gate any scenario that is not PASS fails the run.
 #include "../tests/mesh_test_support.hpp"
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -23,9 +23,9 @@
 #include <sstream>
 
 using namespace mesh_test;
-using tbccl::BufferView;
-using tbccl::DataType;
-using tbccl::MemoryKind;
+using boltccl::BufferView;
+using boltccl::DataType;
+using boltccl::MemoryKind;
 
 namespace
 {
@@ -82,7 +82,7 @@ Outcome run_scenario(const Scenario &sc, const std::string &family, std::size_t 
     for (std::size_t rank = 0; rank < 2; ++rank)
     {
         threads.emplace_back([&, rank] {
-            tbccl::Communicator &comm = *results[rank].comm;
+            boltccl::Communicator &comm = *results[rank].comm;
             const std::size_t peer = 1 - rank;
             std::mt19937 rng(seed * 7919u + static_cast<unsigned>(rank) * 104729u);
             auto jitter = [&] { std::this_thread::sleep_for(std::chrono::microseconds(rng() % 1500)); };
@@ -93,11 +93,10 @@ Outcome run_scenario(const Scenario &sc, const std::string &family, std::size_t 
             for (auto &a : ars)
                 for (std::size_t i = 0; i < a.size(); ++i) a[i] = ar_value(rank, i);
             std::size_t next_ar = 0;
-            std::vector<std::int32_t> &ar = ars[0];
             std::vector<std::uint8_t> bc = rank == 0 ? pattern(0, 5, bytes) : std::vector<std::uint8_t>(bytes, 0xEE);
             std::vector<std::uint8_t> ag_in = pattern(rank, 6, bytes), ag_out0(bytes, 0xEE), ag_out1(bytes, 0xEE);
             std::vector<std::uint8_t> tx = pattern(rank, 9, bytes), rx(bytes, 0xEE);
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             std::vector<std::string> names;
             try
             {
@@ -109,7 +108,7 @@ Outcome run_scenario(const Scenario &sc, const std::string &family, std::size_t 
                         if (family == "AR")
                         {
                             auto &a = ars[next_ar++];
-                            works.push_back(comm.all_reduce(BufferView{MemoryKind::Host, a.data(), a.size() * 4, 0}, BufferView{MemoryKind::Host, a.data(), a.size() * 4, 0}, a.size(), DataType::Int32, tbccl::ReduceOp::Sum));
+                            works.push_back(comm.all_reduce(BufferView{MemoryKind::Host, a.data(), a.size() * 4, 0}, BufferView{MemoryKind::Host, a.data(), a.size() * 4, 0}, a.size(), DataType::Int32, boltccl::ReduceOp::Sum));
                         }
                         else if (family == "BC") works.push_back(comm.broadcast(view(bc), 0));
                         else if (family == "AG") works.push_back(comm.all_gather(view(ag_in), {view(ag_out0), view(ag_out1)}));

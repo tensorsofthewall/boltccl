@@ -1,4 +1,4 @@
-// Local (loopback, one process, one thread per rank) A/B benchmark of the N>2 collective algorithms, forced one at a time through the TBCCL_*_ALGORITHM
+// Local (loopback, one process, one thread per rank) A/B benchmark of the N>2 collective algorithms, forced one at a time through the BOLTCCL_*_ALGORITHM
 // debug overrides. Diagnostic only: loopback numbers drive a generic selector heuristic, they are NOT Thunderbolt measurements.
 //
 // Method: ranks are threads released together by a spinning barrier before every iteration (so start times are aligned and the iteration latency is the MAX over ranks of
@@ -7,7 +7,7 @@
 //
 // Usage: communicator_algo_bench [--worlds 3,4,8] [--reps 5] [--colls barrier,broadcast,all_gather,all_reduce] [--max-bytes 16777216] [--min-bytes 64]
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include "../src/core/communicator_debug.hpp"
 
@@ -25,7 +25,7 @@
 #include <vector>
 
 using Clock = std::chrono::steady_clock;
-using namespace tbccl;
+using namespace boltccl;
 
 namespace
 {
@@ -186,7 +186,7 @@ int main(int argc, char **argv)
     {
         for (const auto &coll : colls)
         {
-            const char *variable = coll == "barrier" ? "TBCCL_BARRIER_ALGORITHM" : coll == "broadcast" ? "TBCCL_BROADCAST_ALGORITHM" : coll == "all_gather" ? "TBCCL_ALLGATHER_ALGORITHM" : "TBCCL_ALLREDUCE_ALGORITHM";
+            const char *variable = coll == "barrier" ? "BOLTCCL_BARRIER_ALGORITHM" : coll == "broadcast" ? "BOLTCCL_BROADCAST_ALGORITHM" : coll == "all_gather" ? "BOLTCCL_ALLGATHER_ALGORITHM" : "BOLTCCL_ALLREDUCE_ALGORITHM";
             std::vector<std::string> algos;
             if (coll == "barrier") algos = {"reference", "dissemination"};
             else if (coll == "broadcast") algos = {"reference", "tree"};

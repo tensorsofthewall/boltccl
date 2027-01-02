@@ -2,8 +2,8 @@
 // allocation), correctness is byte/exact for every collective and memory-kind pairing, and ownership is per
 // communicator (independent capacity, clean destruction, failed growth keeps the old block usable).
 
-#include <tbccl/communicator.hpp>
-#include <tbccl/cuda_support.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/cuda_support.hpp>
 
 #include "cuda_external_async_backend.hpp"
 
@@ -24,8 +24,8 @@
 
 namespace
 {
-using tbccl::BufferView;
-using tbccl::MemoryKind;
+using boltccl::BufferView;
+using boltccl::MemoryKind;
 constexpr std::size_t MiB = std::size_t{1} << 20;
 
 void expect(bool c, const std::string &m) { if (!c) throw std::runtime_error("assertion failed: " + m); }
@@ -54,23 +54,23 @@ std::uint16_t next_port()
 
 struct Pair
 {
-    std::unique_ptr<tbccl::Communicator> c[2];
+    std::unique_ptr<boltccl::Communicator> c[2];
     Pair()
     {
         const auto port = next_port();
-        tbccl::CommunicatorOptions o0;
+        boltccl::CommunicatorOptions o0;
         o0.rank = 0;
         o0.peers = {{"127.0.0.1", port}, {"127.0.0.1", static_cast<std::uint16_t>(port + 1)}};
-        tbccl::CommunicatorOptions o1 = o0;
+        boltccl::CommunicatorOptions o1 = o0;
         o1.rank = 1;
         std::exception_ptr e;
-        std::thread t([&] { try { c[1] = tbccl::Communicator::create(o1); } catch (...) { e = std::current_exception(); } });
-        c[0] = tbccl::Communicator::create(o0);
+        std::thread t([&] { try { c[1] = boltccl::Communicator::create(o1); } catch (...) { e = std::current_exception(); } });
+        c[0] = boltccl::Communicator::create(o0);
         t.join();
         if (e) std::rethrow_exception(e);
     }
     // Runs f0 on this thread (rank 0) and f1 on a helper (rank 1).
-    void both(const std::function<void(tbccl::Communicator &)> &f0, const std::function<void(tbccl::Communicator &)> &f1)
+    void both(const std::function<void(boltccl::Communicator &)> &f0, const std::function<void(boltccl::Communicator &)> &f1)
     {
         std::exception_ptr e1;
         std::thread t([&] { try { f1(*c[1]); } catch (...) { e1 = std::current_exception(); } });
@@ -80,10 +80,10 @@ struct Pair
         if (e0) std::rethrow_exception(e0);
         if (e1) std::rethrow_exception(e1);
     }
-    tbccl::CudaStagingStats stats(std::size_t rank = 0) const
+    boltccl::CudaStagingStats stats(std::size_t rank = 0) const
     {
-        tbccl::CudaStagingStats s;
-        expect(tbccl::cuda_staging_stats(*c[rank], s), "staging stats available");
+        boltccl::CudaStagingStats s;
+        expect(boltccl::cuda_staging_stats(*c[rank], s), "staging stats available");
         return s;
     }
 };
@@ -103,7 +103,7 @@ struct Buf
     }
     ~Buf() { if (dev) cudaFree(dev); }
     BufferView view() { return cuda ? BufferView{MemoryKind::Cuda, dev, bytes, 0} : BufferView{MemoryKind::Host, host.data(), bytes, -1}; }
-    tbccl::ExecutionContext ctx() const { return cuda ? tbccl::ExecutionContext{tbccl::ExecutionContextKind::CudaStream, s} : tbccl::ExecutionContext{}; }
+    boltccl::ExecutionContext ctx() const { return cuda ? boltccl::ExecutionContext{boltccl::ExecutionContextKind::CudaStream, s} : boltccl::ExecutionContext{}; }
     std::vector<unsigned char> read()
     {
         if (!cuda) return host;
@@ -120,7 +120,7 @@ struct Buf
 std::vector<float> f32pattern(std::size_t count, int rank) { std::vector<float> v(count); for (std::size_t i = 0; i < count; ++i) v[i] = float((i % 100) + 1 + rank * 7); return v; }
 std::vector<unsigned char> bytes_of(const std::vector<float> &v) { const auto *p = reinterpret_cast<const unsigned char *>(v.data()); return {p, p + v.size() * 4}; }
 std::vector<unsigned char> bpattern(std::size_t n, unsigned seed) { std::vector<unsigned char> v(n); for (std::size_t i = 0; i < n; ++i) v[i] = static_cast<unsigned char>((i * 131u + seed * 17u + 3u) & 0xffu); return v; }
-void ok(tbccl::Work w, const std::string &what) { w.wait(); expect(!w.has_error(), what + ": " + w.error()); }
+void ok(boltccl::Work w, const std::string &what) { w.wait(); expect(!w.has_error(), what + ": " + w.error()); }
 
 enum class Op { AllReduce, Broadcast0, Broadcast1, AllGather };
 
@@ -129,14 +129,14 @@ void run_op(Pair &p, Op op, std::size_t bytes, bool cuda0, bool cuda1)
 {
     const bool cuda[2] = {cuda0, cuda1};
     auto rank_fn = [&](std::size_t r) {
-        return [&, r](tbccl::Communicator &c) {
+        return [&, r](boltccl::Communicator &c) {
             cudaStream_t s;
             cu(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
             if (op == Op::AllReduce)
             {
                 const std::size_t count = bytes / 4;
                 Buf b(cuda[r], bytes, bytes_of(f32pattern(count, int(r))), s);
-                ok(c.all_reduce(b.view(), b.view(), count, tbccl::DataType::Float32, tbccl::ReduceOp::Sum, b.ctx()), "all_reduce");
+                ok(c.all_reduce(b.view(), b.view(), count, boltccl::DataType::Float32, boltccl::ReduceOp::Sum, b.ctx()), "all_reduce");
                 const auto got = b.read();
                 const auto a = f32pattern(count, 0), bb = f32pattern(count, 1);
                 const float *g = reinterpret_cast<const float *>(got.data());
@@ -178,10 +178,10 @@ void test_correctness_all_pairings()
     }
 }
 
-// With TBCCL_STAGED_CHUNK_BYTES set, the pinned block only has to hold one chunk, so its capacity is the chunk size rather than the whole payload.
+// With BOLTCCL_STAGED_CHUNK_BYTES set, the pinned block only has to hold one chunk, so its capacity is the chunk size rather than the whole payload.
 std::size_t expected_pinned_capacity(std::size_t size)
 {
-    const char *e = std::getenv("TBCCL_STAGED_CHUNK_BYTES");
+    const char *e = std::getenv("BOLTCCL_STAGED_CHUNK_BYTES");
     const std::size_t chunk = e && *e ? static_cast<std::size_t>(std::strtoull(e, nullptr, 10)) : 0;
     return chunk != 0 && chunk < size ? chunk : size;
 }
@@ -203,14 +203,14 @@ void test_steady_state_reuse()
     }
 }
 
-// These tests assert the pinned block's size against the PAYLOAD size (the unchunked design). With TBCCL_STAGED_CHUNK_BYTES the block only holds one chunk, so they do not apply;
+// These tests assert the pinned block's size against the PAYLOAD size (the unchunked design). With BOLTCCL_STAGED_CHUNK_BYTES the block only holds one chunk, so they do not apply;
 // the correctness, ordering and abort tests above and below still run with chunking.
 bool sized_by_payload()
 {
-    const char *e = std::getenv("TBCCL_STAGED_CHUNK_BYTES");
+    const char *e = std::getenv("BOLTCCL_STAGED_CHUNK_BYTES");
     if (e && *e && std::strtoull(e, nullptr, 10) != 0)
     {
-        std::cout << "  (not applicable: pinned capacity is chunk-sized under TBCCL_STAGED_CHUNK_BYTES)\n";
+        std::cout << "  (not applicable: pinned capacity is chunk-sized under BOLTCCL_STAGED_CHUNK_BYTES)\n";
         return false;
     }
     return true;
@@ -243,18 +243,18 @@ void test_queued_and_dropped_work()
     constexpr int N = 6;
     constexpr std::size_t bytes = 3 * MiB;
     auto rank_fn = [&](std::size_t r) {
-        return [&, r](tbccl::Communicator &c) {
+        return [&, r](boltccl::Communicator &c) {
             cudaStream_t s;
             cu(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
             std::vector<std::unique_ptr<Buf>> bufs;
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             const std::size_t count = bytes / 4;
             for (int i = 0; i < N; ++i)
             {
                 auto pat = f32pattern(count, int(r));
                 for (auto &x : pat) x += float(i * 3);
                 bufs.push_back(std::make_unique<Buf>(r == 0, bytes, bytes_of(pat), s));
-                works.push_back(c.all_reduce(bufs[i]->view(), bufs[i]->view(), count, tbccl::DataType::Float32, tbccl::ReduceOp::Sum, bufs[i]->ctx()));
+                works.push_back(c.all_reduce(bufs[i]->view(), bufs[i]->view(), count, boltccl::DataType::Float32, boltccl::ReduceOp::Sum, bufs[i]->ctx()));
             }
             // drop the first Work handles without waiting; FIFO means waiting for the last proves all completed
             for (int i = 0; i < N - 1; ++i) works[i] = works[N - 1];
@@ -290,12 +290,12 @@ void test_destroy_frees_exactly_once()
     for (int round = 0; round < 6; ++round)
     {
         std::shared_ptr<void> held;
-        std::shared_ptr<tbccl_bench::tensor::CudaStagingResources> res;
+        std::shared_ptr<boltccl_bench::tensor::CudaStagingResources> res;
         {
             Pair p;
             run_op(p, Op::AllReduce, 4 * MiB, true, false);
             run_op(p, Op::AllReduce, 8 * MiB, true, false);
-            res = std::static_pointer_cast<tbccl_bench::tensor::CudaStagingResources>(p.c[0]->provider_resources(MemoryKind::Cuda));
+            res = std::static_pointer_cast<boltccl_bench::tensor::CudaStagingResources>(p.c[0]->provider_resources(MemoryKind::Cuda));
             expect(res != nullptr, "resources exist");
             const auto before = res->stats();
             expect(before.pinned_alloc_count == 2 && before.pinned_free_count == 1, "one live block before destroy");
@@ -316,10 +316,10 @@ void test_failed_growth_keeps_old_block()
     const auto before = p.stats();
     // rank 0 (CUDA) is the broadcast receiver: the data arrives, then committing into a larger-than-capacity
     // staging block must grow, and that growth is made to fail.
-    tbccl::cuda_staging_test_fail_next_pinned_growth(*p.c[0]);
+    boltccl::cuda_staging_test_fail_next_pinned_growth(*p.c[0]);
     bool failed = false;
     p.both(
-        [&](tbccl::Communicator &c) {
+        [&](boltccl::Communicator &c) {
             cudaStream_t s;
             cu(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
             Buf b(true, 4 * MiB, std::vector<unsigned char>(4 * MiB, 0), s);
@@ -327,10 +327,10 @@ void test_failed_growth_keeps_old_block()
             w.wait();
             failed = w.has_error();
             expect(failed && w.error().find("device_error") != std::string::npos, "growth failure reported as device_error: " + w.error());
-            expect(w.error_code() == tbccl::ErrorCode::DeviceError, "the Work's structured code is DeviceError, set where the failure happened");
+            expect(w.error_code() == boltccl::ErrorCode::DeviceError, "the Work's structured code is DeviceError, set where the failure happened");
             cudaStreamDestroy(s);
         },
-        [&](tbccl::Communicator &c) {
+        [&](boltccl::Communicator &c) {
             std::vector<unsigned char> h(4 * MiB, 7);
             ok(c.broadcast({MemoryKind::Host, h.data(), h.size(), -1}, 1), "root send");
         });
@@ -359,19 +359,19 @@ void test_stream_ordering_delayed_producer()
         void *dev = nullptr;
         cu(cudaMalloc(&dev, bytes), "malloc");
         cu(cudaMemset(dev, 0, bytes), "memset");
-        void *producer = tbccl_bench::tensor::cuda_external_test_launch_delayed_write_i32(dev, count, one_f, 3'000'000ull, /*non_blocking=*/true);
+        void *producer = boltccl_bench::tensor::cuda_external_test_launch_delayed_write_i32(dev, count, one_f, 3'000'000ull, /*non_blocking=*/true);
         cudaStream_t idle;
         cu(cudaStreamCreateWithFlags(&idle, cudaStreamNonBlocking), "idle stream");
         void *submit_stream = control == 0 ? producer : static_cast<void *>(idle);
         std::vector<float> two(count, 2.0f), got(count);
         p.both(
-            [&](tbccl::Communicator &c) {
-                tbccl::ExecutionContext ctx{tbccl::ExecutionContextKind::CudaStream, submit_stream};
-                ok(c.all_reduce({MemoryKind::Cuda, dev, bytes, 0}, {MemoryKind::Cuda, dev, bytes, 0}, count, tbccl::DataType::Float32, tbccl::ReduceOp::Sum, ctx), "all_reduce");
+            [&](boltccl::Communicator &c) {
+                boltccl::ExecutionContext ctx{boltccl::ExecutionContextKind::CudaStream, submit_stream};
+                ok(c.all_reduce({MemoryKind::Cuda, dev, bytes, 0}, {MemoryKind::Cuda, dev, bytes, 0}, count, boltccl::DataType::Float32, boltccl::ReduceOp::Sum, ctx), "all_reduce");
             },
-            [&](tbccl::Communicator &c) {
+            [&](boltccl::Communicator &c) {
                 std::vector<float> h = two;
-                ok(c.all_reduce({MemoryKind::Host, h.data(), bytes, -1}, {MemoryKind::Host, h.data(), bytes, -1}, count, tbccl::DataType::Float32, tbccl::ReduceOp::Sum), "peer all_reduce");
+                ok(c.all_reduce({MemoryKind::Host, h.data(), bytes, -1}, {MemoryKind::Host, h.data(), bytes, -1}, count, boltccl::DataType::Float32, boltccl::ReduceOp::Sum), "peer all_reduce");
             });
         cu(cudaStreamSynchronize(static_cast<cudaStream_t>(producer)), "producer sync");
         cu(cudaMemcpy(got.data(), dev, bytes, cudaMemcpyDeviceToHost), "readback");
@@ -391,13 +391,13 @@ void test_cuda_abort_silent_peer()
 {
     Pair p;
     run_op(p, Op::AllReduce, 4 * MiB, true, false); // healthy control (also creates staging)
-    auto res = std::static_pointer_cast<tbccl_bench::tensor::CudaStagingResources>(p.c[0]->provider_resources(MemoryKind::Cuda));
+    auto res = std::static_pointer_cast<boltccl_bench::tensor::CudaStagingResources>(p.c[0]->provider_resources(MemoryKind::Cuda));
     expect(res != nullptr, "resources");
     cudaStream_t s;
     cu(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking), "stream");
     constexpr std::size_t bytes = 8 * MiB;
     Buf b(true, bytes, bytes_of(f32pattern(bytes / 4, 0)), s);
-    tbccl::Work w = p.c[0]->all_reduce(b.view(), b.view(), bytes / 4, tbccl::DataType::Float32, tbccl::ReduceOp::Sum, b.ctx());
+    boltccl::Work w = p.c[0]->all_reduce(b.view(), b.view(), bytes / 4, boltccl::DataType::Float32, boltccl::ReduceOp::Sum, b.ctx());
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     expect(!w.is_completed(), "blocked on silent peer");
     auto t0 = std::chrono::steady_clock::now();
@@ -419,7 +419,7 @@ void test_cuda_abort_silent_peer()
 
 int main(int argc, char **argv)
 {
-    tbccl::register_cuda_support();
+    boltccl::register_cuda_support();
     struct T { const char *n; void (*f)(); } tests[] = {
         {"stream ordering: delayed producer + negative control", test_stream_ordering_delayed_producer},
         {"cuda abort with silent peer", test_cuda_abort_silent_peer},

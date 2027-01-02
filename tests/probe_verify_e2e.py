@@ -26,9 +26,9 @@ def run(probe, verify):
     ports = free_ports()
     peers = ",".join("127.0.0.1:%d" % p for p in ports)
     env = dict(os.environ)
-    env.pop("TBCCL_BENCH_VERIFY_ALL", None)
+    env.pop("BOLTCCL_BENCH_VERIFY_ALL", None)
     if verify is not None:
-        env["TBCCL_BENCH_VERIFY_ALL"] = verify
+        env["BOLTCCL_BENCH_VERIFY_ALL"] = verify
     procs = [
         subprocess.Popen([probe, "--rank", str(r), "--peers", peers, "--ops", OPS, "--sizes", "4096,65536", "--iters", "10", "--budget-mib", "4", "--label", "e2e"],
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, text=True) for r in (0, 1)]

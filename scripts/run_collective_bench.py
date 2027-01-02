@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launch a local multi-rank tbccl_collective_bench run as separate
+"""Launch a local multi-rank boltccl_collective_bench run as separate
 processes, one per rank, all talking over loopback.
 
 Captures rank 0's stdout (the CSV) separately from every rank's
@@ -11,7 +11,7 @@ their CSV output (one shared header).
 Example:
 
     python scripts/run_collective_bench.py \\
-        --binary ./build/tbccl_collective_bench \\
+        --binary ./build/boltccl_collective_bench \\
         --ranks 4 \\
         --collective all-gather \\
         --algorithm ring \\
@@ -28,10 +28,10 @@ import time
 
 def build_arg_parser():
     parser = argparse.ArgumentParser(
-        description="Launch a local multi-rank tbccl_collective_bench run."
+        description="Launch a local multi-rank boltccl_collective_bench run."
     )
     parser.add_argument(
-        "--binary", required=True, help="Path to the tbccl_collective_bench binary"
+        "--binary", required=True, help="Path to the boltccl_collective_bench binary"
     )
     parser.add_argument(
         "--ranks", type=int, required=True, help="Number of ranks to launch"

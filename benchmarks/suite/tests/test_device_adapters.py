@@ -69,11 +69,11 @@ class Parsing(SuiteTestCase):
         out = self.dir / "o.csv"
         out.write_text(head + "\n" + "end-to-end,NA,0,host,host,4096,3,1,10,12,12,9,12,NA,0,0,1,1,0,NA,10,0.4,3,host,4096,1,0,ready,NA\n")
         err = self.dir / "e.txt"
-        err.write_text('noise\nTBCCL_DIAGNOSTIC {"kind":"samples","rank":0,"payload_bytes":4096,"metric":"completion_confirmed","values_us":[9,10,12]}\n')
+        err.write_text('noise\nBOLTCCL_DIAGNOSTIC {"kind":"samples","rank":0,"payload_bytes":4096,"metric":"completion_confirmed","values_us":[9,10,12]}\n')
         o = Outcome({0: 0, 1: 0}, set(), False, None, {0: str(out)}, {0: str(err)}, 0.1)
         p = point("tensor_transfer", "end_to_end", 4096, options={"diagnostics": True})
         self.assertEqual(REGISTRY["tensor_transfer"].parse(p, None, o).measurements["timing"]["samples"], [9.0, 10.0, 12.0])
-        err.write_text('TBCCL_DIAGNOSTIC {"kind":"samples","rank":0,"payload_bytes":4096,"metric":"completion_confirmed","values_us":[9,10]}\n')
+        err.write_text('BOLTCCL_DIAGNOSTIC {"kind":"samples","rank":0,"payload_bytes":4096,"metric":"completion_confirmed","values_us":[9,10]}\n')
         with self.assertRaises(ParseError):
             REGISTRY["tensor_transfer"].parse(p, None, o)
         self.assertIn("--diagnostics", REGISTRY["tensor_transfer"].plan(p, Ctx(), [31000, 31001], self.dir).invocations[0].argv)

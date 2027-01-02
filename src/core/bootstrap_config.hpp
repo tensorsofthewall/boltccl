@@ -1,11 +1,11 @@
 #pragma once
 
 // Turns CommunicatorOptions (explicit rank directory, or the legacy N=2 `peers` list) into one validated, explicit
-// description of the world. Pure: no sockets. Private to libtbccl.
+// description of the world. Pure: no sockets. Private to libboltccl.
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 struct ResolvedBootstrap
@@ -20,4 +20,4 @@ struct ResolvedBootstrap
 // Throws std::runtime_error ("invalid_argument: ..." / "unsupported: ...") on anything wrong with the options.
 ResolvedBootstrap resolve_bootstrap(const CommunicatorOptions &options);
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

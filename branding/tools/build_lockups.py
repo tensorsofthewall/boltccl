@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Build the TBCCL wordmark lockups (mark + project name + connector) as portable SVG.
+"""Build the BoltCCL wordmark lockups (mark + project name + connector) as portable SVG.
 
-The TBCCL mark is copied unchanged from branding/logo/tbccl-mark.svg. The project name is shaped with HarfBuzz (kerning included) and
+The BoltCCL mark is copied unchanged from branding/logo/boltccl-mark.svg. The project name is shaped with HarfBuzz (kerning included) and
 converted to SVG paths, so the finished files need no fonts and no Fontconfig. The script never substitutes a typeface: a missing font,
 a wrong weight or an unexpected family stops it with an error.
 
   python3 branding/tools/build_lockups.py                      # all projects, default typeface, into branding/lockups
-  python3 branding/tools/build_lockups.py --project torch-tbccl --out /tmp/out
+  python3 branding/tools/build_lockups.py --project torch-boltccl --out /tmp/out
   python3 branding/tools/build_lockups.py --check              # regenerate and compare with the committed files
   python3 branding/tools/build_lockups.py --typeface plex-sans-600
 
-Fonts are searched for by file name in --font-dir (repeatable), $TBCCL_FONT_DIRS (os.pathsep separated), ~/.local/share/fonts, ~/.fonts
+Fonts are searched for by file name in --font-dir (repeatable), $BOLTCCL_FONT_DIRS (os.pathsep separated), ~/.local/share/fonts, ~/.fonts
 and /usr/share/fonts. Requires: pip install uharfbuzz fonttools. Font binaries are not part of this repository.
 """
 import argparse
@@ -24,7 +24,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 BRANDING = HERE.parent
 SPEC = BRANDING / "lockups.json"
-MARK_SVG = BRANDING / "logo" / "tbccl-mark.svg"
+MARK_SVG = BRANDING / "logo" / "boltccl-mark.svg"
 SCHEMA = 1
 
 # typeface id -> how to find and verify the file. "variations" selects a real instance of a variable font; nothing is synthesised.
@@ -75,7 +75,7 @@ def sha256(path):
 
 def font_dirs(extra):
     dirs = [Path(d) for d in extra]
-    dirs += [Path(d) for d in os.environ.get("TBCCL_FONT_DIRS", "").split(os.pathsep) if d]
+    dirs += [Path(d) for d in os.environ.get("BOLTCCL_FONT_DIRS", "").split(os.pathsep) if d]
     dirs += [Path.home() / ".local/share/fonts", Path.home() / ".fonts", Path("/usr/share/fonts"), Path("/usr/local/share/fonts")]
     return [d for d in dirs if d.is_dir()]
 
@@ -150,7 +150,7 @@ class Face:
 
 def mark_parts():
     src = MARK_SVG.read_text()
-    paths = re.findall(r'<path d="([^"]+)" fill="url\(#tbccl-g(\d)\)"/>', src)
+    paths = re.findall(r'<path d="([^"]+)" fill="url\(#boltccl-g(\d)\)"/>', src)
     grads = re.search(r"<defs>(.*)</defs>", src, re.S).group(1)
     if len(paths) != 5:
         raise BuildError(f"{MARK_SVG}: expected five strand paths, found {len(paths)}")
@@ -249,7 +249,7 @@ def build_svg(face, project, layout, theme, spec, paths, grads, live=False):
     W, H = x1 - x0 + 2 * pad, y1 - y0 + 2 * pad
     pid = project.split("-")[0]
     th = THEMES[theme]
-    defs = f"<defs>{grads.replace('tbccl-g', pid + '-g')}</defs>" if th["mark"] == "colour" else ""
+    defs = f"<defs>{grads.replace('boltccl-g', pid + '-g')}</defs>" if th["mark"] == "colour" else ""
     pr = spec["projects"][project]
     title = project
     desc = pr["description"]
@@ -292,7 +292,7 @@ def manifest(face, projects, files, command, spec):
                      "variations": info["variations"], "file": info["file"], "version": face.version, "file_sha256": face.sha256,
                      "license": info["license"], "copyright": info["copyright"], "embedded": False,
                      "note": "Text is converted to paths; no font data is embedded or distributed."},
-        "mark": {"source": "branding/logo/tbccl-mark.svg", "sha256": sha256(MARK_SVG), "modified": False},
+        "mark": {"source": "branding/logo/boltccl-mark.svg", "sha256": sha256(MARK_SVG), "modified": False},
         "projects": {p: {"accent": spec["projects"][p]["accent"]} for p in projects},
         "files": {name: hashlib.sha256(text.encode()).hexdigest() for name, text in sorted(files.items())},
     }

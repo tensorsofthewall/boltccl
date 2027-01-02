@@ -1,8 +1,8 @@
 // the CUDA tensor-benchmark work heterogeneous tensor-transfer benchmark, built entirely
 // over the TensorBackend abstraction (benchmarks/tensor/
 // tensor_backend.hpp) -- --local-backend cuda-pinned/metal-shared/etc.
-// work automatically depending on which of TBCCL_ENABLE_CUDA/
-// TBCCL_ENABLE_METAL this build has on; no mode below is aware of any
+// work automatically depending on which of BOLTCCL_ENABLE_CUDA/
+// BOLTCCL_ENABLE_METAL this build has on; no mode below is aware of any
 // concrete backend.
 //
 // Modes:
@@ -58,8 +58,8 @@
 #include "tensor/transfer_diagnostics.hpp"
 #include "tensor/transfer_trace.hpp"
 
-#include <tbccl/tcp_world.hpp>
-#include <tbccl/world.hpp>
+#include <boltccl/tcp_world.hpp>
+#include <boltccl/world.hpp>
 
 #include <arpa/inet.h>
 
@@ -77,11 +77,11 @@
 namespace
 {
 
-    using tbccl_bench::tensor::AllocationStats;
-    using tbccl_bench::tensor::BackendKind;
-    using tbccl_bench::tensor::make_backend;
-    using tbccl_bench::tensor::parse_backend_kind;
-    using tbccl_bench::tensor::TensorBackend;
+    using boltccl_bench::tensor::AllocationStats;
+    using boltccl_bench::tensor::BackendKind;
+    using boltccl_bench::tensor::make_backend;
+    using boltccl_bench::tensor::parse_backend_kind;
+    using boltccl_bench::tensor::TensorBackend;
 
     // -----------------------------------------------------------------------------
     // CLI
@@ -90,7 +90,7 @@ namespace
     struct Options
     {
         std::size_t rank = 0;
-        std::vector<tbccl::PeerEndpoint> peers;
+        std::vector<boltccl::PeerEndpoint> peers;
         std::string bind_address;
         int busy_poll_us = 0;
         bool diagnostics = false;
@@ -159,7 +159,7 @@ namespace
             << "--sizes 2,8,16,32,64,128,256,1024,4096,16384,65536\n";
     }
 
-    tbccl::PeerEndpoint parse_peer(const std::string &text)
+    boltccl::PeerEndpoint parse_peer(const std::string &text)
     {
         const std::size_t colon = text.rfind(':');
 
@@ -169,7 +169,7 @@ namespace
             throw std::runtime_error("invalid peer endpoint: " + text);
         }
 
-        tbccl::PeerEndpoint peer;
+        boltccl::PeerEndpoint peer;
         peer.host = text.substr(0, colon);
 
         const std::string port_text = text.substr(colon + 1);
@@ -201,9 +201,9 @@ namespace
         return peer;
     }
 
-    std::vector<tbccl::PeerEndpoint> parse_peers(const std::string &input)
+    std::vector<boltccl::PeerEndpoint> parse_peers(const std::string &input)
     {
-        std::vector<tbccl::PeerEndpoint> peers;
+        std::vector<boltccl::PeerEndpoint> peers;
 
         std::size_t start = 0;
 
@@ -766,7 +766,7 @@ namespace
     // deterministic rule independent of which rank is the transfer's
     // logical source, so it can never deadlock.
     ControlMessage exchange_control(
-        tbccl::World &world,
+        boltccl::World &world,
         std::size_t self_rank,
         std::size_t peer,
         const ControlMessage &mine)
@@ -889,7 +889,7 @@ namespace
     void run_staging_only(const Options &options)
     {
         const std::string backend_name =
-            tbccl_bench::tensor::backend_kind_name(options.local_backend);
+            boltccl_bench::tensor::backend_kind_name(options.local_backend);
 
         print_csv_header();
 
@@ -1004,7 +1004,7 @@ namespace
     // network-only
     // -----------------------------------------------------------------------------
 
-    void run_network_only(const Options &options, tbccl::World &world)
+    void run_network_only(const Options &options, boltccl::World &world)
     {
         const bool is_source = (options.rank == options.source_rank);
         const std::size_t peer = 1 - options.rank;
@@ -1097,7 +1097,7 @@ namespace
     // latency-floor
     // -----------------------------------------------------------------------------
 
-    void run_latency_floor(const Options &options, tbccl::World &world)
+    void run_latency_floor(const Options &options, boltccl::World &world)
     {
         const bool is_source = (options.rank == options.source_rank);
         const std::size_t peer = 1 - options.rank;
@@ -1213,7 +1213,7 @@ namespace
 
     void run_end_to_end_protocol(
         const Options &options,
-        tbccl::World &world,
+        boltccl::World &world,
         const std::string &mode_name,
         std::uint32_t wire_transfer_mode,
         BackendKind effective_backend)
@@ -1235,7 +1235,7 @@ namespace
         }
 
         const std::string local_backend_name =
-            tbccl_bench::tensor::backend_kind_name(effective_backend);
+            boltccl_bench::tensor::backend_kind_name(effective_backend);
 
         for (std::size_t size : sizes)
         {
@@ -1257,19 +1257,19 @@ namespace
             validate_control_agreement(mine, peer_message);
 
             const std::string peer_backend_name =
-                tbccl_bench::tensor::backend_kind_name(
+                boltccl_bench::tensor::backend_kind_name(
                     static_cast<BackendKind>(peer_message.local_backend));
 
             const int total = options.warmup + options.iterations;
             const std::size_t reserve_n =
                 static_cast<std::size_t>(options.iterations);
 
-            tbccl_bench::diagnostics::CpuWindow cpu(options.diagnostics);
+            boltccl_bench::diagnostics::CpuWindow cpu(options.diagnostics);
             const std::string direction =
                 is_source
                     ? local_backend_name + "->" + peer_backend_name
                     : peer_backend_name + "->" + local_backend_name;
-            tbccl_bench::trace::Batch trace(
+            boltccl_bench::trace::Batch trace(
                 options.trace,
                 reserve_n,
                 options.run_id,
@@ -1303,7 +1303,7 @@ namespace
                     if (i > 0 && options.source_gap_us > 0)
                         std::this_thread::sleep_for(
                             std::chrono::microseconds(options.source_gap_us));
-                    tbccl_bench::trace::Entry trace_entry;
+                    boltccl_bench::trace::Entry trace_entry;
                     const std::int64_t iteration_begin_ns = trace.now();
                     if (i >= options.warmup)
                     {
@@ -1434,7 +1434,7 @@ namespace
                 cpu.end();
                 trace.flush();
                 cpu.report(options.rank, size);
-                tbccl_bench::diagnostics::samples(options.diagnostics, options.rank, size,
+                boltccl_bench::diagnostics::samples(options.diagnostics, options.rank, size,
                                                 "completion_confirmed", completion_samples);
 
                 const LatencyStats completion_stats = compute_stats(completion_samples);
@@ -1510,7 +1510,7 @@ namespace
                 for (int i = 0; i < total; ++i)
                 {
                     if (i == options.warmup) cpu.begin();
-                    tbccl_bench::trace::Entry trace_entry;
+                    boltccl_bench::trace::Entry trace_entry;
                     if (i >= options.warmup)
                     {
                         trace_entry.iteration_index = i - options.warmup;
@@ -1577,14 +1577,14 @@ namespace
         }
     }
 
-    void run_end_to_end(const Options &options, tbccl::World &world)
+    void run_end_to_end(const Options &options, boltccl::World &world)
     {
         run_end_to_end_protocol(
             options, world, "end-to-end", kTransferModeEndToEnd,
             options.local_backend);
     }
 
-    void run_ack_calibration(const Options &options, tbccl::World &world)
+    void run_ack_calibration(const Options &options, boltccl::World &world)
     {
         run_end_to_end_protocol(
             options, world, "ack-calibration", kTransferModeAckCalibration,
@@ -1599,11 +1599,11 @@ int main(int argc, char **argv)
     {
         const Options options = parse_options(argc, argv);
 
-        if (!tbccl_bench::tensor::backend_kind_available(options.local_backend))
+        if (!boltccl_bench::tensor::backend_kind_available(options.local_backend))
         {
             throw std::runtime_error(
                 "tensor backend '" +
-                tbccl_bench::tensor::backend_kind_name(options.local_backend) +
+                boltccl_bench::tensor::backend_kind_name(options.local_backend) +
                 "' was not compiled into this build");
         }
 
@@ -1613,18 +1613,18 @@ int main(int argc, char **argv)
             return 0;
         }
 
-        tbccl::TcpWorldOptions world_options;
+        boltccl::TcpWorldOptions world_options;
         world_options.rank = options.rank;
         world_options.peers = options.peers;
         world_options.bind_address = options.bind_address;
         world_options.tcp.busy_poll_us = options.busy_poll_us;
 
-        if (options.busy_poll_us > 0 && !tbccl::busy_poll_supported())
+        if (options.busy_poll_us > 0 && !boltccl::busy_poll_supported())
             std::cerr << "busy-poll unsupported on this platform; requested_us="
                       << options.busy_poll_us << " is not enabled\n";
 
-        auto world = tbccl::create_tcp_world(world_options);
-        if (options.diagnostics) tbccl_bench::diagnostics::sockets(options.busy_poll_us);
+        auto world = boltccl::create_tcp_world(world_options);
+        if (options.diagnostics) boltccl_bench::diagnostics::sockets(options.busy_poll_us);
 
         if (options.mode == "network-only")
         {

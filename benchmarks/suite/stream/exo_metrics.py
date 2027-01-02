@@ -16,7 +16,7 @@ from . import metrics as _m
 StreamError, Timeline, derive, parse_sse_line, phase_throughput, request_distributions, summarize = (
     _m.StreamError, _m.Timeline, _m.derive, _m.parse_sse_line, _m.phase_throughput, _m.request_distributions, _m.summarize)
 
-TIMELINE_SCHEMA = "tbccl-exo-request/1"
+TIMELINE_SCHEMA = "boltccl-exo-request/1"
 
 
 def event_content(obj):

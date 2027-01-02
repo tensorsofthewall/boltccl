@@ -52,7 +52,7 @@ class Onboarding(unittest.TestCase):
 
     def test_validation_status_is_stated_not_implied(self):
         self.assertIn("was **not** a first-time setup", GUIDE)
-        self.assertIn("Nobody who had never seen TBCCL", GUIDE)
+        self.assertIn("Nobody who had never seen BoltCCL", GUIDE)
         self.assertNotIn("independently validated", GUIDE.lower())
 
 

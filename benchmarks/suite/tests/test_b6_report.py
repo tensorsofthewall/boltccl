@@ -85,11 +85,11 @@ class Report(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(__import__("shutil").rmtree, self.root, True)
 
-    def campaign(self, ring=(10.0, 10.4), tbccl=(10.5, 11.0), **kw):
+    def campaign(self, ring=(10.0, 10.4), boltccl=(10.5, 11.0), **kw):
         for i, v in enumerate(ring):
             make_run(self.root, f"t4-r{i}", "MlxRing", tpot_ms=v, point=f"lat-{2 * i + 1}", **kw)
-        for i, v in enumerate(tbccl):
-            make_run(self.root, f"t4-t{i}", "MlxTbccl", tpot_ms=v, point=f"lat-{2 * i + 2}", **kw)
+        for i, v in enumerate(boltccl):
+            make_run(self.root, f"t4-t{i}", "MlxBoltccl", tpot_ms=v, point=f"lat-{2 * i + 2}", **kw)
         return b6.load(self.root, "b6")
 
     def test_cells_are_per_lifecycle_and_derived_from_the_raw_timelines(self):
@@ -107,25 +107,25 @@ class Report(unittest.TestCase):
     def test_ab_compares_identical_placements_with_enough_lifecycles(self):
         ab = b6.ab_rows(b6.cell_rows(self.campaign()))
         row = next(r for r in ab if r["metric"] == "tpot" and r["prompt"] == "p128" and r["output_tokens_cfg"] == 16)
-        self.assertEqual((row["ring_lifecycles"], row["tbccl_lifecycles"]), (2, 2))
-        approx(self, row["ratio_tbccl_over_ring"], 10.75 / 10.2)
+        self.assertEqual((row["ring_lifecycles"], row["boltccl_lifecycles"]), (2, 2))
+        approx(self, row["ratio_boltccl_over_ring"], 10.75 / 10.2)
         self.assertNotIn("not_compared", row)
 
     def test_one_lifecycle_per_side_is_not_compared(self):
-        ab = b6.ab_rows(b6.cell_rows(self.campaign(ring=(10.0,), tbccl=(11.0,))))
-        self.assertTrue(all("not_compared" in r and "ratio_tbccl_over_ring" not in r for r in ab))
+        ab = b6.ab_rows(b6.cell_rows(self.campaign(ring=(10.0,), boltccl=(11.0,))))
+        self.assertTrue(all("not_compared" in r and "ratio_boltccl_over_ring" not in r for r in ab))
 
     def test_different_placements_are_never_merged(self):
         make_run(self.root, "t4-a", "MlxRing", stage_hosts=("host-a", "host-b"), layers=(9, 19), point="lat-1")
         make_run(self.root, "t4-b", "MlxRing", stage_hosts=("host-a", "host-b"), layers=(9, 19), point="lat-2")
-        make_run(self.root, "t4-c", "MlxTbccl", stage_hosts=("host-b", "host-a"), layers=(19, 9), point="lat-3")
-        make_run(self.root, "t4-d", "MlxTbccl", stage_hosts=("host-b", "host-a"), layers=(19, 9), point="lat-4")
+        make_run(self.root, "t4-c", "MlxBoltccl", stage_hosts=("host-b", "host-a"), layers=(19, 9), point="lat-3")
+        make_run(self.root, "t4-d", "MlxBoltccl", stage_hosts=("host-b", "host-a"), layers=(19, 9), point="lat-4")
         ab = b6.ab_rows(b6.cell_rows(b6.load(self.root, "b6")))
         self.assertEqual({r["placement"] for r in ab}, {"host-a>host-b|9/19", "host-b>host-a|19/9"})
         self.assertTrue(all("not_compared" in r for r in ab))
 
     def test_a_difference_inside_the_lifecycle_spread_is_not_called_a_difference(self):
-        ab = b6.ab_rows(b6.cell_rows(self.campaign(ring=(10.0, 12.0), tbccl=(10.5, 12.5))))
+        ab = b6.ab_rows(b6.cell_rows(self.campaign(ring=(10.0, 12.0), boltccl=(10.5, 12.5))))
         row = next(r for r in ab if r["metric"] == "tpot" and r["prompt"] == "p16" and r["output_tokens_cfg"] == 16)
         self.assertFalse(row["exceeds_variation"])
 
@@ -143,7 +143,7 @@ class Report(unittest.TestCase):
     def test_resource_ab_compares_cpu_per_token_between_backends(self):
         for i in range(2):
             make_run(self.root, f"t4-r{i}", "MlxRing", cpu=80.0, point=f"lat-{i}a")
-            make_run(self.root, f"t4-t{i}", "MlxTbccl", cpu=40.0, point=f"lat-{i}b")
+            make_run(self.root, f"t4-t{i}", "MlxBoltccl", cpu=40.0, point=f"lat-{i}b")
         ab = b6.resource_ab(b6.resource_rows(b6.load(self.root, "b6")))
         row = next(r for r in ab if r["host"] == "host-a")
         approx(self, row["cpu_seconds_per_output_token_ratio"], 0.5)
@@ -154,13 +154,13 @@ class Report(unittest.TestCase):
         rec["measurements"]["extra"]["inference"]["raw_files"].pop("samples")
         (run / "results.jsonl").write_text(json.dumps(rec) + "\n")
         rep = run / "raw" / "lat-1" / "rep0"
-        (rep / "rank2.stdout").write_text("".join("TBCCL_EXO_SAMPLE " + json.dumps(s) + "\n" for s in samples("host-a", T0 - 5, 40)))
+        (rep / "rank2.stdout").write_text("".join("BOLTCCL_EXO_SAMPLE " + json.dumps(s) + "\n" for s in samples("host-a", T0 - 5, 40)))
         rows = b6.resource_rows(b6.load(self.root, "b6"))
         self.assertEqual([r["host"] for r in rows], ["host-a"])
 
     def test_failed_runs_are_listed_as_excluded_and_not_used(self):
         make_run(self.root, "t4-ok", "MlxRing", point="a")
-        make_run(self.root, "t4-bad", "MlxTbccl", state="failure", point="b")
+        make_run(self.root, "t4-bad", "MlxBoltccl", state="failure", point="b")
         everything = b6.load(self.root, "b6")
         used = [r for r in everything if r[2]["status"] == "success"]
         self.assertEqual(len(b6.excluded_rows(everything, used)), 1)
@@ -189,13 +189,13 @@ class Report(unittest.TestCase):
     def test_a_fast_path_variant_never_enters_the_baseline_comparison(self):
         for i in range(2):
             make_run(self.root, f"t9-r{i}", "MlxRing", tpot_ms=10.0, point=f"r{i}")
-            make_run(self.root, f"t9-d{i}", "MlxTbccl", tpot_ms=15.0, point=f"d{i}")
-            make_run(self.root, f"t9-v{i}", "MlxTbccl", tpot_ms=12.0, point=f"v{i}", variant="spin")
+            make_run(self.root, f"t9-d{i}", "MlxBoltccl", tpot_ms=15.0, point=f"d{i}")
+            make_run(self.root, f"t9-v{i}", "MlxBoltccl", tpot_ms=12.0, point=f"v{i}", variant="spin")
         cells = b6.cell_rows(b6.load(self.root, "b6"))
         ab = b6.ab_rows(cells)
         row = next(r for r in ab if r["metric"] == "tpot" and r["prompt"] == "p16" and r["output_tokens_cfg"] == 16)
-        self.assertEqual(row["tbccl_lifecycles"], 2)
-        approx(self, row["tbccl_p50_ms"], 15.0)  # the variant lifecycles (12 ms) are not pooled into the baseline
+        self.assertEqual(row["boltccl_lifecycles"], 2)
+        approx(self, row["boltccl_p50_ms"], 15.0)  # the variant lifecycles (12 ms) are not pooled into the baseline
         var = [r for r in b6.variant_rows(cells) if r["metric"] == "tpot" and r["prompt"] == "p16" and r["output_tokens_cfg"] == 16]
         self.assertEqual([r["variant"] for r in var], ["spin"])
         approx(self, var[0]["ratio_variant_over_default"], 12.0 / 15.0)
@@ -203,9 +203,9 @@ class Report(unittest.TestCase):
         self.assertTrue(var[0]["exceeds_variation"])
 
     def test_a_variant_with_one_lifecycle_is_not_compared(self):
-        make_run(self.root, "t9-d0", "MlxTbccl", point="d0")
-        make_run(self.root, "t9-d1", "MlxTbccl", point="d1")
-        make_run(self.root, "t9-v0", "MlxTbccl", point="v0", variant="async")
+        make_run(self.root, "t9-d0", "MlxBoltccl", point="d0")
+        make_run(self.root, "t9-d1", "MlxBoltccl", point="d1")
+        make_run(self.root, "t9-v0", "MlxBoltccl", point="v0", variant="async")
         var = b6.variant_rows(b6.cell_rows(b6.load(self.root, "b6")))
         self.assertTrue(var and all("not_compared" in r for r in var))
 

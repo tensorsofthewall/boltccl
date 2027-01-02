@@ -18,7 +18,7 @@
 #include <cstring>
 #include <type_traits>
 
-namespace tbccl::detail::lowp
+namespace boltccl::detail::lowp
 {
 
 inline float bits_to_float(std::uint32_t bits) noexcept
@@ -171,4 +171,4 @@ inline BFloat16 operator*(BFloat16 a, BFloat16 b) noexcept
 inline bool operator<(Half a, Half b) noexcept { return fp16_bits_to_float(a.bits) < fp16_bits_to_float(b.bits); }
 inline bool operator<(BFloat16 a, BFloat16 b) noexcept { return bf16_bits_to_float(a.bits) < bf16_bits_to_float(b.bits); }
 
-} // namespace tbccl::detail::lowp
+} // namespace boltccl::detail::lowp

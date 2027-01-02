@@ -1,9 +1,9 @@
-#include <tbccl/error.hpp>
-#include <tbccl/async_transfer.hpp>
+#include <boltccl/error.hpp>
+#include <boltccl/async_transfer.hpp>
 
 #include <stdexcept>
 
-namespace tbccl
+namespace boltccl
 {
 
 StagingPool::StagingPool(std::size_t slot_bytes, std::size_t depth)
@@ -118,4 +118,4 @@ StagingSlotState StagingPool::state(std::size_t slot_index) const
     return states_[slot_index];
 }
 
-} // namespace tbccl
+} // namespace boltccl

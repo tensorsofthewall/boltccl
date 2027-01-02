@@ -1,6 +1,6 @@
 # Release checklist
 
-This is the maintainer checklist for releasing tbccl. It contains no credentials and no machine-specific paths. The automation does the repetitive checks; the physical qualification is still a person's job. GitHub CI does not replace physical qualification.
+This is the maintainer checklist for releasing boltccl. It contains no credentials and no machine-specific paths. The automation does the repetitive checks; the physical qualification is still a person's job. GitHub CI does not replace physical qualification.
 
 First decide what kind of change this is: the table in [the maintenance policy](https://boltccl.tensorsofthewall.com/en/latest/development/maintenance.html#what-needs-physical-requalification) says which changes need none, a targeted run, or the full physical qualification. A documentation, test, CI or release-metadata change needs no physical run and normally needs no release at all.
 
@@ -47,7 +47,7 @@ h. The `stable` documentation is built from the release tag, so it carries the d
 
 ## Release artifacts
 
-tbccl releases a source archive (and build artifacts only if a binary distribution is adopted). Every artifact is built by CI from the tagged commit, never from a maintainer's machine, and is accompanied by a SHA-256 checksum file and a software bill of materials.
+boltccl releases a source archive (and build artifacts only if a binary distribution is adopted). Every artifact is built by CI from the tagged commit, never from a maintainer's machine, and is accompanied by a SHA-256 checksum file and a software bill of materials.
 
 ## Software bill of materials
 
@@ -59,7 +59,7 @@ tbccl releases a source archive (and build artifacts only if a binary distributi
 ## Provenance
 
 - Build provenance: GitHub artifact attestations created by the release workflow with the repository's built-in OIDC identity. No long-lived credential is required.
-- Verification: `gh attestation verify <artifact> --repo <owner>/tbccl`.
+- Verification: `gh attestation verify <artifact> --repo <owner>/boltccl`.
 - Checksums: a `SHA256SUMS` file is attached to each release. Signing the checksum file is optional until a maintainer signing key is set up.
 - The `release-artifacts` workflow builds the artifacts, writes the SBOMs and `SHA256SUMS`, and attests them; it is the only place artifacts are built.
 

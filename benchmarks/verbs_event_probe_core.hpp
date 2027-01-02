@@ -24,7 +24,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-namespace tbccl::probe
+namespace boltccl::probe
 {
 
 struct ProbeCalls
@@ -290,4 +290,4 @@ inline int run_variant(const ProbeCalls &c, const ProbeConfig &cfg)
     return status;
 }
 
-} // namespace tbccl::probe
+} // namespace boltccl::probe

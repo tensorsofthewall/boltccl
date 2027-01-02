@@ -1,0 +1,27 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(Threads)
+
+include("${CMAKE_CURRENT_LIST_DIR}/BoltCCLTargets.cmake")
+
+# Optional CUDA memory-provider component (BoltCCL::boltccl_cuda). Present only
+# when BoltCCL was installed from a BOLTCCL_ENABLE_CUDA=ON build; a host-only
+# install remains fully valid without it.
+if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/BoltCCLCudaTargets.cmake")
+    find_dependency(CUDAToolkit)
+    include("${CMAKE_CURRENT_LIST_DIR}/BoltCCLCudaTargets.cmake")
+    set(BoltCCL_cuda_FOUND TRUE)
+else()
+    set(BoltCCL_cuda_FOUND FALSE)
+endif()
+
+# The stable C ABI shim (BoltCCL::boltccl_c). Loaded after the CUDA component because a CUDA build's shim links it.
+if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/BoltCCLCTargets.cmake")
+    include("${CMAKE_CURRENT_LIST_DIR}/BoltCCLCTargets.cmake")
+    set(BoltCCL_c_FOUND TRUE)
+else()
+    set(BoltCCL_c_FOUND FALSE)
+endif()
+
+check_required_components(BoltCCL)

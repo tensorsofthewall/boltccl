@@ -7,8 +7,8 @@
 #include <iostream>
 #include <string>
 
-using tbccl_test::expect;
-using namespace tbccl;
+using boltccl_test::expect;
+using namespace boltccl;
 
 namespace
 {

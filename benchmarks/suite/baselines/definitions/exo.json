@@ -1,5 +1,5 @@
 {
- "schema_version": "tbccl-bench-baseline/1",
+ "schema_version": "boltccl-bench-baseline/1",
  "kind": "definitions",
  "catalog_id": "exo",
  "description": "Exo pipeline case definitions",
@@ -152,7 +152,7 @@
    "client_placement": "api-host"
   },
   {
-   "case_id": "exo.tpot.p128-o32.c1.MlxTbccl.mac>linux",
+   "case_id": "exo.tpot.p128-o32.c1.MlxBoltccl.mac>linux",
    "campaign_id": "b6",
    "family": "exo_pipeline",
    "benchmark_adapter": "exo_transport_ab",
@@ -177,7 +177,7 @@
    "stage_order": "mac>linux",
    "layer_split": "19/9",
    "device_pairing": "cuda-metal",
-   "backend": "MlxTbccl",
+   "backend": "MlxBoltccl",
    "scheduling_mode": "default",
    "completion_semantics": "TTFT=first token event; E2E=last token event; one event per token; no token ids",
    "variant": "default",
@@ -189,7 +189,7 @@
    "client_placement": "api-host"
   },
   {
-   "case_id": "exo.e2e.p128-o32.c1.MlxTbccl.mac>linux",
+   "case_id": "exo.e2e.p128-o32.c1.MlxBoltccl.mac>linux",
    "campaign_id": "b6",
    "family": "exo_pipeline",
    "benchmark_adapter": "exo_transport_ab",
@@ -213,7 +213,7 @@
    "stage_order": "mac>linux",
    "layer_split": "19/9",
    "device_pairing": "cuda-metal",
-   "backend": "MlxTbccl",
+   "backend": "MlxBoltccl",
    "scheduling_mode": "default",
    "completion_semantics": "TTFT=first token event; E2E=last token event; one event per token; no token ids",
    "variant": "default",
@@ -225,7 +225,7 @@
    "client_placement": "api-host"
   },
   {
-   "case_id": "exo.tpot.p128-o32.c1.MlxTbccl.linux>mac",
+   "case_id": "exo.tpot.p128-o32.c1.MlxBoltccl.linux>mac",
    "campaign_id": "b6",
    "family": "exo_pipeline",
    "benchmark_adapter": "exo_transport_ab",
@@ -250,7 +250,7 @@
    "stage_order": "linux>mac",
    "layer_split": "9/19",
    "device_pairing": "cuda-metal",
-   "backend": "MlxTbccl",
+   "backend": "MlxBoltccl",
    "scheduling_mode": "default",
    "completion_semantics": "TTFT=first token event; E2E=last token event; one event per token; no token ids",
    "variant": "default",
@@ -262,7 +262,7 @@
    "client_placement": "api-host"
   },
   {
-   "case_id": "exo.e2e.p128-o32.c1.MlxTbccl.linux>mac",
+   "case_id": "exo.e2e.p128-o32.c1.MlxBoltccl.linux>mac",
    "campaign_id": "b6",
    "family": "exo_pipeline",
    "benchmark_adapter": "exo_transport_ab",
@@ -286,7 +286,7 @@
    "stage_order": "linux>mac",
    "layer_split": "9/19",
    "device_pairing": "cuda-metal",
-   "backend": "MlxTbccl",
+   "backend": "MlxBoltccl",
    "scheduling_mode": "default",
    "completion_semantics": "TTFT=first token event; E2E=last token event; one event per token; no token ids",
    "variant": "default",
@@ -298,7 +298,7 @@
    "client_placement": "api-host"
   },
   {
-   "case_id": "exo.tpot.p128-o32.c1.MlxTbccl.activity-step.linux>mac",
+   "case_id": "exo.tpot.p128-o32.c1.MlxBoltccl.activity-step.linux>mac",
    "campaign_id": "b6",
    "family": "exo_pipeline",
    "benchmark_adapter": "exo_transport_ab",
@@ -312,7 +312,7 @@
      "experimental policy; costs about one busy Mac core"
     ],
     "caveats": [
-     "measured on one model and one hardware pair; not the default TBCCL result"
+     "measured on one model and one hardware pair; not the default BoltCCL result"
     ]
    },
    "hardware_profile": "linux-cuda-laptop+mac-mini-m4:tb4-direct",
@@ -323,7 +323,7 @@
    "stage_order": "linux>mac",
    "layer_split": "9/19",
    "device_pairing": "cuda-metal",
-   "backend": "MlxTbccl",
+   "backend": "MlxBoltccl",
    "scheduling_mode": "default",
    "completion_semantics": "TTFT=first token event; E2E=last token event; one event per token; no token ids",
    "variant": "activity-step",
@@ -339,7 +339,7 @@
    "client_placement": "api-host"
   },
   {
-   "case_id": "exo.tpot.short-prompt.c1.MlxTbccl.27B",
+   "case_id": "exo.tpot.short-prompt.c1.MlxBoltccl.27B",
    "campaign_id": "b6",
    "family": "exo_pipeline",
    "benchmark_adapter": "exo_large_model",
@@ -364,7 +364,7 @@
    "stage_order": "mac>linux",
    "layer_split": "43/21",
    "device_pairing": "cuda-metal",
-   "backend": "MlxTbccl",
+   "backend": "MlxBoltccl",
    "scheduling_mode": "default",
    "completion_semantics": "TTFT=first token event; E2E=last token event; one event per token; no token ids",
    "variant": "default",

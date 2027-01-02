@@ -1,12 +1,12 @@
 // host-only correctness tests for n2_all_reduce_tensor()
-// (tbccl/hetero_allreduce.hpp), over real local TCP loopback connections
+// (boltccl/hetero_allreduce.hpp), over real local TCP loopback connections
 // via TcpTransport -- no GPU involved (prove the executor itself on host
 // first, matching the async tensor-transfer async-substrate test
 // convention in tests/async_transfer_test.cpp).
 
-#include <tbccl/hetero_allreduce.hpp>
-#include <tbccl/tcp.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/hetero_allreduce.hpp>
+#include <boltccl/tcp.hpp>
+#include <boltccl/transport.hpp>
 
 #include "tensor/host_dual_buffer_backend.hpp"
 #include "tensor/host_reduce_backend.hpp"
@@ -36,11 +36,11 @@ namespace
 
     struct Endpoint
     {
-        std::unique_ptr<tbccl::Transport> transport;
-        tbccl::TensorCommWorker worker;
+        std::unique_ptr<boltccl::Transport> transport;
+        boltccl::TensorCommWorker worker;
 
-        explicit Endpoint(std::unique_ptr<tbccl::Connection> connection)
-            : transport(std::make_unique<tbccl::TcpTransport>(std::move(connection))),
+        explicit Endpoint(std::unique_ptr<boltccl::Connection> connection)
+            : transport(std::make_unique<boltccl::TcpTransport>(std::move(connection))),
               worker(/*pipeline_depth=*/2, /*queue_depth=*/4)
         {
         }
@@ -81,35 +81,35 @@ namespace
         bool rank1_ok = false;
         std::string rank1_error;
 
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         std::thread rank1_thread(
             [&]()
             {
                 try
                 {
-                    Endpoint ep(tbccl::tcp_connect("127.0.0.1", port, {}));
+                    Endpoint ep(boltccl::tcp_connect("127.0.0.1", port, {}));
 
-                    tbccl_bench::tensor::HostDualBufferBackend backend(bytes);
+                    boltccl_bench::tensor::HostDualBufferBackend backend(bytes);
                     auto *local = static_cast<float *>(backend.source_data());
                     for (std::size_t i = 0; i < count; ++i)
                     {
                         local[i] = value_for(i, kSeedRank1, kModRank1);
                     }
 
-                    std::unique_ptr<tbccl_bench::tensor::HostReduceBackend> reduce;
-                    tbccl::LocalReduceBackend *reduce_ptr = nullptr;
+                    std::unique_ptr<boltccl_bench::tensor::HostReduceBackend> reduce;
+                    boltccl::LocalReduceBackend *reduce_ptr = nullptr;
                     if (root == 1)
                     {
-                        reduce = std::make_unique<tbccl_bench::tensor::HostReduceBackend>(
+                        reduce = std::make_unique<boltccl_bench::tensor::HostReduceBackend>(
                             backend.source_data(), backend.destination_data());
                         reduce_ptr = reduce.get();
                     }
 
-                    tbccl::n2_all_reduce_tensor(
+                    boltccl::n2_all_reduce_tensor(
                         *ep.transport, ep.worker, backend, backend, reduce_ptr,
                         /*rank=*/1, root, bytes, chunk_hint, count,
-                        tbccl::DataType::Float32);
+                        boltccl::DataType::Float32);
 
                     const void *result_ptr =
                         (root == 1) ? backend.source_data() : backend.destination_data();
@@ -135,26 +135,26 @@ namespace
             auto connection = listener->accept();
             Endpoint ep(std::move(connection));
 
-            tbccl_bench::tensor::HostDualBufferBackend backend(bytes);
+            boltccl_bench::tensor::HostDualBufferBackend backend(bytes);
             auto *local = static_cast<float *>(backend.source_data());
             for (std::size_t i = 0; i < count; ++i)
             {
                 local[i] = value_for(i, kSeedRank0, kModRank0);
             }
 
-            std::unique_ptr<tbccl_bench::tensor::HostReduceBackend> reduce;
-            tbccl::LocalReduceBackend *reduce_ptr = nullptr;
+            std::unique_ptr<boltccl_bench::tensor::HostReduceBackend> reduce;
+            boltccl::LocalReduceBackend *reduce_ptr = nullptr;
             if (root == 0)
             {
-                reduce = std::make_unique<tbccl_bench::tensor::HostReduceBackend>(
+                reduce = std::make_unique<boltccl_bench::tensor::HostReduceBackend>(
                     backend.source_data(), backend.destination_data());
                 reduce_ptr = reduce.get();
             }
 
-            tbccl::n2_all_reduce_tensor(
+            boltccl::n2_all_reduce_tensor(
                 *ep.transport, ep.worker, backend, backend, reduce_ptr,
                 /*rank=*/0, root, bytes, chunk_hint, count,
-                tbccl::DataType::Float32);
+                boltccl::DataType::Float32);
 
             const void *result_ptr =
                 (root == 0) ? backend.source_data() : backend.destination_data();
@@ -245,19 +245,19 @@ namespace
     // A backend whose commit_destination_chunk always throws, to verify
     // n2_all_reduce_tensor() propagates a failed TransferWork as an
     // exception rather than hanging or silently succeeding.
-    class ThrowingRecvBackend final : public tbccl::AsyncMemoryBackend
+    class ThrowingRecvBackend final : public boltccl::AsyncMemoryBackend
     {
     public:
         explicit ThrowingRecvBackend(std::size_t capacity) : buffer_(capacity)
         {
         }
 
-        void stage_source_chunk(const tbccl::Chunk &chunk, void *staging) override
+        void stage_source_chunk(const boltccl::Chunk &chunk, void *staging) override
         {
             std::memcpy(staging, buffer_.data() + chunk.offset, chunk.size);
         }
 
-        void commit_destination_chunk(const tbccl::Chunk &, const void *) override
+        void commit_destination_chunk(const boltccl::Chunk &, const void *) override
         {
             throw std::runtime_error("synthetic recv failure");
         }
@@ -272,7 +272,7 @@ namespace
         constexpr std::size_t kBytes = kCount * sizeof(float);
         const std::uint16_t port = kBasePort + 20;
 
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         std::string rank1_error;
         std::thread rank1_thread(
@@ -280,14 +280,14 @@ namespace
             {
                 try
                 {
-                    Endpoint ep(tbccl::tcp_connect("127.0.0.1", port, {}));
-                    tbccl_bench::tensor::HostDualBufferBackend backend(kBytes);
+                    Endpoint ep(boltccl::tcp_connect("127.0.0.1", port, {}));
+                    boltccl_bench::tensor::HostDualBufferBackend backend(kBytes);
                     // Non-root: sends fine, then receives the final
                     // result -- no failure injected on this side.
-                    tbccl::n2_all_reduce_tensor(
+                    boltccl::n2_all_reduce_tensor(
                         *ep.transport, ep.worker, backend, backend, nullptr,
                         /*rank=*/1, /*root=*/0, kBytes, 0, kCount,
-                        tbccl::DataType::Float32);
+                        boltccl::DataType::Float32);
                 }
                 catch (const std::exception &error)
                 {
@@ -300,16 +300,16 @@ namespace
             auto connection = listener->accept();
             Endpoint ep(std::move(connection));
             ThrowingRecvBackend recv_backend(kBytes);
-            tbccl_bench::tensor::HostDualBufferBackend send_backend(kBytes);
-            tbccl_bench::tensor::HostReduceBackend reduce(
+            boltccl_bench::tensor::HostDualBufferBackend send_backend(kBytes);
+            boltccl_bench::tensor::HostReduceBackend reduce(
                 send_backend.source_data(), send_backend.destination_data());
 
             try
             {
-                tbccl::n2_all_reduce_tensor(
+                boltccl::n2_all_reduce_tensor(
                     *ep.transport, ep.worker, recv_backend, send_backend, &reduce,
                     /*rank=*/0, /*root=*/0, kBytes, 0, kCount,
-                    tbccl::DataType::Float32);
+                    boltccl::DataType::Float32);
             }
             catch (const std::exception &)
             {

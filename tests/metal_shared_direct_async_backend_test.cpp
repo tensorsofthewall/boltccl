@@ -6,16 +6,16 @@
 //    HostAsyncBackend (sender explicitly chunked, receiver full-buffer
 //    direct) that validates the wire-compatibility claim without
 //    requiring real Metal hardware.
-//  - TBCCL_ENABLE_METAL-only tests: real MetalShared roundtrips over TCP
+//  - BOLTCCL_ENABLE_METAL-only tests: real MetalShared roundtrips over TCP
 //    loopback, direct pointer identity, odd sizes, repeated reuse.
 
 #include "tensor/host_async_backend.hpp"
 #include "tensor/metal_shared_direct_async_backend.hpp"
 #include "tensor/tensor_backend.hpp"
 
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/tcp.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/tcp.hpp>
+#include <boltccl/transport.hpp>
 
 #include <cstdint>
 #include <cstring>
@@ -29,12 +29,12 @@
 namespace
 {
 
-using tbccl_bench::tensor::BackendKind;
-using tbccl_bench::tensor::HostAsyncBackend;
-using tbccl_bench::tensor::make_backend;
-using tbccl_bench::tensor::MetalSharedDirectAsyncBackend;
-using tbccl_bench::tensor::pattern_byte;
-using tbccl_bench::tensor::TensorBackend;
+using boltccl_bench::tensor::BackendKind;
+using boltccl_bench::tensor::HostAsyncBackend;
+using boltccl_bench::tensor::make_backend;
+using boltccl_bench::tensor::MetalSharedDirectAsyncBackend;
+using boltccl_bench::tensor::pattern_byte;
+using boltccl_bench::tensor::TensorBackend;
 
 constexpr std::uint16_t kBasePort = 28900;
 
@@ -81,7 +81,7 @@ void test_asymmetric_chunk_plan()
     const std::size_t bytes = 3 * 1024 * 1024 + 777; // deliberately not chunk-aligned
     const std::uint32_t seed = 0xA5A5A5A5u;
 
-    auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+    auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
     std::vector<std::byte> source(bytes);
     for (std::size_t i = 0; i < bytes; ++i)
@@ -96,11 +96,11 @@ void test_asymmetric_chunk_plan()
     std::thread server_thread([&]()
     {
         auto connection = listener->accept();
-        tbccl::TcpTransport transport(std::move(connection));
-        tbccl::TensorCommWorker worker;
+        boltccl::TcpTransport transport(std::move(connection));
+        boltccl::TensorCommWorker worker;
 
-        tbccl::TransferRequest request;
-        request.direction = tbccl::TransferDirection::Recv;
+        boltccl::TransferRequest request;
+        request.direction = boltccl::TransferDirection::Recv;
         request.backend = &receiver_backend;
         request.transport = &transport;
         request.total_bytes = bytes;
@@ -111,12 +111,12 @@ void test_asymmetric_chunk_plan()
         expect(!work.has_error(), "receiver must not error: " + work.error());
     });
 
-    auto connection = tbccl::tcp_connect("127.0.0.1", port, {});
-    tbccl::TcpTransport client_transport(std::move(connection));
-    tbccl::TensorCommWorker client_worker;
+    auto connection = boltccl::tcp_connect("127.0.0.1", port, {});
+    boltccl::TcpTransport client_transport(std::move(connection));
+    boltccl::TensorCommWorker client_worker;
 
-    tbccl::TransferRequest send_request;
-    send_request.direction = tbccl::TransferDirection::Send;
+    boltccl::TransferRequest send_request;
+    send_request.direction = boltccl::TransferDirection::Send;
     send_request.backend = &sender_backend;
     send_request.transport = &client_transport;
     send_request.total_bytes = bytes;
@@ -134,13 +134,13 @@ void test_asymmetric_chunk_plan()
     std::cout << "[PASS] test_asymmetric_chunk_plan\n";
 }
 
-#if defined(TBCCL_ENABLE_METAL)
+#if defined(BOLTCCL_ENABLE_METAL)
 
 // Shared helper: full send/recv roundtrip for MetalShared through
 // MetalSharedDirectAsyncBackend on both ends, verifying exact bytes.
 void run_metal_direct_roundtrip(std::uint16_t port, std::size_t bytes, std::uint32_t seed)
 {
-    auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+    auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
     auto source_backend = make_backend(BackendKind::MetalShared);
     source_backend->allocate(bytes);
@@ -165,11 +165,11 @@ void run_metal_direct_roundtrip(std::uint16_t port, std::size_t bytes, std::uint
     std::thread server_thread([&]()
     {
         auto connection = listener->accept();
-        tbccl::TcpTransport transport(std::move(connection));
-        tbccl::TensorCommWorker worker;
+        boltccl::TcpTransport transport(std::move(connection));
+        boltccl::TensorCommWorker worker;
 
-        tbccl::TransferRequest request;
-        request.direction = tbccl::TransferDirection::Recv;
+        boltccl::TransferRequest request;
+        request.direction = boltccl::TransferDirection::Recv;
         request.backend = &destination_direct;
         request.transport = &transport;
         request.total_bytes = bytes;
@@ -180,12 +180,12 @@ void run_metal_direct_roundtrip(std::uint16_t port, std::size_t bytes, std::uint
         expect(!work.has_error(), "receiver must not error: " + work.error());
     });
 
-    auto connection = tbccl::tcp_connect("127.0.0.1", port, {});
-    tbccl::TcpTransport client_transport(std::move(connection));
-    tbccl::TensorCommWorker client_worker;
+    auto connection = boltccl::tcp_connect("127.0.0.1", port, {});
+    boltccl::TcpTransport client_transport(std::move(connection));
+    boltccl::TensorCommWorker client_worker;
 
-    tbccl::TransferRequest send_request;
-    send_request.direction = tbccl::TransferDirection::Send;
+    boltccl::TransferRequest send_request;
+    send_request.direction = boltccl::TransferDirection::Send;
     send_request.backend = &source_direct;
     send_request.transport = &client_transport;
     send_request.total_bytes = bytes;
@@ -204,7 +204,7 @@ void run_metal_direct_roundtrip(std::uint16_t port, std::size_t bytes, std::uint
 
 void test_metal_direct_roundtrip()
 {
-    if (!tbccl_bench::tensor::backend_kind_available(BackendKind::MetalShared))
+    if (!boltccl_bench::tensor::backend_kind_available(BackendKind::MetalShared))
     {
         std::cout << "[SKIP] test_metal_direct_roundtrip (no Metal device at runtime)\n";
         return;
@@ -215,7 +215,7 @@ void test_metal_direct_roundtrip()
 
 void test_metal_direct_odd_sizes()
 {
-    if (!tbccl_bench::tensor::backend_kind_available(BackendKind::MetalShared))
+    if (!boltccl_bench::tensor::backend_kind_available(BackendKind::MetalShared))
     {
         std::cout << "[SKIP] test_metal_direct_odd_sizes (no Metal device at runtime)\n";
         return;
@@ -239,7 +239,7 @@ void test_metal_direct_odd_sizes()
 
 void test_metal_direct_repeated_reuse()
 {
-    if (!tbccl_bench::tensor::backend_kind_available(BackendKind::MetalShared))
+    if (!boltccl_bench::tensor::backend_kind_available(BackendKind::MetalShared))
     {
         std::cout << "[SKIP] test_metal_direct_repeated_reuse (no Metal device at runtime)\n";
         return;
@@ -253,7 +253,7 @@ void test_metal_direct_repeated_reuse()
     std::cout << "[PASS] test_metal_direct_repeated_reuse\n";
 }
 
-#endif // TBCCL_ENABLE_METAL
+#endif // BOLTCCL_ENABLE_METAL
 
 } // namespace
 
@@ -263,7 +263,7 @@ int main()
     {
         test_wrong_kind_throws();
         test_asymmetric_chunk_plan();
-#if defined(TBCCL_ENABLE_METAL)
+#if defined(BOLTCCL_ENABLE_METAL)
         test_metal_direct_roundtrip();
         test_metal_direct_odd_sizes();
         test_metal_direct_repeated_reuse();

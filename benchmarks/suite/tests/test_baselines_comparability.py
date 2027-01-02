@@ -21,8 +21,8 @@ class Equivalent(unittest.TestCase):
         self.assertTrue(comparability.check(a, copy.deepcopy(a))["compatible"])
 
     def test_software_versions_may_differ(self):
-        a = get("native.transfer.e2e.16MiB.host-host.a-to-b", software_versions={"tbccl": "0.6.0"})
-        b = get("native.transfer.e2e.16MiB.host-host.a-to-b", software_versions={"tbccl": "0.7.0"})
+        a = get("native.transfer.e2e.16MiB.host-host.a-to-b", software_versions={"boltccl": "0.6.0"})
+        b = get("native.transfer.e2e.16MiB.host-host.a-to-b", software_versions={"boltccl": "0.7.0"})
         self.assertTrue(comparability.check(a, b)["compatible"])
 
     def test_unknown_purpose_is_an_error(self):
@@ -96,34 +96,34 @@ class NativeMismatches(unittest.TestCase):
 class InferenceMismatches(unittest.TestCase):
     def test_vllm_against_exo_is_never_a_transport_benchmark(self):
         v = get("vllm.tpot.p128-o32.c1.cuda>metal")
-        e = get("exo.tpot.p128-o32.c1.MlxTbccl.linux>mac")
+        e = get("exo.tpot.p128-o32.c1.MlxBoltccl.linux>mac")
         for purpose in comparability.PURPOSES:
             result = comparability.check(v, e, purpose)
             self.assertFalse(result["compatible"], purpose)
         self.assertIn("different inference runtimes", reasons(comparability.check(v, e)))
 
     def test_quantization_mismatch_with_the_same_runtime_family(self):
-        a = get("exo.tpot.p128-o32.c1.MlxTbccl.linux>mac")
-        b = get("exo.tpot.p128-o32.c1.MlxTbccl.linux>mac", quantization="bf16")
+        a = get("exo.tpot.p128-o32.c1.MlxBoltccl.linux>mac")
+        b = get("exo.tpot.p128-o32.c1.MlxBoltccl.linux>mac", quantization="bf16")
         result = comparability.check(a, b, "ab_transport")
         self.assertFalse(result["compatible"])
         self.assertIn("quantization", reasons(result))
 
-    def test_ring_19_9_against_tbccl_9_19_is_not_isolated_transport_overhead(self):
+    def test_ring_19_9_against_boltccl_9_19_is_not_isolated_transport_overhead(self):
         ring = get("exo.tpot.p128-o32.c1.MlxRing.mac>linux")
-        tbccl = get("exo.tpot.p128-o32.c1.MlxTbccl.linux>mac")
-        result = comparability.check(ring, tbccl, "ab_transport")
+        boltccl = get("exo.tpot.p128-o32.c1.MlxBoltccl.linux>mac")
+        result = comparability.check(ring, boltccl, "ab_transport")
         self.assertFalse(result["compatible"])
         self.assertEqual({m["dimension"] for m in result["mismatches"]}, {"stage_order", "layer_split"})
         self.assertIn("cannot be attributed to the transport", reasons(result))
 
     def test_matched_placement_ab_is_allowed_and_labelled(self):
         ring = get("exo.tpot.p128-o32.c1.MlxRing.mac>linux")
-        tbccl = get("exo.tpot.p128-o32.c1.MlxTbccl.mac>linux")
-        result = comparability.check(ring, tbccl, "ab_transport")
+        boltccl = get("exo.tpot.p128-o32.c1.MlxBoltccl.mac>linux")
+        result = comparability.check(ring, boltccl, "ab_transport")
         self.assertTrue(result["compatible"], result["mismatches"])
         self.assertTrue(any("not protocol overhead" in label for label in result["labels"]))
-        self.assertFalse(comparability.check(ring, tbccl, "regression")["compatible"])
+        self.assertFalse(comparability.check(ring, boltccl, "regression")["compatible"])
 
     def test_stage_order_contrast_is_allowed_only_as_a_labelled_placement_contrast(self):
         a, b = get("vllm.tpot.p128-o32.c1.cuda>metal"), get("vllm.tpot.p128-o32.c1.metal>cuda")
@@ -135,26 +135,26 @@ class InferenceMismatches(unittest.TestCase):
 
     def test_placement_contrast_does_not_allow_a_backend_difference_at_the_same_time(self):
         ring = get("exo.tpot.p128-o32.c1.MlxRing.mac>linux")
-        tbccl = get("exo.tpot.p128-o32.c1.MlxTbccl.linux>mac")
-        self.assertEqual({m["dimension"] for m in comparability.check(ring, tbccl, "ab_placement")["mismatches"]}, {"backend"})
+        boltccl = get("exo.tpot.p128-o32.c1.MlxBoltccl.linux>mac")
+        self.assertEqual({m["dimension"] for m in comparability.check(ring, boltccl, "ab_placement")["mismatches"]}, {"backend"})
 
     def test_traced_against_untraced_is_rejected(self):
-        a = get("exo.tpot.p128-o32.c1.MlxTbccl.mac>linux")
-        b = get("exo.tpot.p128-o32.c1.MlxTbccl.mac>linux", instrumentation="traced")
+        a = get("exo.tpot.p128-o32.c1.MlxBoltccl.mac>linux")
+        b = get("exo.tpot.p128-o32.c1.MlxBoltccl.mac>linux", instrumentation="traced")
         result = comparability.check(a, b)
         self.assertFalse(result["compatible"])
         self.assertIn("traced", reasons(result))
 
     def test_27b_short_prompt_against_06b_long_prompt_is_not_model_scaling(self):
-        big = get("exo.tpot.short-prompt.c1.MlxTbccl.27B")
-        small = get("exo.tpot.p128-o32.c1.MlxTbccl.mac>linux", workload="p512-o16-greedy")
+        big = get("exo.tpot.short-prompt.c1.MlxBoltccl.27B")
+        small = get("exo.tpot.p128-o32.c1.MlxBoltccl.mac>linux", workload="p512-o16-greedy")
         result = comparability.check(big, small, "ab_variant")
         self.assertFalse(result["compatible"])
         self.assertIn("model-size scaling requires a fixed workload", reasons(result))
 
     def test_variant_comparison_is_allowed_only_on_the_variant(self):
-        default = get("exo.tpot.p128-o32.c1.MlxTbccl.linux>mac", variant="default", stage_order="linux>mac", layer_split="9/19")
-        step = get("exo.tpot.p128-o32.c1.MlxTbccl.activity-step.linux>mac")
+        default = get("exo.tpot.p128-o32.c1.MlxBoltccl.linux>mac", variant="default", stage_order="linux>mac", layer_split="9/19")
+        step = get("exo.tpot.p128-o32.c1.MlxBoltccl.activity-step.linux>mac")
         result = comparability.check(default, step, "ab_variant")
         self.assertTrue(result["compatible"], result["mismatches"])
         self.assertIn("experimental", " ".join(result["labels"]))

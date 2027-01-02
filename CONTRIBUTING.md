@@ -15,7 +15,7 @@ Questions and feedback channels: `docs/project/getting-help.md`. The project col
 
 ## Development setup
 
-You need a C++17 compiler, CMake >= 3.20 and Python 3 (for some tests and tools). CUDA builds need the CUDA Toolkit (`-DTBCCL_ENABLE_CUDA=ON`); Metal builds need macOS (`-DTBCCL_ENABLE_METAL=ON`). A host-only build needs neither.
+You need a C++17 compiler, CMake >= 3.20 and Python 3 (for some tests and tools). CUDA builds need the CUDA Toolkit (`-DBOLTCCL_ENABLE_CUDA=ON`); Metal builds need macOS (`-DBOLTCCL_ENABLE_METAL=ON`). A host-only build needs neither.
 
 ## Building and testing
 
@@ -63,10 +63,10 @@ User-visible changes update the relevant documentation (`README.md` and `docs/`)
 
 ## Compatibility requirements
 
-- **C ABI:** frozen at v1 (`TBCCL_C_ABI_VERSION`). Layout or constant changes are breaking and need maintainer approval. Additions must be framework-neutral and backwards compatible; update `tests/c_api/abi_symbols_v1.txt` only deliberately.
+- **C ABI:** frozen at v1 (`BOLTCCL_C_ABI_VERSION`). Layout or constant changes are breaking and need maintainer approval. Additions must be framework-neutral and backwards compatible; update `tests/c_api/abi_symbols_v1.txt` only deliberately.
 - **Wire protocol:** `kWireProtocolVersion` (currently 4). A change to what peers exchange on the wire bumps it; peers with different versions are rejected at the handshake. Describe the compatibility effect in the pull request.
 - **Package version:** semantic changes follow the versioning policy in the release documentation; do not bump versions in unrelated changes.
-- **Public API:** changes to `include/tbccl/` need maintainer review and documentation updates (`docs/reference/cpp-api-overview.md`, `docs/reference/c-abi.md`).
+- **Public API:** changes to `include/boltccl/` need maintainer review and documentation updates (`docs/reference/cpp-api-overview.md`, `docs/reference/c-abi.md`).
 
 ## AI-assisted contributions
 
@@ -81,7 +81,7 @@ and use `AI-Validated-By: <tool>` only when the tool itself ran and recorded the
 
 ## License of contributions
 
-tbccl is licensed under the Apache License, Version 2.0. By submitting a contribution you agree that it is licensed under the same terms (Apache-2.0, section 5), and you confirm that you have the right to submit it. Do not submit code you did not write unless its license is compatible with Apache-2.0 and you say where it came from.
+boltccl is licensed under the Apache License, Version 2.0. By submitting a contribution you agree that it is licensed under the same terms (Apache-2.0, section 5), and you confirm that you have the right to submit it. Do not submit code you did not write unless its license is compatible with Apache-2.0 and you say where it came from.
 
 ## Reporting problems
 

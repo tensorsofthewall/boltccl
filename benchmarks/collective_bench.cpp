@@ -8,7 +8,7 @@
 // --algorithm auto resolves the algorithm via the same pure selector
 // policy the public collective API uses (see algorithm_selector.hpp),
 // independently for every --sizes value — never via a
-// TBCCL_ALGORITHM/TBCCL_*_ALGORITHM environment override, so a
+// BOLTCCL_ALGORITHM/BOLTCCL_*_ALGORITHM environment override, so a
 // benchmark run's results are reproducible regardless of the user's
 // shell environment. Each CSV row records both requested_algorithm
 // ("reference"/"ring"/"ring-pipelined"/"auto") and the resolved
@@ -43,8 +43,8 @@
 //                                      collective.
 // Bandwidth is reported in decimal GB/s (1 GB = 1e9 bytes), not GiB/s.
 
-#include <tbccl/collectives.hpp>
-#include <tbccl/tcp_world.hpp>
+#include <boltccl/collectives.hpp>
+#include <boltccl/tcp_world.hpp>
 
 #include "algorithm_selector.hpp"
 #include "all_gather_internal.hpp"
@@ -69,13 +69,13 @@ namespace
     struct Options
     {
         std::size_t rank = 0;
-        std::vector<tbccl::PeerEndpoint> peers;
+        std::vector<boltccl::PeerEndpoint> peers;
         std::string bind_address;
         int busy_poll_us = 0;
         std::string collective = "all-gather";
         std::string algorithm = "reference";
-        tbccl::DataType datatype = tbccl::DataType::Float32;
-        tbccl::ReduceOp op = tbccl::ReduceOp::Sum;
+        boltccl::DataType datatype = boltccl::DataType::Float32;
+        boltccl::ReduceOp op = boltccl::ReduceOp::Sum;
         std::vector<std::size_t> sizes;
         int iterations = 100;
         int warmup = 20;
@@ -122,7 +122,7 @@ namespace
             << "--iterations 100 --warmup 20\n";
     }
 
-    tbccl::PeerEndpoint parse_peer(const std::string &text)
+    boltccl::PeerEndpoint parse_peer(const std::string &text)
     {
         const std::size_t colon = text.rfind(':');
 
@@ -132,7 +132,7 @@ namespace
             throw std::runtime_error("invalid peer endpoint: " + text);
         }
 
-        tbccl::PeerEndpoint peer;
+        boltccl::PeerEndpoint peer;
         peer.host = text.substr(0, colon);
 
         const std::string port_text = text.substr(colon + 1);
@@ -164,9 +164,9 @@ namespace
         return peer;
     }
 
-    std::vector<tbccl::PeerEndpoint> parse_peers(const std::string &input)
+    std::vector<boltccl::PeerEndpoint> parse_peers(const std::string &input)
     {
-        std::vector<tbccl::PeerEndpoint> peers;
+        std::vector<boltccl::PeerEndpoint> peers;
 
         std::size_t start = 0;
 
@@ -256,48 +256,48 @@ namespace
         };
     }
 
-    tbccl::DataType parse_datatype(const std::string &text)
+    boltccl::DataType parse_datatype(const std::string &text)
     {
-        if (text == "int32") return tbccl::DataType::Int32;
-        if (text == "int64") return tbccl::DataType::Int64;
-        if (text == "float32") return tbccl::DataType::Float32;
-        if (text == "float64") return tbccl::DataType::Float64;
+        if (text == "int32") return boltccl::DataType::Int32;
+        if (text == "int64") return boltccl::DataType::Int64;
+        if (text == "float32") return boltccl::DataType::Float32;
+        if (text == "float64") return boltccl::DataType::Float64;
 
         throw std::runtime_error("invalid --datatype value: " + text);
     }
 
-    tbccl::ReduceOp parse_op(const std::string &text)
+    boltccl::ReduceOp parse_op(const std::string &text)
     {
-        if (text == "sum") return tbccl::ReduceOp::Sum;
-        if (text == "product") return tbccl::ReduceOp::Product;
-        if (text == "min") return tbccl::ReduceOp::Min;
-        if (text == "max") return tbccl::ReduceOp::Max;
+        if (text == "sum") return boltccl::ReduceOp::Sum;
+        if (text == "product") return boltccl::ReduceOp::Product;
+        if (text == "min") return boltccl::ReduceOp::Min;
+        if (text == "max") return boltccl::ReduceOp::Max;
 
         throw std::runtime_error("invalid --op value: " + text);
     }
 
-    const char *datatype_name(tbccl::DataType datatype)
+    const char *datatype_name(boltccl::DataType datatype)
     {
         switch (datatype)
         {
-        case tbccl::DataType::Int32: return "int32";
-        case tbccl::DataType::Int64: return "int64";
-        case tbccl::DataType::Float32: return "float32";
-        case tbccl::DataType::Float64: return "float64";
+        case boltccl::DataType::Int32: return "int32";
+        case boltccl::DataType::Int64: return "int64";
+        case boltccl::DataType::Float32: return "float32";
+        case boltccl::DataType::Float64: return "float64";
         default: break;
         }
 
         return "unknown";
     }
 
-    const char *op_name(tbccl::ReduceOp op)
+    const char *op_name(boltccl::ReduceOp op)
     {
         switch (op)
         {
-        case tbccl::ReduceOp::Sum: return "sum";
-        case tbccl::ReduceOp::Product: return "product";
-        case tbccl::ReduceOp::Min: return "min";
-        case tbccl::ReduceOp::Max: return "max";
+        case boltccl::ReduceOp::Sum: return "sum";
+        case boltccl::ReduceOp::Product: return "product";
+        case boltccl::ReduceOp::Min: return "min";
+        case boltccl::ReduceOp::Max: return "max";
         }
 
         return "unknown";
@@ -507,20 +507,20 @@ namespace
     }
 
     template <typename T>
-    void combine(T &acc, T value, tbccl::ReduceOp op)
+    void combine(T &acc, T value, boltccl::ReduceOp op)
     {
         switch (op)
         {
-        case tbccl::ReduceOp::Sum:
+        case boltccl::ReduceOp::Sum:
             acc = acc + value;
             break;
-        case tbccl::ReduceOp::Product:
+        case boltccl::ReduceOp::Product:
             acc = acc * value;
             break;
-        case tbccl::ReduceOp::Min:
+        case boltccl::ReduceOp::Min:
             acc = acc < value ? acc : value;
             break;
-        case tbccl::ReduceOp::Max:
+        case boltccl::ReduceOp::Max:
             acc = acc > value ? acc : value;
             break;
         }
@@ -646,7 +646,7 @@ namespace
     }
 
     using AllGatherFn = std::function<void(
-        tbccl::World &, const void *, void *, std::size_t)>;
+        boltccl::World &, const void *, void *, std::size_t)>;
 
     struct AllGatherResolution
     {
@@ -657,7 +657,7 @@ namespace
 
     // Resolves --algorithm to a concrete callable for one --sizes
     // value. For "auto", this calls the same pure selector policy the
-    // public all_gather() uses (never a TBCCL_ALGORITHM environment
+    // public all_gather() uses (never a BOLTCCL_ALGORITHM environment
     // override), so the resolution is reproducible and independent of
     // the caller's shell environment; different --sizes values in the
     // same run may resolve differently. "ring-pipelined" is never a
@@ -672,22 +672,22 @@ namespace
     {
         if (requested == "reference")
         {
-            return {tbccl::detail::all_gather_reference, "reference", ""};
+            return {boltccl::detail::all_gather_reference, "reference", ""};
         }
 
         if (requested == "ring")
         {
-            return {tbccl::detail::all_gather_ring, "ring", ""};
+            return {boltccl::detail::all_gather_ring, "ring", ""};
         }
 
         if (requested == "ring-pipelined")
         {
             return {
                 [chunk_bytes](
-                    tbccl::World &world, const void *send_buffer,
+                    boltccl::World &world, const void *send_buffer,
                     void *recv_buffer, std::size_t bytes)
                 {
-                    tbccl::detail::all_gather_pipelined(
+                    boltccl::detail::all_gather_pipelined(
                         world, send_buffer, recv_buffer, bytes,
                         chunk_bytes);
                 },
@@ -696,19 +696,19 @@ namespace
 
         if (requested == "auto")
         {
-            const auto decision = tbccl::detail::select_all_gather_algorithm(
+            const auto decision = boltccl::detail::select_all_gather_algorithm(
                 world_size, bytes_per_rank,
-                tbccl::detail::AlgorithmMode::Auto);
+                boltccl::detail::AlgorithmMode::Auto);
 
             const AllGatherFn function =
                 decision.algorithm ==
-                        tbccl::detail::CollectiveAlgorithm::Ring
-                    ? tbccl::detail::all_gather_ring
-                    : tbccl::detail::all_gather_reference;
+                        boltccl::detail::CollectiveAlgorithm::Ring
+                    ? boltccl::detail::all_gather_ring
+                    : boltccl::detail::all_gather_reference;
 
             return {function,
-                    tbccl::detail::algorithm_name(decision.algorithm),
-                    tbccl::detail::selection_reason_name(decision.reason)};
+                    boltccl::detail::algorithm_name(decision.algorithm),
+                    boltccl::detail::selection_reason_name(decision.reason)};
         }
 
         throw std::runtime_error("unknown --algorithm: " + requested);
@@ -723,7 +723,7 @@ namespace
     // collective being benchmarked. Only rank 0's LatencyStats are
     // meaningful; other ranks return a default-constructed result.
     LatencyStats run_all_gather_benchmark(
-        tbccl::World &world,
+        boltccl::World &world,
         AllGatherFn collective,
         std::size_t bytes_per_rank,
         int iterations,
@@ -767,7 +767,7 @@ namespace
         // Warmup, untimed.
         for (int i = 0; i < warmup; ++i)
         {
-            tbccl::barrier(world);
+            boltccl::barrier(world);
             collective(world, send.data(), recv.data(), bytes_per_rank);
         }
 
@@ -776,7 +776,7 @@ namespace
 
         for (int i = 0; i < iterations; ++i)
         {
-            tbccl::barrier(world);
+            boltccl::barrier(world);
 
             const auto start = std::chrono::steady_clock::now();
             collective(world, send.data(), recv.data(), bytes_per_rank);
@@ -818,8 +818,8 @@ namespace
     }
 
     using ReduceScatterFn = std::function<void(
-        tbccl::World &, const void *, void *, std::size_t, tbccl::DataType,
-        tbccl::ReduceOp)>;
+        boltccl::World &, const void *, void *, std::size_t, boltccl::DataType,
+        boltccl::ReduceOp)>;
 
     struct ReduceScatterResolution
     {
@@ -836,24 +836,24 @@ namespace
     {
         if (requested == "reference")
         {
-            return {tbccl::detail::reduce_scatter_reference, "reference",
+            return {boltccl::detail::reduce_scatter_reference, "reference",
                     ""};
         }
 
         if (requested == "ring")
         {
-            return {tbccl::detail::reduce_scatter_ring, "ring", ""};
+            return {boltccl::detail::reduce_scatter_ring, "ring", ""};
         }
 
         if (requested == "ring-pipelined")
         {
             return {
                 [chunk_bytes](
-                    tbccl::World &world, const void *send_buffer,
+                    boltccl::World &world, const void *send_buffer,
                     void *recv_buffer, std::size_t recv_count,
-                    tbccl::DataType datatype, tbccl::ReduceOp op)
+                    boltccl::DataType datatype, boltccl::ReduceOp op)
                 {
-                    tbccl::detail::reduce_scatter_pipelined(
+                    boltccl::detail::reduce_scatter_pipelined(
                         world, send_buffer, recv_buffer, recv_count,
                         datatype, op, chunk_bytes);
                 },
@@ -863,19 +863,19 @@ namespace
         if (requested == "auto")
         {
             const auto decision =
-                tbccl::detail::select_reduce_scatter_algorithm(
+                boltccl::detail::select_reduce_scatter_algorithm(
                     world_size, segment_bytes,
-                    tbccl::detail::AlgorithmMode::Auto);
+                    boltccl::detail::AlgorithmMode::Auto);
 
             const ReduceScatterFn function =
                 decision.algorithm ==
-                        tbccl::detail::CollectiveAlgorithm::Ring
-                    ? tbccl::detail::reduce_scatter_ring
-                    : tbccl::detail::reduce_scatter_reference;
+                        boltccl::detail::CollectiveAlgorithm::Ring
+                    ? boltccl::detail::reduce_scatter_ring
+                    : boltccl::detail::reduce_scatter_reference;
 
             return {function,
-                    tbccl::detail::algorithm_name(decision.algorithm),
-                    tbccl::detail::selection_reason_name(decision.reason)};
+                    boltccl::detail::algorithm_name(decision.algorithm),
+                    boltccl::detail::selection_reason_name(decision.reason)};
         }
 
         throw std::runtime_error("unknown --algorithm: " + requested);
@@ -888,11 +888,11 @@ namespace
     // independently of whichever algorithm is under test.
     template <typename T>
     LatencyStats run_reduce_scatter_benchmark(
-        tbccl::World &world,
+        boltccl::World &world,
         ReduceScatterFn collective,
         std::size_t recv_count,
-        tbccl::DataType datatype,
-        tbccl::ReduceOp op,
+        boltccl::DataType datatype,
+        boltccl::ReduceOp op,
         int iterations,
         int warmup)
     {
@@ -945,7 +945,7 @@ namespace
 
         for (int i = 0; i < warmup; ++i)
         {
-            tbccl::barrier(world);
+            boltccl::barrier(world);
             collective(
                 world, send.data(), recv.data(), recv_count, datatype, op);
         }
@@ -955,7 +955,7 @@ namespace
 
         for (int i = 0; i < iterations; ++i)
         {
-            tbccl::barrier(world);
+            boltccl::barrier(world);
 
             const auto start = std::chrono::steady_clock::now();
             collective(
@@ -998,29 +998,29 @@ namespace
     }
 
     LatencyStats run_reduce_scatter_benchmark_dispatch(
-        tbccl::World &world,
+        boltccl::World &world,
         ReduceScatterFn collective,
         std::size_t recv_count,
-        tbccl::DataType datatype,
-        tbccl::ReduceOp op,
+        boltccl::DataType datatype,
+        boltccl::ReduceOp op,
         int iterations,
         int warmup)
     {
         switch (datatype)
         {
-        case tbccl::DataType::Int32:
+        case boltccl::DataType::Int32:
             return run_reduce_scatter_benchmark<std::int32_t>(
                 world, collective, recv_count, datatype, op, iterations,
                 warmup);
-        case tbccl::DataType::Int64:
+        case boltccl::DataType::Int64:
             return run_reduce_scatter_benchmark<std::int64_t>(
                 world, collective, recv_count, datatype, op, iterations,
                 warmup);
-        case tbccl::DataType::Float32:
+        case boltccl::DataType::Float32:
             return run_reduce_scatter_benchmark<float>(
                 world, collective, recv_count, datatype, op, iterations,
                 warmup);
-        case tbccl::DataType::Float64:
+        case boltccl::DataType::Float64:
             return run_reduce_scatter_benchmark<double>(
                 world, collective, recv_count, datatype, op, iterations,
                 warmup);
@@ -1031,8 +1031,8 @@ namespace
     }
 
     using AllReduceFn = std::function<void(
-        tbccl::World &, const void *, void *, std::size_t, tbccl::DataType,
-        tbccl::ReduceOp)>;
+        boltccl::World &, const void *, void *, std::size_t, boltccl::DataType,
+        boltccl::ReduceOp)>;
 
     struct AllReduceResolution
     {
@@ -1050,23 +1050,23 @@ namespace
     {
         if (requested == "reference")
         {
-            return {tbccl::detail::all_reduce_reference, "reference", ""};
+            return {boltccl::detail::all_reduce_reference, "reference", ""};
         }
 
         if (requested == "ring")
         {
-            return {tbccl::detail::all_reduce_ring, "ring", ""};
+            return {boltccl::detail::all_reduce_ring, "ring", ""};
         }
 
         if (requested == "ring-pipelined")
         {
             return {
                 [chunk_bytes](
-                    tbccl::World &world, const void *send_buffer,
+                    boltccl::World &world, const void *send_buffer,
                     void *recv_buffer, std::size_t count,
-                    tbccl::DataType datatype, tbccl::ReduceOp op)
+                    boltccl::DataType datatype, boltccl::ReduceOp op)
                 {
-                    tbccl::detail::all_reduce_pipelined(
+                    boltccl::detail::all_reduce_pipelined(
                         world, send_buffer, recv_buffer, count, datatype,
                         op, chunk_bytes);
                 },
@@ -1075,19 +1075,19 @@ namespace
 
         if (requested == "auto")
         {
-            const auto decision = tbccl::detail::select_all_reduce_algorithm(
+            const auto decision = boltccl::detail::select_all_reduce_algorithm(
                 world_size, tensor_bytes, element_count,
-                tbccl::detail::AlgorithmMode::Auto);
+                boltccl::detail::AlgorithmMode::Auto);
 
             const AllReduceFn function =
                 decision.algorithm ==
-                        tbccl::detail::CollectiveAlgorithm::Ring
-                    ? tbccl::detail::all_reduce_ring
-                    : tbccl::detail::all_reduce_reference;
+                        boltccl::detail::CollectiveAlgorithm::Ring
+                    ? boltccl::detail::all_reduce_ring
+                    : boltccl::detail::all_reduce_reference;
 
             return {function,
-                    tbccl::detail::algorithm_name(decision.algorithm),
-                    tbccl::detail::selection_reason_name(decision.reason)};
+                    boltccl::detail::algorithm_name(decision.algorithm),
+                    boltccl::detail::selection_reason_name(decision.reason)};
         }
 
         throw std::runtime_error("unknown --algorithm: " + requested);
@@ -1100,11 +1100,11 @@ namespace
     // compared against another algorithm.
     template <typename T>
     LatencyStats run_all_reduce_benchmark(
-        tbccl::World &world,
+        boltccl::World &world,
         AllReduceFn collective,
         std::size_t count,
-        tbccl::DataType datatype,
-        tbccl::ReduceOp op,
+        boltccl::DataType datatype,
+        boltccl::ReduceOp op,
         int iterations,
         int warmup)
     {
@@ -1154,7 +1154,7 @@ namespace
 
         for (int i = 0; i < warmup; ++i)
         {
-            tbccl::barrier(world);
+            boltccl::barrier(world);
             collective(world, send.data(), recv.data(), count, datatype, op);
         }
 
@@ -1163,7 +1163,7 @@ namespace
 
         for (int i = 0; i < iterations; ++i)
         {
-            tbccl::barrier(world);
+            boltccl::barrier(world);
 
             const auto start = std::chrono::steady_clock::now();
             collective(world, send.data(), recv.data(), count, datatype, op);
@@ -1204,26 +1204,26 @@ namespace
     }
 
     LatencyStats run_all_reduce_benchmark_dispatch(
-        tbccl::World &world,
+        boltccl::World &world,
         AllReduceFn collective,
         std::size_t count,
-        tbccl::DataType datatype,
-        tbccl::ReduceOp op,
+        boltccl::DataType datatype,
+        boltccl::ReduceOp op,
         int iterations,
         int warmup)
     {
         switch (datatype)
         {
-        case tbccl::DataType::Int32:
+        case boltccl::DataType::Int32:
             return run_all_reduce_benchmark<std::int32_t>(
                 world, collective, count, datatype, op, iterations, warmup);
-        case tbccl::DataType::Int64:
+        case boltccl::DataType::Int64:
             return run_all_reduce_benchmark<std::int64_t>(
                 world, collective, count, datatype, op, iterations, warmup);
-        case tbccl::DataType::Float32:
+        case boltccl::DataType::Float32:
             return run_all_reduce_benchmark<float>(
                 world, collective, count, datatype, op, iterations, warmup);
-        case tbccl::DataType::Float64:
+        case boltccl::DataType::Float64:
             return run_all_reduce_benchmark<double>(
                 world, collective, count, datatype, op, iterations, warmup);
         default: throw std::runtime_error("this tool does not support that datatype");
@@ -1268,13 +1268,13 @@ int main(int argc, char **argv)
                 "--algorithm ring-pipelined");
         }
 
-        tbccl::TcpWorldOptions world_options;
+        boltccl::TcpWorldOptions world_options;
         world_options.rank = options.rank;
         world_options.peers = options.peers;
         world_options.bind_address = options.bind_address;
         world_options.tcp.busy_poll_us = options.busy_poll_us;
 
-        auto world = tbccl::create_tcp_world(world_options);
+        auto world = boltccl::create_tcp_world(world_options);
         const std::size_t size = world->size();
 
         std::cerr
@@ -1333,7 +1333,7 @@ int main(int argc, char **argv)
                     {
                         row.chunk_bytes = options.chunk_bytes;
                         row.chunks_per_segment =
-                            tbccl::detail::compute_chunk_count(
+                            boltccl::detail::compute_chunk_count(
                                 bytes_per_rank, options.chunk_bytes);
                     }
 
@@ -1344,7 +1344,7 @@ int main(int argc, char **argv)
         else if (options.collective == "reduce-scatter")
         {
             const std::size_t element_size =
-                tbccl::datatype_size(options.datatype);
+                boltccl::datatype_size(options.datatype);
 
             for (std::size_t segment_bytes : options.sizes)
             {
@@ -1394,7 +1394,7 @@ int main(int argc, char **argv)
                     {
                         row.chunk_bytes = options.chunk_bytes;
                         row.chunks_per_segment =
-                            tbccl::detail::compute_chunk_count(
+                            boltccl::detail::compute_chunk_count(
                                 segment_bytes, options.chunk_bytes);
                     }
 
@@ -1412,7 +1412,7 @@ int main(int argc, char **argv)
             // and directly comparable between reference and ring rows
             // — ring itself would reject a non-divisible count anyway.
             const std::size_t element_size =
-                tbccl::datatype_size(options.datatype);
+                boltccl::datatype_size(options.datatype);
 
             for (std::size_t tensor_bytes : options.sizes)
             {
@@ -1471,7 +1471,7 @@ int main(int argc, char **argv)
                     {
                         row.chunk_bytes = options.chunk_bytes;
                         row.chunks_per_segment =
-                            tbccl::detail::compute_chunk_count(
+                            boltccl::detail::compute_chunk_count(
                                 row.segment_bytes, options.chunk_bytes);
                     }
 

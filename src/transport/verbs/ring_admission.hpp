@@ -15,7 +15,7 @@
 #include <fstream>
 #include <string>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 
 // The ring size of an endpoint is one of three things: not applicable (no Linux receive ring: the Apple provider, the mock fabric), unknown (a Linux
@@ -77,4 +77,4 @@ inline std::uint32_t read_rx_ring_descriptors(const std::string &sysfs_root, con
     return static_cast<std::uint32_t>(value);
 }
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

@@ -3,12 +3,12 @@
 //   busy      a large send is active on the lane (the peer receives it) when the timed 4 KiB send is submitted behind it
 //   deep      1000 large sends are already queued to a peer that posts nothing (the queue is deep and the head is stalled)   [unbounded admission only: before it the 10th post blocked]
 //   stalled   world_size 3: 1000 sends are queued to a stalled peer; the timed sends go to ANOTHER peer that is receiving                 [unbounded admission only]
-// Usage: communicator_submit_bench <iterations>. Built with -DTBCCL_BENCH_BASELINE=1 against the earlier library only the first two cases (and no C wrapper) exist.
+// Usage: communicator_submit_bench <iterations>. Built with -DBOLTCCL_BENCH_BASELINE=1 against the earlier library only the first two cases (and no C wrapper) exist.
 #include "../tests/mesh_test_support.hpp"
 
-#include <tbccl/communicator.hpp>
-#ifndef TBCCL_BENCH_BASELINE
-#include <tbccl/tbccl.h>
+#include <boltccl/communicator.hpp>
+#ifndef BOLTCCL_BENCH_BASELINE
+#include <boltccl/boltccl.h>
 #endif
 
 #include <algorithm>
@@ -51,16 +51,16 @@ void report(const char *api, const char *what, std::vector<double> &v)
     std::fflush(stdout);
 }
 
-tbccl::BufferView view(std::uint8_t *p, std::size_t n) { return {tbccl::MemoryKind::Host, p, n, -1}; }
+boltccl::BufferView view(std::uint8_t *p, std::size_t n) { return {boltccl::MemoryKind::Host, p, n, -1}; }
 
 // ---- C++ API -----------------------------------------------------------------------------------------------------------------------------------
 struct CppApi
 {
     static constexpr const char *name = "cpp";
-    tbccl::Communicator &c;
-    tbccl::Work send(std::uint8_t *p, std::size_t n, std::size_t peer) { return c.send(view(p, n), n, tbccl::DataType::UInt8, peer); }
-    tbccl::Work recv(std::uint8_t *p, std::size_t n, std::size_t peer) { return c.recv(view(p, n), n, tbccl::DataType::UInt8, peer); }
-    static void wait(tbccl::Work &w) { w.wait(); }
+    boltccl::Communicator &c;
+    boltccl::Work send(std::uint8_t *p, std::size_t n, std::size_t peer) { return c.send(view(p, n), n, boltccl::DataType::UInt8, peer); }
+    boltccl::Work recv(std::uint8_t *p, std::size_t n, std::size_t peer) { return c.recv(view(p, n), n, boltccl::DataType::UInt8, peer); }
+    static void wait(boltccl::Work &w) { w.wait(); }
     void abort() { c.abort("bench done"); }
 };
 
@@ -182,76 +182,76 @@ void run_cpp(const char *which, std::size_t world, int iters)
     report("cpp", which, out[0]);
 }
 
-#ifndef TBCCL_BENCH_BASELINE
+#ifndef BOLTCCL_BENCH_BASELINE
 // ---- C ABI ---------------------------------------------------------------------------------------------------------------------------------------
 struct CWork
 {
-    tbcclWork_t w = nullptr;
+    boltcclWork_t w = nullptr;
 };
 struct CApi
 {
     static constexpr const char *name = "c";
-    tbcclComm_t c;
+    boltcclComm_t c;
     CWork send(std::uint8_t *p, std::size_t n, std::size_t peer)
     {
-        tbcclBuffer b{};
+        boltcclBuffer b{};
         b.struct_size = sizeof(b);
-        b.memory_kind = TBCCL_MEMORY_HOST;
+        b.memory_kind = BOLTCCL_MEMORY_HOST;
         b.device_ordinal = -1;
         b.data = p;
         b.bytes = n;
         CWork w;
-        if (tbcclSend(c, &b, static_cast<uint32_t>(peer), nullptr, &w.w) != TBCCL_SUCCESS) std::abort();
+        if (boltcclSend(c, &b, static_cast<uint32_t>(peer), nullptr, &w.w) != BOLTCCL_SUCCESS) std::abort();
         return w;
     }
     CWork recv(std::uint8_t *p, std::size_t n, std::size_t peer)
     {
-        tbcclBuffer b{};
+        boltcclBuffer b{};
         b.struct_size = sizeof(b);
-        b.memory_kind = TBCCL_MEMORY_HOST;
+        b.memory_kind = BOLTCCL_MEMORY_HOST;
         b.device_ordinal = -1;
         b.data = p;
         b.bytes = n;
         CWork w;
-        if (tbcclRecv(c, &b, static_cast<uint32_t>(peer), nullptr, &w.w) != TBCCL_SUCCESS) std::abort();
+        if (boltcclRecv(c, &b, static_cast<uint32_t>(peer), nullptr, &w.w) != BOLTCCL_SUCCESS) std::abort();
         return w;
     }
     static void wait(CWork &w)
     {
-        tbcclResult_t op;
-        tbcclWorkWait(w.w, &op);
-        tbcclWorkDestroy(w.w);
+        boltcclResult_t op;
+        boltcclWorkWait(w.w, &op);
+        boltcclWorkDestroy(w.w);
         w.w = nullptr;
     }
-    void abort() { tbcclCommAbort(c, "bench done"); }
+    void abort() { boltcclCommAbort(c, "bench done"); }
 };
 
 void run_c(const char *which, std::size_t world, int iters)
 {
-    tbcclUniqueId id;
-    tbcclGetUniqueId(&id);
-    std::vector<tbcclEndpointBlob> blobs(world);
-    std::vector<tbcclComm_t> comms(world, nullptr);
+    boltcclUniqueId id;
+    boltcclGetUniqueId(&id);
+    std::vector<boltcclEndpointBlob> blobs(world);
+    std::vector<boltcclComm_t> comms(world, nullptr);
     Latch published(world);
     Gate gate(world == 2 ? 2 : 3);
     std::vector<std::vector<double>> out(world);
     std::vector<std::thread> threads;
     for (std::size_t r = 0; r < world; ++r)
         threads.emplace_back([&, r] {
-            tbcclBootstrap_t bs = nullptr;
-            if (tbcclBootstrapBegin(static_cast<uint32_t>(r), static_cast<uint32_t>(world), &id, nullptr, &bs) != TBCCL_SUCCESS) std::abort();
-            blobs[r] = tbcclEndpointBlob{};
-            blobs[r].struct_size = sizeof(tbcclEndpointBlob);
-            tbcclBootstrapGetEndpoint(bs, &blobs[r]);
+            boltcclBootstrap_t bs = nullptr;
+            if (boltcclBootstrapBegin(static_cast<uint32_t>(r), static_cast<uint32_t>(world), &id, nullptr, &bs) != BOLTCCL_SUCCESS) std::abort();
+            blobs[r] = boltcclEndpointBlob{};
+            blobs[r].struct_size = sizeof(boltcclEndpointBlob);
+            boltcclBootstrapGetEndpoint(bs, &blobs[r]);
             published.arrive_and_wait();
-            if (tbcclBootstrapComplete(bs, blobs.data(), static_cast<uint32_t>(world), &comms[r]) != TBCCL_SUCCESS) std::abort();
-            tbcclBootstrapDestroy(bs);
+            if (boltcclBootstrapComplete(bs, blobs.data(), static_cast<uint32_t>(world), &comms[r]) != BOLTCCL_SUCCESS) std::abort();
+            boltcclBootstrapDestroy(bs);
             CApi api{comms[r]};
             scenario_body<CApi, void>(which, r, world, api, iters, gate, out[r]);
         });
     for (auto &t : threads) t.join();
     report("c", which, out[0]);
-    for (auto c : comms) tbcclCommDestroy(c);
+    for (auto c : comms) boltcclCommDestroy(c);
 }
 #endif
 } // namespace
@@ -264,12 +264,12 @@ int main(int argc, char **argv)
     {
         if (only != nullptr && std::string(only) != which) continue;
         run_cpp(which, 2, iters);
-#ifndef TBCCL_BENCH_BASELINE
+#ifndef BOLTCCL_BENCH_BASELINE
         run_c(which, 2, iters);
 #endif
     }
     if (only != nullptr) return 0;
-#ifndef TBCCL_BENCH_BASELINE
+#ifndef BOLTCCL_BENCH_BASELINE
     run_cpp("deep", 2, iters);
     run_c("deep", 2, iters);
     run_cpp("stalled", 3, std::min(iters, 500));

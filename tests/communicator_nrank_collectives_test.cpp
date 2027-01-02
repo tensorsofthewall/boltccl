@@ -5,9 +5,9 @@
 
 #include "mesh_test_support.hpp"
 
-#include <tbccl/collectives.hpp>
-#include <tbccl/tcp.hpp>
-#include <tbccl/tcp_world.hpp>
+#include <boltccl/collectives.hpp>
+#include <boltccl/tcp.hpp>
+#include <boltccl/tcp_world.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -18,10 +18,10 @@
 #include <random>
 
 using namespace mesh_test;
-using tbccl::BufferView;
-using tbccl::DataType;
-using tbccl::MemoryKind;
-using tbccl::ReduceOp;
+using boltccl::BufferView;
+using boltccl::DataType;
+using boltccl::MemoryKind;
+using boltccl::ReduceOp;
 
 namespace
 {
@@ -30,7 +30,7 @@ namespace
 
     BufferView view(void *p, std::size_t bytes, MemoryKind kind = MemoryKind::Host) { return BufferView{kind, p, bytes, 0}; }
 
-    void wait_ok(tbccl::Work w, const std::string &what)
+    void wait_ok(boltccl::Work w, const std::string &what)
     {
         w.wait();
         expect(!w.has_error(), what + " failed: " + w.error());
@@ -48,7 +48,7 @@ namespace
     void test_barrier(std::size_t world)
     {
         std::atomic<int> entered{0}, leaving_early{0};
-        run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             for (int round = 0; round < 10; ++round)
             {
                 std::this_thread::sleep_for(std::chrono::milliseconds(3 * (rank + 1)));
@@ -71,7 +71,7 @@ namespace
         {
             for (std::size_t root = 0; root < world; ++root)
             {
-                run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+                run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
                     auto buf = rank == root ? bytes_of(root + 1, bytes) : std::vector<std::uint8_t>(bytes, 0xEE);
                     wait_ok(comm.broadcast(view(buf.data(), buf.size()), root), "broadcast");
                     expect(buf == bytes_of(root + 1, bytes), "broadcast payload on rank " + std::to_string(rank) + " root " + std::to_string(root) + " bytes " + std::to_string(bytes));
@@ -89,7 +89,7 @@ namespace
         {
             for (bool aliased : {false, true})
             {
-                run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+                run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
                     auto input = bytes_of(rank + 10, bytes);
                     std::vector<std::vector<std::uint8_t>> out(world, std::vector<std::uint8_t>(bytes, 0xEE));
                     if (aliased) out[rank] = input; // outputs[rank] is the same memory as the input
@@ -149,7 +149,7 @@ namespace
 
     template <typename T> void all_reduce_case(std::size_t world, std::size_t count, bool in_place, std::uint32_t seed)
     {
-        run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             auto mine = values<T>(rank, count, seed);
             std::vector<T> result(count, T{});
             const std::size_t bytes = count * sizeof(T);
@@ -166,7 +166,7 @@ namespace
             }
             const auto want = expected_sum<T>(world, count, seed);
             expect(count == 0 || std::memcmp(result.data(), want.data(), bytes) == 0,
-                   std::string("all_reduce bits differ from the rank-ordered fold: dtype=") + tbccl::datatype_label(dtype_of<T>()) + " count=" + std::to_string(count) +
+                   std::string("all_reduce bits differ from the rank-ordered fold: dtype=") + boltccl::datatype_label(dtype_of<T>()) + " count=" + std::to_string(count) +
                        " world=" + std::to_string(world) + (in_place ? " in-place" : " out-of-place") + " rank=" + std::to_string(rank));
         });
     }
@@ -196,7 +196,7 @@ namespace
         {
             for (auto dt : {DataType::Float16, DataType::BFloat16})
             {
-                run_world(world, [&](std::size_t, tbccl::Communicator &comm) {
+                run_world(world, [&](std::size_t, boltccl::Communicator &comm) {
                     std::vector<std::uint16_t> half(64, 0x3c00);
                     // Every rank makes the same refused call. A slower one may find the communicator already aborted by a faster one.
                     std::string error;
@@ -208,16 +208,16 @@ namespace
                     {
                         error = e.what();
                     }
-                    expect(!error.empty(), std::string("all_reduce ") + tbccl::datatype_label(dt) + " across " + std::to_string(world) + " ranks is rejected explicitly");
+                    expect(!error.empty(), std::string("all_reduce ") + boltccl::datatype_label(dt) + " across " + std::to_string(world) + " ranks is rejected explicitly");
                     expect(comm.failed(), "a rejected collective aborts the communicator");
                     // A rank that refused the call itself names the reason; one that a peer aborted first may only see the connection end.
-                    if (has(error, tbccl::datatype_label(dt))) expect(has(error, "N>2 reduction semantics are not defined") && has(comm.abort_reason(), "all_reduce rejected"), "the refusal names the reason: " + error);
+                    if (has(error, boltccl::datatype_label(dt))) expect(has(error, "N>2 reduction semantics are not defined") && has(comm.abort_reason(), "all_reduce rejected"), "the refusal names the reason: " + error);
                 });
             }
         }
         // The two-operand semantics of the low-precision
         // datatype work are untouched.
-        run_world(2, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(2, [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::uint16_t> half(8, rank == 0 ? 0x3c00 : 0x4000); // 1.0 + 2.0
             wait_ok(comm.all_reduce(view(half.data(), 16), view(half.data(), 16), 8, DataType::Float16, ReduceOp::Sum), "N=2 Float16");
             expect(half[0] == 0x4200, "1.0 + 2.0 == 3.0 in half precision at N=2");
@@ -228,11 +228,11 @@ namespace
     // Many collectives of different kinds posted back to back without waiting: the executor runs them in posting order on every rank.
     void test_queued_sequence(std::size_t world)
     {
-        run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             const std::size_t n = 1000;
             std::vector<std::vector<std::int32_t>> sums(6, std::vector<std::int32_t>(n));
             std::vector<std::vector<std::uint8_t>> bcast(6);
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             for (int i = 0; i < 6; ++i)
             {
                 works.push_back(comm.barrier());
@@ -261,7 +261,7 @@ namespace
     void test_int8_on_metal_shared_rank()
     {
         // MetalShared shares the host reductions, so a mixed Host / MetalShared group sums every type the host does.
-        run_world(3, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(3, [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::int8_t> data(64, static_cast<std::int8_t>(rank + 1));
             const BufferView v = view(data.data(), 64, rank == 2 ? MemoryKind::MetalShared : MemoryKind::Host);
             wait_ok(comm.all_reduce(v, v, 64, DataType::Int8, ReduceOp::Sum), "Int8 all_reduce with a MetalShared rank");
@@ -274,10 +274,10 @@ namespace
 
     // Runs `body` on every rank, which returns the Work (or throws). Every rank must end with a mismatch error, promptly, and a poisoned communicator.
     void expect_mismatch(std::size_t world, const std::string &label, const std::string &needle,
-                         const std::function<tbccl::Work(std::size_t, tbccl::Communicator &)> &body)
+                         const std::function<boltccl::Work(std::size_t, boltccl::Communicator &)> &body)
     {
         const auto start = std::chrono::steady_clock::now();
-        run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             auto w = body(rank, comm);
             w.wait();
             expect(w.has_error() && has(w.error(), "protocol_mismatch") && has(w.error(), needle),
@@ -301,30 +301,30 @@ namespace
     void test_mismatches(std::size_t world)
     {
         std::vector<std::int32_t> scratch(1024, 1);
-        expect_mismatch(world, "wrong collective kind", "called", [&](std::size_t rank, tbccl::Communicator &comm) {
+        expect_mismatch(world, "wrong collective kind", "called", [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::int32_t> v(64, 1);
             // rank 1 calls broadcast while everyone else calls all_reduce
             if (rank == 1) return comm.broadcast(view(v.data(), 256), 0);
             return comm.all_reduce(view(v.data(), 256), view(v.data(), 256), 64, DataType::Int32, ReduceOp::Sum);
         });
-        expect_mismatch(world, "wrong root", "root differs", [&](std::size_t rank, tbccl::Communicator &comm) {
+        expect_mismatch(world, "wrong root", "root differs", [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::uint8_t> v(100, 1);
             return comm.broadcast(view(v.data(), 100), rank == world - 1 ? 1 : 0);
         });
-        expect_mismatch(world, "wrong element count", "element count differs", [&](std::size_t rank, tbccl::Communicator &comm) {
+        expect_mismatch(world, "wrong element count", "element count differs", [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::int32_t> v(64, 1);
             const std::size_t count = rank == 2 ? 32 : 64; // the buffer is big enough for either
             return comm.all_reduce(view(v.data(), 256), view(v.data(), 256), count, DataType::Int32, ReduceOp::Sum);
         });
-        expect_mismatch(world, "wrong dtype", "dtype differs", [&](std::size_t rank, tbccl::Communicator &comm) {
+        expect_mismatch(world, "wrong dtype", "dtype differs", [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::int32_t> v(64, 1);
             return comm.all_reduce(view(v.data(), 256), view(v.data(), 256), 64, rank == 1 ? DataType::Float32 : DataType::Int32, ReduceOp::Sum); // same size, different type
         });
-        expect_mismatch(world, "wrong broadcast byte count", "byte count differs", [&](std::size_t rank, tbccl::Communicator &comm) {
+        expect_mismatch(world, "wrong broadcast byte count", "byte count differs", [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::uint8_t> v(100, 1);
             return comm.broadcast(view(v.data(), rank == 2 ? 50 : 100), 0);
         });
-        expect_mismatch(world, "wrong all_gather byte count", "byte count differs", [&](std::size_t rank, tbccl::Communicator &comm) {
+        expect_mismatch(world, "wrong all_gather byte count", "byte count differs", [&](std::size_t rank, boltccl::Communicator &comm) {
             const std::size_t n = rank == 1 ? 8 : 16;
             std::vector<std::uint8_t> in(n, 1);
             std::vector<std::vector<std::uint8_t>> out(world, std::vector<std::uint8_t>(n));
@@ -338,11 +338,11 @@ namespace
 
     std::vector<std::uint16_t> free_ports(std::size_t n)
     {
-        std::vector<std::unique_ptr<tbccl::Listener>> hold;
+        std::vector<std::unique_ptr<boltccl::Listener>> hold;
         std::vector<std::uint16_t> ports;
         for (std::size_t i = 0; i < n; ++i)
         {
-            hold.push_back(tbccl::tcp_listen("127.0.0.1", 0, {}));
+            hold.push_back(boltccl::tcp_listen("127.0.0.1", 0, {}));
             ports.push_back(hold.back()->local_port());
         }
         return ports;
@@ -363,18 +363,18 @@ namespace
                 threads.emplace_back([&, r] {
                     try
                     {
-                        tbccl::TcpWorldOptions o;
+                        boltccl::TcpWorldOptions o;
                         o.rank = r;
                         for (auto p : ports) o.peers.push_back({"127.0.0.1", p});
-                        auto w = tbccl::create_tcp_world(o);
+                        auto w = boltccl::create_tcp_world(o);
                         auto mine = values<std::int32_t>(r, count, 9);
                         world_sum[r].resize(count);
-                        tbccl::all_reduce(*w, mine.data(), world_sum[r].data(), count, DataType::Int32, ReduceOp::Sum);
+                        boltccl::all_reduce(*w, mine.data(), world_sum[r].data(), count, DataType::Int32, ReduceOp::Sum);
                         world_gather[r].resize(count * world);
-                        tbccl::all_gather(*w, mine.data(), world_gather[r].data(), count * 4);
+                        boltccl::all_gather(*w, mine.data(), world_gather[r].data(), count * 4);
                         world_bcast[r] = r == world - 1 ? bytes_of(3, 4096) : std::vector<std::uint8_t>(4096, 0);
-                        tbccl::broadcast(*w, world_bcast[r].data(), 4096, world - 1);
-                        tbccl::barrier(*w);
+                        boltccl::broadcast(*w, world_bcast[r].data(), 4096, world - 1);
+                        boltccl::barrier(*w);
                     }
                     catch (const std::exception &e)
                     {
@@ -385,7 +385,7 @@ namespace
             for (auto &t : threads) t.join();
             for (std::size_t r = 0; r < world; ++r) expect(errors[r].empty(), "World oracle failed on rank " + std::to_string(r) + ": " + errors[r]);
         }
-        run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             auto mine = values<std::int32_t>(rank, count, 9);
             auto sum = mine;
             wait_ok(comm.all_reduce(view(sum.data(), count * 4), view(sum.data(), count * 4), count, DataType::Int32, ReduceOp::Sum), "all_reduce");
@@ -413,10 +413,10 @@ int main()
     }).detach();
     // This file is the N-rank runtime REFERENCE-algorithm suite (rank-ordered fold, root fan-out): since N>2 collective-selection the default selection picks other algorithms,
     // so pin the reference.
-    setenv("TBCCL_ALLREDUCE_ALGORITHM", "reference", 1);
-    setenv("TBCCL_BROADCAST_ALGORITHM", "reference", 1);
-    setenv("TBCCL_ALLGATHER_ALGORITHM", "reference", 1);
-    setenv("TBCCL_BARRIER_ALGORITHM", "reference", 1);
+    setenv("BOLTCCL_ALLREDUCE_ALGORITHM", "reference", 1);
+    setenv("BOLTCCL_BROADCAST_ALGORITHM", "reference", 1);
+    setenv("BOLTCCL_ALLGATHER_ALGORITHM", "reference", 1);
+    setenv("BOLTCCL_BARRIER_ALGORITHM", "reference", 1);
     try
     {
         for (std::size_t world = 1; world <= 4; ++world)

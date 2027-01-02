@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
 namespace
@@ -90,4 +90,4 @@ void launch_bucket_compute(void *device_ptr, std::size_t bytes, std::uint32_t se
     check_cuda(cudaGetLastError(), "bucket_compute_kernel launch");
 }
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

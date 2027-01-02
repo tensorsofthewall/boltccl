@@ -16,7 +16,7 @@ curl -LO https://raw.githubusercontent.com/tensorsofthewall/boltccl/main/tools/c
 .venv/bin/python clean_install_smoke.py
 ```
 
-Expected: two lines, `rank 0: backend=tbccl result=[3.0, 30.0] OK` and the same for rank 1, and exit status 0. That is a real two-process `all_reduce` through PyTorch's `torch.distributed` and the BoltCCL runtime over loopback TCP. To see the numbers behind it, run the [benchmark harness](#measuring-it-properly) the same way.
+Expected: two lines, `rank 0: backend=boltccl result=[3.0, 30.0] OK` and the same for rank 1, and exit status 0. That is a real two-process `all_reduce` through PyTorch's `torch.distributed` and the BoltCCL runtime over loopback TCP. To see the numbers behind it, run the [benchmark harness](#measuring-it-properly) the same way.
 
 ## Which example for which question
 
@@ -24,7 +24,7 @@ Expected: two lines, `rank 0: backend=tbccl result=[3.0, 30.0] OK` and the same 
 |---|---|---|---|
 | Check an installed `torch-boltccl` works | one machine, no GPU | `tools/clean_install_smoke.py` (above) | on every change to the install tooling and weekly, on a Linux and a macOS runner |
 | Check an installed `vllm-boltccl` is wired to vLLM | one machine, vLLM installed | `tools/clean_install_vllm_check.py` (run with that environment's Python) | weekly on a macOS runner (vLLM `0.31.0+cpu`); not on Linux CI (vLLM's CUDA install is too large for a hosted runner) |
-| Check an Exo checkout has the adapter and the runtime | a clone of exo-fork | `uv run --no-sync python tools/setup_tbccl.py doctor` | weekly on a Linux and a macOS runner |
+| Check an Exo checkout has the adapter and the runtime | a clone of exo-fork | `uv run --no-sync python tools/setup_boltccl.py doctor` | weekly on a Linux and a macOS runner |
 | Run a first collective in C or C++ | a release archive | `examples/c_quickstart.c`, `examples/two_rank_threads.cpp` ([first program](first-program.md)) | in the test suite |
 | Train with DDP over BoltCCL | two processes | the `torch-boltccl` [DDP guide](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/guides/ddp.html) and `examples/ddp_train.py` | loopback in its test suite; Linux CUDA to macOS MPS over Thunderbolt 4 on a development tree |
 | Serve a model split across two hosts with vLLM | two hosts, a link, a local copy of the model | `examples/serve_pp2.sh` in `vllm-boltccl` ([guide](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/getting-started/install.html)) | Qwen3-0.6B, Linux CUDA with Mac Metal over Thunderbolt 4 (see its [validated configurations](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/project/validated-configurations.html)) |
@@ -37,7 +37,7 @@ The two-host rows are not part of any automated check. They need the hardware, t
 `tools/benchmark_allreduce.py` is a small, reproducible `all_reduce` benchmark for `torch-boltccl`. It exists so that anyone who measures BoltCCL measures it the same way and says what they measured.
 
 ```sh
-.venv/bin/python tools/benchmark_allreduce.py                  # two loopback ranks; table + tbccl-benchmark.json
+.venv/bin/python tools/benchmark_allreduce.py                  # two loopback ranks; table + boltccl-benchmark.json
 .venv/bin/python tools/benchmark_allreduce.py --backend gloo   # the same loop through gloo, for a like-for-like comparison
 ```
 

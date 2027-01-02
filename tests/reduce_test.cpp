@@ -1,5 +1,5 @@
-#include <tbccl/collectives.hpp>
-#include <tbccl/tcp_world.hpp>
+#include <boltccl/collectives.hpp>
+#include <boltccl/tcp_world.hpp>
 
 #include <algorithm>
 #include <array>
@@ -53,11 +53,11 @@ namespace
         }
     }
 
-    std::vector<tbccl::PeerEndpoint> make_local_peers(
+    std::vector<boltccl::PeerEndpoint> make_local_peers(
         std::uint16_t base_port,
         std::size_t count)
     {
-        std::vector<tbccl::PeerEndpoint> peers;
+        std::vector<boltccl::PeerEndpoint> peers;
 
         for (std::size_t i = 0; i < count; ++i)
         {
@@ -69,12 +69,12 @@ namespace
         return peers;
     }
 
-    tbccl::TcpWorldOptions make_options(
+    boltccl::TcpWorldOptions make_options(
         std::size_t rank,
-        const std::vector<tbccl::PeerEndpoint> &peers,
+        const std::vector<boltccl::PeerEndpoint> &peers,
         int timeout_ms = 5000)
     {
-        tbccl::TcpWorldOptions options;
+        boltccl::TcpWorldOptions options;
 
         options.rank = rank;
         options.peers = peers;
@@ -84,13 +84,13 @@ namespace
     }
 
     void run_rank(
-        const tbccl::TcpWorldOptions &options,
-        const std::function<void(tbccl::World &)> &body,
+        const boltccl::TcpWorldOptions &options,
+        const std::function<void(boltccl::World &)> &body,
         std::exception_ptr &out_exception)
     {
         try
         {
-            auto world = tbccl::create_tcp_world(options);
+            auto world = boltccl::create_tcp_world(options);
             body(*world);
         }
         catch (...)
@@ -160,7 +160,7 @@ namespace
     // called. Used only to test that reduce()'s argument validation
     // happens before any communication is attempted, without stranding
     // real peer ranks (see test_null_root_recv_buffer below and )
-    class FailingWorld : public tbccl::World
+    class FailingWorld : public boltccl::World
     {
     public:
         FailingWorld(std::size_t rank, std::size_t size)
@@ -194,11 +194,11 @@ namespace
     // per case.
     template <typename T>
     void run_reduce_cases(
-        const std::vector<tbccl::PeerEndpoint> &peers,
+        const std::vector<boltccl::PeerEndpoint> &peers,
         const std::vector<std::vector<T>> &per_rank_values,
-        tbccl::DataType datatype,
+        boltccl::DataType datatype,
         const std::vector<
-            std::tuple<tbccl::ReduceOp, std::size_t, std::vector<T>>> &cases)
+            std::tuple<boltccl::ReduceOp, std::size_t, std::vector<T>>> &cases)
     {
         const std::size_t size = per_rank_values.size();
 
@@ -210,7 +210,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank, &per_rank_values, datatype, &cases](tbccl::World &world)
+                [rank, &per_rank_values, datatype, &cases](boltccl::World &world)
                 {
                     const auto &send = per_rank_values[rank];
 
@@ -222,7 +222,7 @@ namespace
 
                         std::vector<T> recv(rank == root ? expected.size() : 0);
 
-                        tbccl::reduce(
+                        boltccl::reduce(
                             world,
                             send.data(),
                             rank == root ? recv.data() : nullptr,
@@ -255,15 +255,15 @@ namespace
     void test_single_rank()
     {
         auto peers = make_local_peers(kSingleRankBase, 1);
-        auto world = tbccl::create_tcp_world(make_options(0, peers));
+        auto world = boltccl::create_tcp_world(make_options(0, peers));
 
         {
             const std::vector<std::int32_t> send = {1, -2, 3, 0};
             std::vector<std::int32_t> recv(send.size(), 0);
 
-            tbccl::reduce(
+            boltccl::reduce(
                 *world, send.data(), recv.data(), send.size(),
-                tbccl::DataType::Int32, tbccl::ReduceOp::Sum, 0);
+                boltccl::DataType::Int32, boltccl::ReduceOp::Sum, 0);
 
             expect(recv == send, "single-rank Int32 reduce should equal input");
         }
@@ -272,9 +272,9 @@ namespace
             const std::vector<float> send = {1.5f, -2.25f, 3.0f};
             std::vector<float> recv(send.size(), 0.0f);
 
-            tbccl::reduce(
+            boltccl::reduce(
                 *world, send.data(), recv.data(), send.size(),
-                tbccl::DataType::Float32, tbccl::ReduceOp::Min, 0);
+                boltccl::DataType::Float32, boltccl::ReduceOp::Min, 0);
 
             expect(recv == send, "single-rank Float32 reduce should equal input");
         }
@@ -295,8 +295,8 @@ namespace
             {1, 2, 3}, {4, 5, 6}, {7, 8, 9}};
 
         run_reduce_cases<std::int32_t>(
-            peers, values, tbccl::DataType::Int32,
-            {{tbccl::ReduceOp::Sum, 0, {12, 15, 18}}});
+            peers, values, boltccl::DataType::Int32,
+            {{boltccl::ReduceOp::Sum, 0, {12, 15, 18}}});
 
         std::cout << "[PASS] test_int32_sum\n";
     }
@@ -315,8 +315,8 @@ namespace
             {10, 20}, {30, 40}, {50, 60}};
 
         run_reduce_cases<std::int32_t>(
-            peers, values, tbccl::DataType::Int32,
-            {{tbccl::ReduceOp::Sum, kRoot, {90, 120}}});
+            peers, values, boltccl::DataType::Int32,
+            {{boltccl::ReduceOp::Sum, kRoot, {90, 120}}});
 
         std::cout << "[PASS] test_arbitrary_root\n";
     }
@@ -333,7 +333,7 @@ namespace
 
         std::vector<std::vector<std::int32_t>> values(kSize);
         std::vector<std::tuple<
-            tbccl::ReduceOp, std::size_t, std::vector<std::int32_t>>>
+            boltccl::ReduceOp, std::size_t, std::vector<std::int32_t>>>
             cases;
 
         std::int32_t expected0 = 0;
@@ -352,11 +352,11 @@ namespace
         for (std::size_t root = 0; root < kSize; ++root)
         {
             cases.push_back(
-                {tbccl::ReduceOp::Sum, root, {expected0, expected1}});
+                {boltccl::ReduceOp::Sum, root, {expected0, expected1}});
         }
 
         run_reduce_cases<std::int32_t>(
-            peers, values, tbccl::DataType::Int32, cases);
+            peers, values, boltccl::DataType::Int32, cases);
 
         std::cout << "[PASS] test_every_root\n";
     }
@@ -382,23 +382,23 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     const std::array<double, kSize> values0 = {1.0, 2.0, 3.0};
                     const std::array<double, kSize> values1 = {5.0, 4.0, 3.0};
 
                     struct Case
                     {
-                        tbccl::ReduceOp op;
+                        boltccl::ReduceOp op;
                         double expected0;
                         double expected1;
                     };
 
                     const std::array<Case, 4> cases = {{
-                        {tbccl::ReduceOp::Sum, 6.0, 12.0},
-                        {tbccl::ReduceOp::Product, 6.0, 60.0},
-                        {tbccl::ReduceOp::Min, 1.0, 3.0},
-                        {tbccl::ReduceOp::Max, 3.0, 5.0},
+                        {boltccl::ReduceOp::Sum, 6.0, 12.0},
+                        {boltccl::ReduceOp::Product, 6.0, 60.0},
+                        {boltccl::ReduceOp::Min, 1.0, 3.0},
+                        {boltccl::ReduceOp::Max, 3.0, 5.0},
                     }};
 
                     for (const auto &c : cases)
@@ -409,10 +409,10 @@ namespace
                                 static_cast<std::int32_t>(values1[rank])};
                             std::vector<std::int32_t> recv(2, 0);
 
-                            tbccl::reduce(
+                            boltccl::reduce(
                                 world, send.data(),
                                 rank == kRoot ? recv.data() : nullptr,
-                                send.size(), tbccl::DataType::Int32, c.op,
+                                send.size(), boltccl::DataType::Int32, c.op,
                                 kRoot);
 
                             if (rank == kRoot)
@@ -434,10 +434,10 @@ namespace
                                 static_cast<std::int64_t>(values1[rank])};
                             std::vector<std::int64_t> recv(2, 0);
 
-                            tbccl::reduce(
+                            boltccl::reduce(
                                 world, send.data(),
                                 rank == kRoot ? recv.data() : nullptr,
-                                send.size(), tbccl::DataType::Int64, c.op,
+                                send.size(), boltccl::DataType::Int64, c.op,
                                 kRoot);
 
                             if (rank == kRoot)
@@ -459,10 +459,10 @@ namespace
                                 static_cast<float>(values1[rank])};
                             std::vector<float> recv(2, 0.0f);
 
-                            tbccl::reduce(
+                            boltccl::reduce(
                                 world, send.data(),
                                 rank == kRoot ? recv.data() : nullptr,
-                                send.size(), tbccl::DataType::Float32, c.op,
+                                send.size(), boltccl::DataType::Float32, c.op,
                                 kRoot);
 
                             if (rank == kRoot)
@@ -480,10 +480,10 @@ namespace
                                 values0[rank], values1[rank]};
                             std::vector<double> recv(2, 0.0);
 
-                            tbccl::reduce(
+                            boltccl::reduce(
                                 world, send.data(),
                                 rank == kRoot ? recv.data() : nullptr,
-                                send.size(), tbccl::DataType::Float64, c.op,
+                                send.size(), boltccl::DataType::Float64, c.op,
                                 kRoot);
 
                             if (rank == kRoot)
@@ -517,11 +517,11 @@ namespace
             {-5, 2}, {3, -4}, {-1, 9}};
 
         run_reduce_cases<std::int32_t>(
-            peers, values, tbccl::DataType::Int32,
+            peers, values, boltccl::DataType::Int32,
             {
-                {tbccl::ReduceOp::Sum, 0, {-3, 7}},
-                {tbccl::ReduceOp::Min, 0, {-5, -4}},
-                {tbccl::ReduceOp::Max, 0, {3, 9}},
+                {boltccl::ReduceOp::Sum, 0, {-3, 7}},
+                {boltccl::ReduceOp::Min, 0, {-5, -4}},
+                {boltccl::ReduceOp::Max, 0, {3, 9}},
             });
 
         std::cout << "[PASS] test_negative_values\n";
@@ -541,12 +541,12 @@ namespace
                 {0.5f}, {1.25f}, {-2.0f}};
 
             run_reduce_cases<float>(
-                peers, values, tbccl::DataType::Float32,
+                peers, values, boltccl::DataType::Float32,
                 {
-                    {tbccl::ReduceOp::Sum, 0, {-0.25f}},
-                    {tbccl::ReduceOp::Product, 0, {-1.25f}},
-                    {tbccl::ReduceOp::Min, 0, {-2.0f}},
-                    {tbccl::ReduceOp::Max, 0, {1.25f}},
+                    {boltccl::ReduceOp::Sum, 0, {-0.25f}},
+                    {boltccl::ReduceOp::Product, 0, {-1.25f}},
+                    {boltccl::ReduceOp::Min, 0, {-2.0f}},
+                    {boltccl::ReduceOp::Max, 0, {1.25f}},
                 });
         }
 
@@ -556,12 +556,12 @@ namespace
                 {0.5}, {1.25}, {-2.0}};
 
             run_reduce_cases<double>(
-                peers, values, tbccl::DataType::Float64,
+                peers, values, boltccl::DataType::Float64,
                 {
-                    {tbccl::ReduceOp::Sum, 0, {-0.25}},
-                    {tbccl::ReduceOp::Product, 0, {-1.25}},
-                    {tbccl::ReduceOp::Min, 0, {-2.0}},
-                    {tbccl::ReduceOp::Max, 0, {1.25}},
+                    {boltccl::ReduceOp::Sum, 0, {-0.25}},
+                    {boltccl::ReduceOp::Product, 0, {-1.25}},
+                    {boltccl::ReduceOp::Min, 0, {-2.0}},
+                    {boltccl::ReduceOp::Max, 0, {1.25}},
                 });
         }
 
@@ -586,15 +586,15 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [](tbccl::World &world)
+                [](boltccl::World &world)
                 {
-                    tbccl::reduce(
+                    boltccl::reduce(
                         world, nullptr, nullptr, 0,
-                        tbccl::DataType::Float32, tbccl::ReduceOp::Sum, 0);
+                        boltccl::DataType::Float32, boltccl::ReduceOp::Sum, 0);
 
-                    tbccl::reduce(
+                    boltccl::reduce(
                         world, nullptr, nullptr, 0,
-                        tbccl::DataType::Int64, tbccl::ReduceOp::Max, 2);
+                        boltccl::DataType::Int64, boltccl::ReduceOp::Max, 2);
                 },
                 std::ref(errors[rank]));
         }
@@ -623,16 +623,16 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [](tbccl::World &world)
+                [](boltccl::World &world)
                 {
                     std::int32_t recv = 0;
                     bool threw = false;
 
                     try
                     {
-                        tbccl::reduce(
+                        boltccl::reduce(
                             world, nullptr, &recv, 4,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum, 0);
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum, 0);
                     }
                     catch (const std::exception &error)
                     {
@@ -677,9 +677,9 @@ namespace
 
         try
         {
-            tbccl::reduce(
+            boltccl::reduce(
                 world, send.data(), nullptr, send.size(),
-                tbccl::DataType::Int32, tbccl::ReduceOp::Sum, 0);
+                boltccl::DataType::Int32, boltccl::ReduceOp::Sum, 0);
         }
         catch (const std::exception &error)
         {
@@ -719,14 +719,14 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     const std::int32_t send = static_cast<std::int32_t>(rank) + 1;
                     std::int32_t recv = 0;
 
-                    tbccl::reduce(
+                    boltccl::reduce(
                         world, &send, rank == kRoot ? &recv : nullptr,
-                        1, tbccl::DataType::Int32, tbccl::ReduceOp::Sum,
+                        1, boltccl::DataType::Int32, boltccl::ReduceOp::Sum,
                         kRoot);
 
                     if (rank == kRoot)
@@ -760,7 +760,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [](tbccl::World &world)
+                [](boltccl::World &world)
                 {
                     std::int32_t send = 1;
                     std::int32_t recv = 0;
@@ -768,9 +768,9 @@ namespace
 
                     try
                     {
-                        tbccl::reduce(
+                        boltccl::reduce(
                             world, &send, &recv, 1,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum, 3);
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum, 3);
                     }
                     catch (const std::exception &error)
                     {
@@ -817,7 +817,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers, /*timeout_ms=*/10000),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     std::vector<float> send(kCount);
 
@@ -828,10 +828,10 @@ namespace
 
                     std::vector<float> recv(rank == 0 ? kCount : 0);
 
-                    tbccl::reduce(
+                    boltccl::reduce(
                         world, send.data(),
                         rank == 0 ? recv.data() : nullptr, kCount,
-                        tbccl::DataType::Float32, tbccl::ReduceOp::Sum, 0);
+                        boltccl::DataType::Float32, boltccl::ReduceOp::Sum, 0);
 
                     if (rank == 0)
                     {
@@ -881,7 +881,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     std::vector<std::int64_t> send(kCount);
 
@@ -894,10 +894,10 @@ namespace
 
                     std::vector<std::int64_t> recv(rank == kRoot ? kCount : 0);
 
-                    tbccl::reduce(
+                    boltccl::reduce(
                         world, send.data(),
                         rank == kRoot ? recv.data() : nullptr, kCount,
-                        tbccl::DataType::Int64, tbccl::ReduceOp::Sum, kRoot);
+                        boltccl::DataType::Int64, boltccl::ReduceOp::Sum, kRoot);
 
                     if (rank == kRoot)
                     {
@@ -947,23 +947,23 @@ namespace
         std::vector<std::exception_ptr> errors(kSize);
         std::vector<std::thread> threads;
 
-        const std::array<tbccl::ReduceOp, 4> ops = {
-            tbccl::ReduceOp::Sum, tbccl::ReduceOp::Min, tbccl::ReduceOp::Max,
-            tbccl::ReduceOp::Product};
+        const std::array<boltccl::ReduceOp, 4> ops = {
+            boltccl::ReduceOp::Sum, boltccl::ReduceOp::Min, boltccl::ReduceOp::Max,
+            boltccl::ReduceOp::Product};
 
         for (std::size_t rank = 0; rank < kSize; ++rank)
         {
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank, &ops](tbccl::World &world)
+                [rank, &ops](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < kIterations;
                          ++iteration)
                     {
                         const std::size_t root =
                             static_cast<std::size_t>(iteration) % kSize;
-                        const tbccl::ReduceOp op =
+                        const boltccl::ReduceOp op =
                             ops[static_cast<std::size_t>(iteration) %
                                 ops.size()];
 
@@ -981,10 +981,10 @@ namespace
                         std::vector<std::int32_t> recv(
                             rank == root ? kCount : 0);
 
-                        tbccl::reduce(
+                        boltccl::reduce(
                             world, send.data(),
                             rank == root ? recv.data() : nullptr, kCount,
-                            tbccl::DataType::Int32, op, root);
+                            boltccl::DataType::Int32, op, root);
 
                         if (rank == root)
                         {
@@ -1012,16 +1012,16 @@ namespace
 
                                     switch (op)
                                     {
-                                    case tbccl::ReduceOp::Sum:
+                                    case boltccl::ReduceOp::Sum:
                                         acc += v;
                                         break;
-                                    case tbccl::ReduceOp::Product:
+                                    case boltccl::ReduceOp::Product:
                                         acc *= v;
                                         break;
-                                    case tbccl::ReduceOp::Min:
+                                    case boltccl::ReduceOp::Min:
                                         acc = std::min(acc, v);
                                         break;
-                                    case tbccl::ReduceOp::Max:
+                                    case boltccl::ReduceOp::Max:
                                         acc = std::max(acc, v);
                                         break;
                                     }
@@ -1069,7 +1069,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < kIterations;
                          ++iteration)
@@ -1081,12 +1081,12 @@ namespace
                             static_cast<std::int32_t>(rank) + 1;
                         std::int32_t recv = 0;
 
-                        tbccl::reduce(
+                        boltccl::reduce(
                             world, &send, rank == root ? &recv : nullptr, 1,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum,
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum,
                             root);
 
-                        tbccl::barrier(world);
+                        boltccl::barrier(world);
 
                         if (rank == root)
                         {
@@ -1127,7 +1127,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < kIterations;
                          ++iteration)
@@ -1135,15 +1135,15 @@ namespace
                         const std::size_t root =
                             static_cast<std::size_t>(iteration) % kSize;
 
-                        tbccl::barrier(world);
+                        boltccl::barrier(world);
 
                         const std::int32_t send =
                             static_cast<std::int32_t>(rank) + 1;
                         std::int32_t recv = 0;
 
-                        tbccl::reduce(
+                        boltccl::reduce(
                             world, &send, rank == root ? &recv : nullptr, 1,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum,
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum,
                             root);
 
                         if (rank == root)
@@ -1190,7 +1190,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < kIterations;
                          ++iteration)
@@ -1207,7 +1207,7 @@ namespace
                                 ? pattern
                                 : deterministic_buffer(16, 0xEEEEu);
 
-                        tbccl::broadcast(
+                        boltccl::broadcast(
                             world, bcast_buffer.data(), bcast_buffer.size(),
                             broadcast_root);
 
@@ -1222,10 +1222,10 @@ namespace
                             static_cast<std::int32_t>(rank) + 1;
                         std::int32_t recv = 0;
 
-                        tbccl::reduce(
+                        boltccl::reduce(
                             world, &send,
                             rank == reduce_root ? &recv : nullptr, 1,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum,
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum,
                             reduce_root);
 
                         if (rank == reduce_root)
@@ -1272,7 +1272,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < kIterations;
                          ++iteration)
@@ -1285,7 +1285,7 @@ namespace
                             0xFF);
                         std::vector<std::uint8_t> recv_ag(kSize, 0);
 
-                        tbccl::all_gather(world, &send_ag, recv_ag.data(), 1);
+                        boltccl::all_gather(world, &send_ag, recv_ag.data(), 1);
 
                         for (std::size_t r = 0; r < kSize; ++r)
                         {
@@ -1306,10 +1306,10 @@ namespace
                             static_cast<std::int32_t>(rank) + 1;
                         std::int32_t recv_r = 0;
 
-                        tbccl::reduce(
+                        boltccl::reduce(
                             world, &send_r,
                             rank == reduce_root ? &recv_r : nullptr, 1,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum,
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum,
                             reduce_root);
 
                         if (rank == reduce_root)
@@ -1351,7 +1351,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < kIterations;
                          ++iteration)
@@ -1363,10 +1363,10 @@ namespace
                             static_cast<std::int32_t>(rank) + 10;
                         std::int32_t recv_r = 0;
 
-                        tbccl::reduce(
+                        boltccl::reduce(
                             world, &send_r,
                             rank == reduce_root ? &recv_r : nullptr, 1,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum,
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum,
                             reduce_root);
 
                         if (rank == reduce_root)
@@ -1391,7 +1391,7 @@ namespace
                             0xFF);
                         std::vector<std::uint8_t> recv_ag(kSize, 0);
 
-                        tbccl::all_gather(world, &send_ag, recv_ag.data(), 1);
+                        boltccl::all_gather(world, &send_ag, recv_ag.data(), 1);
 
                         for (std::size_t r = 0; r < kSize; ++r)
                         {
@@ -1441,7 +1441,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers, /*timeout_ms=*/8000),
-                [rank, n, iterations](tbccl::World &world)
+                [rank, n, iterations](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < iterations;
                          ++iteration)
@@ -1459,10 +1459,10 @@ namespace
                         std::vector<std::int32_t> recv(
                             rank == root ? kCount : 0);
 
-                        tbccl::reduce(
+                        boltccl::reduce(
                             world, send.data(),
                             rank == root ? recv.data() : nullptr, kCount,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum,
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum,
                             root);
 
                         if (rank == root)

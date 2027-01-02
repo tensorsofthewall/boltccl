@@ -14,7 +14,7 @@
 // Header-only (all methods inline in-class), matching this being
 // benchmark/test-shared support code rather than a library target.
 
-#include <tbccl/hetero_allreduce.hpp>
+#include <boltccl/hetero_allreduce.hpp>
 
 #include <chrono>
 #include <condition_variable>
@@ -26,10 +26,10 @@
 #include <string>
 #include <thread>
 
-namespace tbccl_bench
+namespace boltccl_bench
 {
 
-// Lightweight completion handle, matching tbccl::TransferWork's shape
+// Lightweight completion handle, matching boltccl::TransferWork's shape
 // (wait()/is_completed()/has_error()/error()) -- no
 // cancellation/future semantics beyond this.
 class BucketAllReduceWork
@@ -93,17 +93,17 @@ private:
 // tensor/backend per bucket makes this trivial for the benchmark).
 struct BucketAllReduceJob
 {
-    tbccl::Transport *transport = nullptr;
-    tbccl::TensorCommWorker *worker = nullptr;
-    tbccl::AsyncMemoryBackend *recv_backend = nullptr;
-    tbccl::AsyncMemoryBackend *send_backend = nullptr;
-    tbccl::LocalReduceBackend *reduce_backend = nullptr; // non-null iff root
+    boltccl::Transport *transport = nullptr;
+    boltccl::TensorCommWorker *worker = nullptr;
+    boltccl::AsyncMemoryBackend *recv_backend = nullptr;
+    boltccl::AsyncMemoryBackend *send_backend = nullptr;
+    boltccl::LocalReduceBackend *reduce_backend = nullptr; // non-null iff root
     std::size_t rank = 0;
     std::size_t root = 0;
     std::size_t total_bytes = 0;
     std::size_t chunk_hint = 0;
     std::size_t count = 0;
-    tbccl::DataType datatype = tbccl::DataType::Float32;
+    boltccl::DataType datatype = boltccl::DataType::Float32;
     std::size_t bucket_index = 0; // diagnostic only
 };
 
@@ -234,7 +234,7 @@ private:
 
             try
             {
-                tbccl::n2_all_reduce_tensor(
+                boltccl::n2_all_reduce_tensor(
                     *item.job.transport, *item.job.worker, *item.job.recv_backend,
                     *item.job.send_backend, item.job.reduce_backend, item.job.rank,
                     item.job.root, item.job.total_bytes, item.job.chunk_hint,
@@ -267,4 +267,4 @@ private:
     bool aborted_ = false;
 };
 
-} // namespace tbccl_bench
+} // namespace boltccl_bench

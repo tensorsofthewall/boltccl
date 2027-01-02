@@ -1,5 +1,5 @@
-#include <tbccl/collectives.hpp>
-#include <tbccl/tcp_world.hpp>
+#include <boltccl/collectives.hpp>
+#include <boltccl/tcp_world.hpp>
 
 #include <chrono>
 #include <cstdint>
@@ -41,11 +41,11 @@ namespace
         }
     }
 
-    std::vector<tbccl::PeerEndpoint> make_local_peers(
+    std::vector<boltccl::PeerEndpoint> make_local_peers(
         std::uint16_t base_port,
         std::size_t count)
     {
-        std::vector<tbccl::PeerEndpoint> peers;
+        std::vector<boltccl::PeerEndpoint> peers;
 
         for (std::size_t i = 0; i < count; ++i)
         {
@@ -57,12 +57,12 @@ namespace
         return peers;
     }
 
-    tbccl::TcpWorldOptions make_options(
+    boltccl::TcpWorldOptions make_options(
         std::size_t rank,
-        const std::vector<tbccl::PeerEndpoint> &peers,
+        const std::vector<boltccl::PeerEndpoint> &peers,
         int timeout_ms = 5000)
     {
-        tbccl::TcpWorldOptions options;
+        boltccl::TcpWorldOptions options;
 
         options.rank = rank;
         options.peers = peers;
@@ -72,13 +72,13 @@ namespace
     }
 
     void run_rank(
-        const tbccl::TcpWorldOptions &options,
-        const std::function<void(tbccl::World &)> &body,
+        const boltccl::TcpWorldOptions &options,
+        const std::function<void(boltccl::World &)> &body,
         std::exception_ptr &out_exception)
     {
         try
         {
-            auto world = tbccl::create_tcp_world(options);
+            auto world = boltccl::create_tcp_world(options);
             body(*world);
         }
         catch (...)
@@ -153,12 +153,12 @@ namespace
     {
         auto peers = make_local_peers(kSingleRankBase, 1);
 
-        auto world = tbccl::create_tcp_world(make_options(0, peers));
+        auto world = boltccl::create_tcp_world(make_options(0, peers));
 
         auto buffer = deterministic_buffer(64, 0xAAu);
         const auto original = buffer;
 
-        tbccl::broadcast(*world, buffer.data(), buffer.size(), 0);
+        boltccl::broadcast(*world, buffer.data(), buffer.size(), 0);
 
         expect(buffer == original, "single-rank broadcast changed the buffer");
 
@@ -181,10 +181,10 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(0, peers),
-            [&](tbccl::World &world)
+            [&](boltccl::World &world)
             {
                 auto buffer = source;
-                tbccl::broadcast(world, buffer.data(), buffer.size(), 0);
+                boltccl::broadcast(world, buffer.data(), buffer.size(), 0);
                 expect(buffer == source, "root buffer changed");
             },
             std::ref(errors[0]));
@@ -192,10 +192,10 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(1, peers),
-            [&](tbccl::World &world)
+            [&](boltccl::World &world)
             {
                 auto buffer = deterministic_buffer(64, 0x2000u); // different pattern
-                tbccl::broadcast(world, buffer.data(), buffer.size(), 0);
+                boltccl::broadcast(world, buffer.data(), buffer.size(), 0);
                 expect(buffer == source, "non-root did not receive root's data");
             },
             std::ref(errors[1]));
@@ -225,13 +225,13 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank, &source](tbccl::World &world)
+                [rank, &source](boltccl::World &world)
                 {
                     auto buffer = (rank == kRoot)
                                       ? source
                                       : deterministic_buffer(64, 0x9999u);
 
-                    tbccl::broadcast(world, buffer.data(), buffer.size(), kRoot);
+                    boltccl::broadcast(world, buffer.data(), buffer.size(), kRoot);
 
                     expect(
                         buffer == source,
@@ -265,7 +265,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     for (std::size_t root = 0; root < kSize; ++root)
                     {
@@ -277,7 +277,7 @@ namespace
                                           ? pattern
                                           : deterministic_buffer(64, 0xDEADu);
 
-                        tbccl::broadcast(
+                        boltccl::broadcast(
                             world, buffer.data(), buffer.size(), root);
 
                         expect(
@@ -315,7 +315,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < kIterations; ++iteration)
                     {
@@ -330,7 +330,7 @@ namespace
                                           ? pattern
                                           : deterministic_buffer(64, 0xFFFFu);
 
-                        tbccl::broadcast(
+                        boltccl::broadcast(
                             world, buffer.data(), buffer.size(), root);
 
                         if (buffer != pattern)
@@ -369,10 +369,10 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [](tbccl::World &world)
+                [](boltccl::World &world)
                 {
-                    tbccl::broadcast(world, nullptr, 0, 0);
-                    tbccl::broadcast(world, nullptr, 0, 2);
+                    boltccl::broadcast(world, nullptr, 0, 0);
+                    boltccl::broadcast(world, nullptr, 0, 2);
                 },
                 std::ref(errors[rank]));
         }
@@ -402,14 +402,14 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [](tbccl::World &world)
+                [](boltccl::World &world)
                 {
                     std::uint8_t buffer = 0;
                     bool threw = false;
 
                     try
                     {
-                        tbccl::broadcast(world, &buffer, sizeof(buffer), 3);
+                        boltccl::broadcast(world, &buffer, sizeof(buffer), 3);
                     }
                     catch (const std::exception &error)
                     {
@@ -455,13 +455,13 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [](tbccl::World &world)
+                [](boltccl::World &world)
                 {
                     bool threw = false;
 
                     try
                     {
-                        tbccl::broadcast(world, nullptr, 64, 0);
+                        boltccl::broadcast(world, nullptr, 64, 0);
                     }
                     catch (const std::exception &error)
                     {
@@ -504,7 +504,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers, /*timeout_ms=*/10000),
-                [rank, &source](tbccl::World &world)
+                [rank, &source](boltccl::World &world)
                 {
                     std::vector<std::uint8_t> buffer;
 
@@ -517,7 +517,7 @@ namespace
                         buffer.assign(source.size(), 0);
                     }
 
-                    tbccl::broadcast(world, buffer.data(), buffer.size(), 0);
+                    boltccl::broadcast(world, buffer.data(), buffer.size(), 0);
 
                     expect(buffer == source, "large payload mismatch");
                 },
@@ -550,14 +550,14 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(0, peers),
-            [&](tbccl::World &world)
+            [&](boltccl::World &world)
             {
                 std::uint32_t received = 0;
                 world.recv(1, &received, sizeof(received));
                 expect(received == kPhaseAValue, "phase A: wrong value from rank 1");
 
                 auto buffer = deterministic_buffer(64, 0x9999u);
-                tbccl::broadcast(world, buffer.data(), buffer.size(), 2);
+                boltccl::broadcast(world, buffer.data(), buffer.size(), 2);
                 expect(buffer == broadcastPattern, "rank 0: wrong broadcast data");
             },
             std::ref(errors[0]));
@@ -565,13 +565,13 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(1, peers),
-            [&](tbccl::World &world)
+            [&](boltccl::World &world)
             {
                 std::uint32_t v = kPhaseAValue;
                 world.send(0, &v, sizeof(v));
 
                 auto buffer = deterministic_buffer(64, 0x9999u);
-                tbccl::broadcast(world, buffer.data(), buffer.size(), 2);
+                boltccl::broadcast(world, buffer.data(), buffer.size(), 2);
                 expect(buffer == broadcastPattern, "rank 1: wrong broadcast data");
 
                 std::uint32_t received = 0;
@@ -583,10 +583,10 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(2, peers),
-            [&](tbccl::World &world)
+            [&](boltccl::World &world)
             {
                 auto buffer = broadcastPattern;
-                tbccl::broadcast(world, buffer.data(), buffer.size(), 2);
+                boltccl::broadcast(world, buffer.data(), buffer.size(), 2);
 
                 std::uint32_t v = kPhaseBValue;
                 world.send(1, &v, sizeof(v));
@@ -620,7 +620,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < kIterations; ++iteration)
                     {
@@ -635,10 +635,10 @@ namespace
                                           ? pattern
                                           : deterministic_buffer(32, 0xAAAAu);
 
-                        tbccl::broadcast(
+                        boltccl::broadcast(
                             world, buffer.data(), buffer.size(), root);
 
-                        tbccl::barrier(world);
+                        boltccl::barrier(world);
 
                         if (buffer != pattern)
                         {
@@ -673,7 +673,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank](tbccl::World &world)
+                [rank](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < kIterations; ++iteration)
                     {
@@ -688,9 +688,9 @@ namespace
                                           ? pattern
                                           : deterministic_buffer(32, 0xBBBBu);
 
-                        tbccl::barrier(world);
+                        boltccl::barrier(world);
 
-                        tbccl::broadcast(
+                        boltccl::broadcast(
                             world, buffer.data(), buffer.size(), root);
 
                         if (buffer != pattern)
@@ -731,7 +731,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers, /*timeout_ms=*/8000),
-                [rank, n, iterations](tbccl::World &world)
+                [rank, n, iterations](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < iterations; ++iteration)
                     {
@@ -746,7 +746,7 @@ namespace
                                           ? pattern
                                           : deterministic_buffer(64, 0xCCCCu);
 
-                        tbccl::broadcast(
+                        boltccl::broadcast(
                             world, buffer.data(), buffer.size(), root);
 
                         if (buffer != pattern)

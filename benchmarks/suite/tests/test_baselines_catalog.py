@@ -52,10 +52,10 @@ class ShippedDefinitions(unittest.TestCase):
 class Parsing(unittest.TestCase):
     def test_unsupported_schema_version_is_rejected_with_the_version(self):
         doc = catalog_doc("definitions", definition())
-        doc["schema_version"] = "tbccl-bench-baseline/2"
+        doc["schema_version"] = "boltccl-bench-baseline/2"
         errors = catalog.validate_catalog(doc)
         self.assertEqual(len(errors), 1)
-        self.assertIn("tbccl-bench-baseline/2", errors[0])
+        self.assertIn("boltccl-bench-baseline/2", errors[0])
 
     def test_missing_required_field_and_unknown_field_are_reported(self):
         bad = definition()

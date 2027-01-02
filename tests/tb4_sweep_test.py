@@ -114,7 +114,7 @@ class SweepTests(unittest.TestCase):
             pid=int(pidfile.read_text())
             with self.assertRaises(ProcessLookupError): os.kill(pid,0)
             self.assertGreater(unrelated.getsockname()[1],0)
-            self.assertIn('TBCCL_WORKER ',(Path(tmp)/'rank0.stderr').read_text())
+            self.assertIn('BOLTCCL_WORKER ',(Path(tmp)/'rank0.stderr').read_text())
 
     def test_failed_peer_cleanup(self):
         with tempfile.TemporaryDirectory() as tmp:

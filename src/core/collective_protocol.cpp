@@ -6,7 +6,7 @@
 
 #include <cstring>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 const char *collective_kind_name(CollectiveKind kind) noexcept
@@ -136,4 +136,4 @@ CollectiveVerdict judge_collective(const std::vector<CollectiveDescriptor> &by_r
     return verdict;
 }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

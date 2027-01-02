@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Launch a local multi-rank TBCCL World smoke test as separate processes.
+"""Launch a local multi-rank BoltCCL World smoke test as separate processes.
 
-Each rank runs as its own OS process (tbccl_world_smoke), all talking
+Each rank runs as its own OS process (boltccl_world_smoke), all talking
 to each other over one loopback host, so multi-rank bootstrap and
 communication can be exercised without multiple physical machines.
 
 Example:
 
     python scripts/run_local_world.py \\
-        --binary ./build/tbccl_world_smoke \\
+        --binary ./build/boltccl_world_smoke \\
         --ranks 3
 """
 
@@ -22,10 +22,10 @@ import time
 
 def build_arg_parser():
     parser = argparse.ArgumentParser(
-        description="Launch a local multi-rank TBCCL World smoke test."
+        description="Launch a local multi-rank BoltCCL World smoke test."
     )
     parser.add_argument(
-        "--binary", required=True, help="Path to the tbccl_world_smoke binary"
+        "--binary", required=True, help="Path to the boltccl_world_smoke binary"
     )
     parser.add_argument(
         "--ranks", type=int, required=True, help="Number of ranks to launch"
@@ -172,7 +172,7 @@ def main():
 
     overall = success and all(results)
 
-    print(f"{args.ranks}-rank TBCCL world: {'PASS' if overall else 'FAIL'}")
+    print(f"{args.ranks}-rank BoltCCL world: {'PASS' if overall else 'FAIL'}")
 
     sys.exit(0 if overall else 1)
 

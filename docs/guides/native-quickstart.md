@@ -1,4 +1,4 @@
-# Using the experimental native transport (Thunderbolt-RDMA) with BoltCCL 0.8.0
+# Using the experimental native transport (Thunderbolt-RDMA) with BoltCCL 0.9.0
 
 BoltCCL moves tensors between two machines. By default it uses ordinary TCP. With the companion **Thunderbolt-RDMA** driver (a separate project, version 0.3.0) you can let two machines talk over a Thunderbolt cable with direct memory access instead; BoltCCL calls this the *native* transport.
 
@@ -10,10 +10,10 @@ Nothing about installing BoltCCL changes your network. Installing the Thunderbol
 
 | You set | BoltCCL does |
 |---|---|
-| nothing (`TBCCL_TRANSPORT` unset) | uses native **only if** this machine has a Thunderbolt-RDMA device that you have activated and the other machine can use it too; otherwise TCP, quietly. If native was possible but cannot be used (for example the driver refuses it), TCP with one line on standard error saying why |
-| `TBCCL_TRANSPORT=tcp` | always TCP |
-| `TBCCL_TRANSPORT=auto` | prefers native, falls back to TCP with a notice |
-| `TBCCL_TRANSPORT=native` | native or an error; never TCP |
+| nothing (`BOLTCCL_TRANSPORT` unset) | uses native **only if** this machine has a Thunderbolt-RDMA device that you have activated and the other machine can use it too; otherwise TCP, quietly. If native was possible but cannot be used (for example the driver refuses it), TCP with one line on standard error saying why |
+| `BOLTCCL_TRANSPORT=tcp` | always TCP |
+| `BOLTCCL_TRANSPORT=auto` | prefers native, falls back to TCP with a notice |
+| `BOLTCCL_TRANSPORT=native` | native or an error; never TCP |
 
 The choice is made once, when the communicator is created. BoltCCL never switches transport while a job is running. More than two machines always use TCP.
 
@@ -37,9 +37,9 @@ This takes the Thunderbolt IP interface down, loads the modules, arms the DMA pa
 
 ### A Mac with several Thunderbolt ports (several RDMA devices)
 
-A Mac exposes one RDMA device per Thunderbolt port (named `rdma_en<N>`, after the network interface of the port). BoltCCL does not guess between them. If the Mac has more than one device and you set nothing, the Mac rank prints one line on standard error that starts with `tbccl: rank ... uses TCP with rank ...` and names the several devices and `TBCCL_VERBS_DEVICE`, and both machines continue on TCP. Nothing is damaged; native is simply not used.
+A Mac exposes one RDMA device per Thunderbolt port (named `rdma_en<N>`, after the network interface of the port). BoltCCL does not guess between them. If the Mac has more than one device and you set nothing, the Mac rank prints one line on standard error that starts with `boltccl: rank ... uses TCP with rank ...` and names the several devices and `BOLTCCL_VERBS_DEVICE`, and both machines continue on TCP. Nothing is damaged; native is simply not used.
 
-To use native, set `TBCCL_VERBS_DEVICE=rdma_en<N>` **on the Mac only**, where `en<N>` is the port the cable is plugged into (the member of the Thunderbolt bridge that shows `status: active` in `ifconfig bridge0` and `ifconfig en<N>`; do not open an RDMA context just to find out). Set nothing else: the transport, slot size and pipeline settings stay unset and the shipped profile applies. On a machine with exactly one device nothing is needed. Linux needs nothing: it uses the single `tbrdma0` device. Every hardware test so far named the Mac device explicitly (`rdma_en3` on the test machine).
+To use native, set `BOLTCCL_VERBS_DEVICE=rdma_en<N>` **on the Mac only**, where `en<N>` is the port the cable is plugged into (the member of the Thunderbolt bridge that shows `status: active` in `ifconfig bridge0` and `ifconfig en<N>`; do not open an RDMA context just to find out). Set nothing else: the transport, slot size and pipeline settings stay unset and the shipped profile applies. On a machine with exactly one device nothing is needed. Linux needs nothing: it uses the single `tbrdma0` device. Every hardware test so far named the Mac device explicitly (`rdma_en3` on the test machine).
 
 ### Wait until the Mac port is active (before starting the application)
 
@@ -69,12 +69,12 @@ On the one tested pair, with 16 KiB slots, the receive ring at 160, 2 MiB chunks
 
 * **Unexplained receive errors.** The Mac sometimes reports a receive error while the Linux driver sees nothing wrong. It has been seen in several test campaigns, including after an abrupt peer kill. We do not know the cause and do not say which component is at fault. Each time, the job reported an error; no run produced wrong output undetected.
 * **Abrupt loss** (a killed process, a pulled cable) can block the path until a full teardown and re-arm, and may need a reboot or a power cycle.
-* One machine pair, two ranks. vLLM with native transport and the multi-communicator "hub" are not supported in this release (vLLM works with TCP). **If you build the vLLM adapter against BoltCCL 0.8.0 and have activated the driver, set `TBCCL_TRANSPORT=tcp` for vLLM.**
-* The test record, including one stage that failed, is in the [validation page](../validation/0.8.0.md).
+* One machine pair, two ranks. vLLM with native transport and the multi-communicator "hub" are not supported in this release (vLLM works with TCP). **If you build the vLLM adapter against BoltCCL 0.9.0 and have activated the driver, set `BOLTCCL_TRANSPORT=tcp` for vLLM.**
+* The test record, including one stage that failed, is in the [validation page](../validation/0.9.0.md).
 
 ## Upgrading from 0.7.x
 
-* **Both machines must run 0.8.0** to use native: the native handshake changed (version 1 to 2), so a 0.8.0 rank and a 0.7.x rank use TCP with each other (a notice appears if you asked for native; an unset transport stays quiet).
+* **Both machines must run 0.9.0** to use native: the native handshake changed (version 1 to 2), so a 0.9.0 rank and a 0.7.x rank use TCP with each other (a notice appears if you asked for native; an unset transport stays quiet).
 * TCP behaviour, the C API (version 1) and the wire protocol (4) are unchanged. Applications built against 0.7.x keep working with TCP.
 * Python adapters (PyTorch, vLLM, Exo) published so far carry their own copy of an older BoltCCL and are not affected by this release.
 
@@ -82,9 +82,9 @@ On the one tested pair, with 16 KiB slots, the receive ring at 160, 2 MiB chunks
 
 | Symptom | What it means and what to do |
 |---|---|
-| Job runs on TCP although native is activated | `TBCCL_PROFILE_REPORT=1` prints the reason. Common: the Mac port was not yet `PORT_ACTIVE` when the application started (wait for it, see above), the other machine is not on 0.8.0, the receive ring is not 160 (activate with `--ring 160`), the path is quarantined (see `isolation` below), more than two ranks |
+| Job runs on TCP although native is activated | `BOLTCCL_PROFILE_REPORT=1` prints the reason. Common: the Mac port was not yet `PORT_ACTIVE` when the application started (wait for it, see above), the other machine is not on 0.9.0, the receive ring is not 160 (activate with `--ring 160`), the path is quarantined (see `isolation` below), more than two ranks |
 | Error that the rank addresses are unreachable and a Thunderbolt-RDMA device is published | you gave Thunderbolt addresses while the DMA path is armed: use the LAN addresses |
-| Several Verbs devices error on the Mac | set `TBCCL_VERBS_DEVICE` |
+| Several Verbs devices error on the Mac | set `BOLTCCL_VERBS_DEVICE` |
 | Connection refused with a message about quarantine | `cat /sys/class/infiniband/tbrdma0/isolation`; end all applications on both machines, `tbrdma-setup deactivate`, wait, `tbrdma-setup activate` again |
 | `deactivate` says the teardown was not confirmed | reboot; do not unload anything by hand |
 | Thunderbolt link gone after a failure | reboot; if still gone, power-cycle the Linux machine (about 30 s without power) |

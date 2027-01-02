@@ -1,8 +1,8 @@
-"""Campaign report data for B4 (PyTorch communication and DDP over torch-tbccl): tables (CSV) and static figures from the normalised results of several runs (tiers).
+"""Campaign report data for B4 (PyTorch communication and DDP over torch-boltccl): tables (CSV) and static figures from the normalised results of several runs (tiers).
 
     python3 -m benchmarks.suite.reporting.b4 RESULTS_DIR CAMPAIGN [--out DIR] [--exclude TEXT]
 
-Native TBCCL results (``tensor_transfer``, ``small_message_latency``), PyTorch adapter results (``torch_*``) and DDP training results are kept in separate tables and never merged
+Native BoltCCL results (``tensor_transfer``, ``small_message_latency``), PyTorch adapter results (``torch_*``) and DDP training results are kept in separate tables and never merged
 into one statistic. A framework-versus-native figure is only produced from points that were run as interleaved A,B,B,A pairs with the same hosts, direction, size and memory kind, and it is
 reported as an observed difference of two measurements, not as an isolated adapter cost. Raw per-iteration samples are kept; repetitions are never averaged across modes.
 """
@@ -83,7 +83,7 @@ def timing(r):
 
 
 def backend_name(r):
-    return opt(r, "backend", "tbccl")
+    return opt(r, "backend", "boltccl")
 
 
 def spread_rows(values):
@@ -141,7 +141,7 @@ AB_TAG = re.compile(r"^b(\d+)-(.+)-(A|B)(\d)$")
 
 
 def framework_rows(records):
-    """Matched native (A) and torch-tbccl (B) points from the interleaved A,B,B,A blocks: the same hosts, source, size, memory kinds and completion semantics (ACK-confirmed one-way transfer,
+    """Matched native (A) and torch-boltccl (B) points from the interleaved A,B,B,A blocks: the same hosts, source, size, memory kinds and completion semantics (ACK-confirmed one-way transfer,
     all_reduce / all_gather completion, ping-pong round trip). Both arms' repetition medians are kept; the difference is an observed difference of two measurements."""
     arms = defaultdict(lambda: {"A": [], "B": []})
     for r in ok(records):
@@ -248,10 +248,10 @@ def figures(out, comm, fw, asyn, ddp, profile, recs):
         series = defaultdict(list)
         for r in sub:
             series[r["pairing"]].append((r["payload_bytes"], r["median_us"], r["median_min_us"], r["median_max_us"]))
-        fig, ax = b3b._setup(plt, f"PyTorch {op} over torch-tbccl: blocking completion time vs tensor size (float32, 2 ranks)", "tensor bytes", "median of repetition medians (us); band = min..max")
+        fig, ax = b3b._setup(plt, f"PyTorch {op} over torch-boltccl: blocking completion time vs tensor size (float32, 2 ranks)", "tensor bytes", "median of repetition medians (us); band = min..max")
         b3b._lines(ax, series)
         ax.legend(frameon=False, fontsize=7, labelcolor=MUTED, loc="upper left")
-        made.append(b3b._save(fig, plt, out / f"collective-{op}.png", _foot(op, "Linux -> macOS" if op == "broadcast" else "symmetric", "torch-tbccl", "per-iteration maximum over ranks of the call time",
+        made.append(b3b._save(fig, plt, out / f"collective-{op}.png", _foot(op, "Linux -> macOS" if op == "broadcast" else "symmetric", "torch-boltccl", "per-iteration maximum over ranks of the call time",
                                                                              tc[0]["configuration"]["timing_method"] if tc else "", "us", "3", tc)))
     p2p = [r for r in comm if r["benchmark"] == "torch_p2p" and r["operation"] == "p2p_ack" and r["tier"].endswith("t1-collectives")]
     if p2p:
@@ -264,7 +264,7 @@ def figures(out, comm, fw, asyn, ddp, profile, recs):
             b3b._lines(ax, series)
             ax.legend(frameon=False, fontsize=7, labelcolor=MUTED, loc="upper left")
             tp = [x for x in recs if x["benchmark"]["name"] == "torch_p2p"]
-            made.append(b3b._save(fig, plt, out / f"p2p-ack-{dirn.replace(' ', '').replace('>', 'to').replace('-', '')}.png", _foot("p2p_ack", dirn, "torch-tbccl", "completion-confirmed time on the source",
+            made.append(b3b._save(fig, plt, out / f"p2p-ack-{dirn.replace(' ', '').replace('>', 'to').replace('-', '')}.png", _foot("p2p_ack", dirn, "torch-boltccl", "completion-confirmed time on the source",
                                                                                                                                      tp[0]["configuration"]["timing_method"] if tp else "", "us", "3", tp)))
     # framework versus native
     if fw:
@@ -282,21 +282,21 @@ def figures(out, comm, fw, asyn, ddp, profile, recs):
                 pts.sort()
                 ax.plot([p[0] for p in pts], [p[1] for p in pts], marker="os^Dvp"[i % 6], color=CATEGORICAL[i % 8], label=f"{k[0]}" + (f" src{k[1]}" if k[1] else ""), markersize=5, linewidth=1.5)
             ax.axhline(1.0, color=MUTED, linewidth=0.8)
-            ax.set_title(f"{fam}: torch-tbccl / native (median ratio)", loc="left", color=INK, fontsize=9.5)
+            ax.set_title(f"{fam}: torch-boltccl / native (median ratio)", loc="left", color=INK, fontsize=9.5)
             ax.set_xlabel("tensor bytes", color=MUTED)
             ax.set_ylabel("ratio of medians (interleaved A,B,B,A)", color=MUTED)
             ax.legend(frameon=False, fontsize=6.5, labelcolor=MUTED)
             ax.grid(True, color=b3b.GRID, linewidth=0.8, which="both")
-        made.append(b3b._save(fig, plt, out / "framework-vs-native-ratio.png", _foot("native vs PyTorch (matched)", "see legend", "torch-tbccl and native tbccl", "ratio torch / native of medians of repetition medians",
+        made.append(b3b._save(fig, plt, out / "framework-vs-native-ratio.png", _foot("native vs PyTorch (matched)", "see legend", "torch-boltccl and native boltccl", "ratio torch / native of medians of repetition medians",
                                                                                       "native: tensor_transfer end_to_end, small_message_latency; torch: p2p_ack, all_reduce, all_gather, p2p_rtt", "ratio", "6 per arm", recs)))
-        fig, ax = b3b._setup(plt, "framework vs native, absolute medians (host memory CPU/CPU shown; native = solid, torch-tbccl = dashed)", "tensor bytes", "median of repetition medians (us)")
+        fig, ax = b3b._setup(plt, "framework vs native, absolute medians (host memory CPU/CPU shown; native = solid, torch-boltccl = dashed)", "tensor bytes", "median of repetition medians (us)")
         for i, (fam, ident) in enumerate(sorted({(r["family"], r["identity"]) for r in fw if r["pairing"] == "cpu/cpu"})[:6]):
             pts = sorted((r["payload_bytes"], r["native_median_us"], r["torch_median_us"]) for r in fw if r["family"] == fam and r["identity"] == ident)
             c = CATEGORICAL[i % 8]
             ax.plot([p[0] for p in pts], [p[1] for p in pts], color=c, marker="o", markersize=4, label=f"{fam} {ident} native")
-            ax.plot([p[0] for p in pts], [p[2] for p in pts], color=c, marker="s", markersize=4, linestyle="--", label=f"{fam} {ident} torch-tbccl")
+            ax.plot([p[0] for p in pts], [p[2] for p in pts], color=c, marker="s", markersize=4, linestyle="--", label=f"{fam} {ident} torch-boltccl")
         ax.legend(frameon=False, fontsize=6, labelcolor=MUTED, ncol=2)
-        made.append(b3b._save(fig, plt, out / "framework-vs-native-absolute.png", _foot("native vs PyTorch (matched)", "see legend", "torch-tbccl and native tbccl", "median completion time", "see tables", "us", "6 per arm", recs)))
+        made.append(b3b._save(fig, plt, out / "framework-vs-native-absolute.png", _foot("native vs PyTorch (matched)", "see legend", "torch-boltccl and native boltccl", "median completion time", "see tables", "us", "6 per arm", recs)))
     # async
     a_rows = [r for r in asyn if r["tier"].endswith("t3-async") and r["operation"] == "all_reduce_async"]
     if a_rows:
@@ -310,9 +310,9 @@ def figures(out, comm, fw, asyn, ddp, profile, recs):
                 if pts:
                     ax.plot([p[0] for p in pts], [p[1] for p in pts], color=CATEGORICAL[i], marker="os^D"[i], label=lab, markersize=5, linewidth=1.6)
             ax.legend(frameon=False, fontsize=7, labelcolor=MUTED, loc="upper left")
-            made.append(b3b._save(fig, plt, out / f"async-allreduce-{pair.replace('/', '-')}.png", _foot("all_reduce_async", "symmetric", "torch-tbccl", "submit, wait, lifetime, callback", ta[0]["configuration"]["timing_method"] if ta else "", "us", "3", ta)))
+            made.append(b3b._save(fig, plt, out / f"async-allreduce-{pair.replace('/', '-')}.png", _foot("all_reduce_async", "symmetric", "torch-boltccl", "submit, wait, lifetime, callback", ta[0]["configuration"]["timing_method"] if ta else "", "us", "3", ta)))
     # DDP
-    main = [r for r in ddp if r["tier"].startswith("t4") and r["backend"] == "tbccl"]
+    main = [r for r in ddp if r["tier"].startswith("t4") and r["backend"] == "boltccl"]
     if main:
         td = [x for x in recs if x["benchmark"]["name"] == "torch_ddp"]
         cfgs = sorted(main, key=lambda r: (r["tag"], r["pairing"]))
@@ -334,7 +334,7 @@ def figures(out, comm, fw, asyn, ddp, profile, recs):
         ax.legend(frameon=False, fontsize=7, labelcolor=MUTED)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
-        made.append(b3b._save(fig, plt, out / "ddp-step-breakdown.png", _foot("DDP training step", "both ranks", "torch-tbccl", "phase medians per rank", td[0]["configuration"]["timing_method"] if td else "", "ms", "3", td)))
+        made.append(b3b._save(fig, plt, out / "ddp-step-breakdown.png", _foot("DDP training step", "both ranks", "torch-boltccl", "phase medians per rank", td[0]["configuration"]["timing_method"] if td else "", "ms", "3", td)))
         fig, ax = plt.subplots(figsize=(9, 5.4), facecolor="#fcfcfb")
         labels = [f"{r['pairing']}\n{r['tag']}" for r in cfgs]
         for rk in (0, 1):
@@ -347,7 +347,7 @@ def figures(out, comm, fw, asyn, ddp, profile, recs):
         ax.legend(frameon=False, fontsize=7, labelcolor=MUTED)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
-        made.append(b3b._save(fig, plt, out / "ddp-per-rank-step.png", _foot("DDP training step", "both ranks", "torch-tbccl", "compute-only step per rank vs DDP step", "see tables", "ms", "3", td)))
+        made.append(b3b._save(fig, plt, out / "ddp-per-rank-step.png", _foot("DDP training step", "both ranks", "torch-boltccl", "compute-only step per rank vs DDP step", "see tables", "ms", "3", td)))
         fig, ax = plt.subplots(figsize=(9, 5.4), facecolor="#fcfcfb")
         for i, tag_group in enumerate(sorted({r["pairing"] for r in main})):
             sub = sorted((r for r in main if r["pairing"] == tag_group), key=lambda r: (r["layers"], r["batch_per_rank"], r["bucket_cap_mb"]))
@@ -360,7 +360,7 @@ def figures(out, comm, fw, asyn, ddp, profile, recs):
         ax.set_title("DDP training throughput by configuration", loc="left", color=INK, fontsize=10)
         ax.legend(frameon=False, fontsize=7, labelcolor=MUTED)
         ax.grid(True, color=b3b.GRID, linewidth=0.8, which="both")
-        made.append(b3b._save(fig, plt, out / "ddp-throughput.png", _foot("DDP training step", "both ranks", "torch-tbccl", "samples/s", "see tables", "samples/s", "3", td)))
+        made.append(b3b._save(fig, plt, out / "ddp-throughput.png", _foot("DDP training step", "both ranks", "torch-boltccl", "samples/s", "see tables", "samples/s", "3", td)))
     return made
 
 

@@ -15,7 +15,7 @@ from pathlib import Path
 from .adapters import REGISTRY
 from .adapters.base import Point
 
-CONFIG_VERSION = "tbccl-bench-config/1"
+CONFIG_VERSION = "boltccl-bench-config/1"
 SMOKE_SIZES = [4, 4096, 65536, 1048576]
 STANDARD_SIZES = [4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216, 67108864]
 PRESETS = {"smoke": SMOKE_SIZES, "standard": STANDARD_SIZES}

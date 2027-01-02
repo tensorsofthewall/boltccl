@@ -49,16 +49,16 @@ __global__ void verify_kernel(const T *data, std::size_t count, unsigned seed, i
 }
 
 template <class F>
-void with_type(tbccl::DataType type, F f)
+void with_type(boltccl::DataType type, F f)
 {
     switch (type)
     {
-    case tbccl::DataType::UInt8: f(std::uint8_t{}); break;
-    case tbccl::DataType::Int8: f(std::int8_t{}); break;
-    case tbccl::DataType::Int32: f(std::int32_t{}); break;
-    case tbccl::DataType::Float32: f(float{}); break;
-    case tbccl::DataType::Float16: f(__half{}); break;
-    case tbccl::DataType::BFloat16: f(__nv_bfloat16{}); break;
+    case boltccl::DataType::UInt8: f(std::uint8_t{}); break;
+    case boltccl::DataType::Int8: f(std::int8_t{}); break;
+    case boltccl::DataType::Int32: f(std::int32_t{}); break;
+    case boltccl::DataType::Float32: f(float{}); break;
+    case boltccl::DataType::Float16: f(__half{}); break;
+    case boltccl::DataType::BFloat16: f(__nv_bfloat16{}); break;
     default: throw std::runtime_error("cuda buffer: datatype not generated here");
     }
 }
@@ -84,9 +84,9 @@ public:
         cudaFree(bad_);
         cudaFree(data_);
     }
-    tbccl::BufferView view(std::size_t bytes) override { return {tbccl::MemoryKind::Cuda, data_, bytes, 0}; }
-    tbccl::ExecutionContext context() override { return {tbccl::ExecutionContextKind::CudaStream, producer_}; }
-    void fill(tbccl::DataType type, std::size_t count, unsigned seed, unsigned mod, unsigned delay_ms) override
+    boltccl::BufferView view(std::size_t bytes) override { return {boltccl::MemoryKind::Cuda, data_, bytes, 0}; }
+    boltccl::ExecutionContext context() override { return {boltccl::ExecutionContextKind::CudaStream, producer_}; }
+    void fill(boltccl::DataType type, std::size_t count, unsigned seed, unsigned mod, unsigned delay_ms) override
     {
         if (delay_ms != 0) check(cudaLaunchHostFunc(producer_, sleep_on_stream, reinterpret_cast<void *>(static_cast<std::uintptr_t>(delay_ms))), "cudaLaunchHostFunc");
         if (count == 0) return;
@@ -96,7 +96,7 @@ public:
         });
         check(cudaGetLastError(), "fill_kernel");
     }
-    std::size_t mismatches(tbccl::DataType type, std::size_t count, unsigned seed, int second, unsigned mod) override
+    std::size_t mismatches(boltccl::DataType type, std::size_t count, unsigned seed, int second, unsigned mod) override
     {
         if (count == 0) return 0;
         check(cudaMemsetAsync(bad_, 0, sizeof(*bad_), consumer_), "cudaMemsetAsync");

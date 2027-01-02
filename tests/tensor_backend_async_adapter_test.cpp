@@ -3,14 +3,14 @@
 // data through TensorCommWorker over a real TCP loopback connection,
 // proving the adapter's staged-once/committed-N-times bookkeeping is
 // correct for both the always-available Host backend and (when this
-// build has TBCCL_ENABLE_CUDA) a real CUDA backend.
+// build has BOLTCCL_ENABLE_CUDA) a real CUDA backend.
 
 #include "tensor/tensor_backend.hpp"
 #include "tensor/tensor_backend_async_adapter.hpp"
 
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/tcp.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/tcp.hpp>
+#include <boltccl/transport.hpp>
 
 #include <cstdint>
 #include <iostream>
@@ -23,10 +23,10 @@
 namespace
 {
 
-    using tbccl_bench::tensor::BackendKind;
-    using tbccl_bench::tensor::make_backend;
-    using tbccl_bench::tensor::TensorBackend;
-    using tbccl_bench::tensor::TensorBackendAsyncAdapter;
+    using boltccl_bench::tensor::BackendKind;
+    using boltccl_bench::tensor::make_backend;
+    using boltccl_bench::tensor::TensorBackend;
+    using boltccl_bench::tensor::TensorBackendAsyncAdapter;
 
     constexpr std::uint16_t kBasePort = 28820;
 
@@ -49,7 +49,7 @@ namespace
         std::size_t chunk_hint,
         std::size_t pipeline_depth)
     {
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         std::unique_ptr<TensorBackend> source_backend = make_backend(backend_kind);
         source_backend->allocate(bytes);
@@ -63,18 +63,18 @@ namespace
             [&]()
             {
                 auto connection = listener->accept();
-                tbccl::TcpTransport transport(std::move(connection));
-                tbccl::TensorCommWorker worker(pipeline_depth, 2);
+                boltccl::TcpTransport transport(std::move(connection));
+                boltccl::TensorCommWorker worker(pipeline_depth, 2);
 
                 std::unique_ptr<TensorBackend> dest_backend = make_backend(backend_kind);
                 dest_backend->allocate(bytes);
                 TensorBackendAsyncAdapter dest_adapter(*dest_backend);
 
-                const auto chunks = tbccl::plan_chunks(bytes, chunk_hint, 1);
+                const auto chunks = boltccl::plan_chunks(bytes, chunk_hint, 1);
                 dest_adapter.begin_transfer(chunks.empty() ? 1 : chunks.size());
 
-                tbccl::TransferRequest request;
-                request.direction = tbccl::TransferDirection::Recv;
+                boltccl::TransferRequest request;
+                request.direction = boltccl::TransferDirection::Recv;
                 request.backend = &dest_adapter;
                 request.transport = &transport;
                 request.total_bytes = bytes;
@@ -86,14 +86,14 @@ namespace
                 receiver_ok = !work.has_error() && dest_backend->verify_destination(0xC0FFEEu);
             });
 
-        tbccl::TcpTransport client_transport(tbccl::tcp_connect("127.0.0.1", port, {}));
-        tbccl::TensorCommWorker worker(pipeline_depth, 2);
+        boltccl::TcpTransport client_transport(boltccl::tcp_connect("127.0.0.1", port, {}));
+        boltccl::TensorCommWorker worker(pipeline_depth, 2);
 
-        const auto chunks = tbccl::plan_chunks(bytes, chunk_hint, 1);
+        const auto chunks = boltccl::plan_chunks(bytes, chunk_hint, 1);
         source_adapter.begin_transfer(chunks.empty() ? 1 : chunks.size());
 
-        tbccl::TransferRequest request;
-        request.direction = tbccl::TransferDirection::Send;
+        boltccl::TransferRequest request;
+        request.direction = boltccl::TransferDirection::Send;
         request.backend = &source_adapter;
         request.transport = &client_transport;
         request.total_bytes = bytes;
@@ -107,7 +107,7 @@ namespace
         expect(!work.has_error(), "sender TransferWork must not error");
         expect(receiver_ok, "receiver TransferWork must not error and destination must verify");
 
-        std::cout << "[PASS] run_backend_roundtrip(" << tbccl_bench::tensor::backend_kind_name(backend_kind)
+        std::cout << "[PASS] run_backend_roundtrip(" << boltccl_bench::tensor::backend_kind_name(backend_kind)
                    << ", bytes=" << bytes << ", chunk_hint=" << chunk_hint
                    << ", depth=" << pipeline_depth << ")\n";
     }
@@ -138,7 +138,7 @@ namespace
         constexpr std::size_t kChunk = 16384;
         constexpr int kRounds = 3;
 
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         std::unique_ptr<TensorBackend> source_backend = make_backend(BackendKind::Host);
         source_backend->allocate(kBytes);
@@ -149,21 +149,21 @@ namespace
             [&]()
             {
                 auto connection = listener->accept();
-                tbccl::TcpTransport transport(std::move(connection));
-                tbccl::TensorCommWorker worker(2, 2);
+                boltccl::TcpTransport transport(std::move(connection));
+                boltccl::TensorCommWorker worker(2, 2);
 
                 std::unique_ptr<TensorBackend> dest_backend = make_backend(BackendKind::Host);
                 dest_backend->allocate(kBytes);
                 TensorBackendAsyncAdapter dest_adapter(*dest_backend);
 
-                const auto chunks = tbccl::plan_chunks(kBytes, kChunk, 1);
+                const auto chunks = boltccl::plan_chunks(kBytes, kChunk, 1);
 
                 for (int round = 0; round < kRounds; ++round)
                 {
                     dest_adapter.begin_transfer(chunks.size());
 
-                    tbccl::TransferRequest request;
-                    request.direction = tbccl::TransferDirection::Recv;
+                    boltccl::TransferRequest request;
+                    request.direction = boltccl::TransferDirection::Recv;
                     request.backend = &dest_adapter;
                     request.transport = &transport;
                     request.total_bytes = kBytes;
@@ -178,10 +178,10 @@ namespace
                 }
             });
 
-        tbccl::TcpTransport client_transport(tbccl::tcp_connect("127.0.0.1", port, {}));
-        tbccl::TensorCommWorker worker(2, 2);
+        boltccl::TcpTransport client_transport(boltccl::tcp_connect("127.0.0.1", port, {}));
+        boltccl::TensorCommWorker worker(2, 2);
 
-        const auto chunks = tbccl::plan_chunks(kBytes, kChunk, 1);
+        const auto chunks = boltccl::plan_chunks(kBytes, kChunk, 1);
 
         for (int round = 0; round < kRounds; ++round)
         {
@@ -189,8 +189,8 @@ namespace
             source_backend->prepare_source();
             source_adapter.begin_transfer(chunks.size());
 
-            tbccl::TransferRequest request;
-            request.direction = tbccl::TransferDirection::Send;
+            boltccl::TransferRequest request;
+            request.direction = boltccl::TransferDirection::Send;
             request.backend = &source_adapter;
             request.transport = &client_transport;
             request.total_bytes = kBytes;
@@ -213,10 +213,10 @@ namespace
         std::cout << "[PASS] test_adapter_reused_across_multiple_transfers\n";
     }
 
-#if defined(TBCCL_ENABLE_CUDA)
+#if defined(BOLTCCL_ENABLE_CUDA)
     void test_cuda_backend_roundtrip()
     {
-        if (!tbccl_bench::tensor::backend_kind_available(BackendKind::CudaPinned))
+        if (!boltccl_bench::tensor::backend_kind_available(BackendKind::CudaPinned))
         {
             std::cout << "[SKIP] test_cuda_backend_roundtrip (no CUDA device at runtime)\n";
             return;
@@ -225,7 +225,7 @@ namespace
     }
 #endif
 
-#if defined(TBCCL_ENABLE_METAL)
+#if defined(BOLTCCL_ENABLE_METAL)
     // No Metal-specific adapter code exists -- TensorBackendAsyncAdapter
     // is written entirely against the abstract TensorBackend interface,
     // so it works for metal-shared/metal-private-staged exactly as it
@@ -233,7 +233,7 @@ namespace
     // top-of-file scope note in tensor_backend_async_adapter.hpp).
     void test_metal_shared_backend_roundtrip()
     {
-        if (!tbccl_bench::tensor::backend_kind_available(BackendKind::MetalShared))
+        if (!boltccl_bench::tensor::backend_kind_available(BackendKind::MetalShared))
         {
             std::cout << "[SKIP] test_metal_shared_backend_roundtrip (no Metal device at runtime)\n";
             return;
@@ -243,7 +243,7 @@ namespace
 
     void test_metal_private_staged_backend_roundtrip()
     {
-        if (!tbccl_bench::tensor::backend_kind_available(BackendKind::MetalPrivateStaged))
+        if (!boltccl_bench::tensor::backend_kind_available(BackendKind::MetalPrivateStaged))
         {
             std::cout << "[SKIP] test_metal_private_staged_backend_roundtrip (no Metal device at runtime)\n";
             return;
@@ -262,10 +262,10 @@ int main()
         test_host_backend_multi_chunk_depth2();
         test_host_backend_multi_chunk_depth4();
         test_adapter_reused_across_multiple_transfers();
-#if defined(TBCCL_ENABLE_CUDA)
+#if defined(BOLTCCL_ENABLE_CUDA)
         test_cuda_backend_roundtrip();
 #endif
-#if defined(TBCCL_ENABLE_METAL)
+#if defined(BOLTCCL_ENABLE_METAL)
         test_metal_shared_backend_roundtrip();
         test_metal_private_staged_backend_roundtrip();
 #endif

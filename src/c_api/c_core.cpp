@@ -1,144 +1,144 @@
-// TBCCL C ABI v1: version, result strings, communicator lifetime and queries, CUDA registration. See docs/reference/c-abi.md.
+// BoltCCL C ABI v2: version, result strings, communicator lifetime and queries, CUDA registration. See docs/reference/c-abi.md.
 
 #include "c_internal.hpp"
 
-#include <tbccl/cuda_support.hpp>
+#include <boltccl/cuda_support.hpp>
 
-#ifndef TBCCL_PACKAGE_VERSION_MAJOR
-#define TBCCL_PACKAGE_VERSION_MAJOR 0
-#define TBCCL_PACKAGE_VERSION_MINOR 0
-#define TBCCL_PACKAGE_VERSION_PATCH 0
+#ifndef BOLTCCL_PACKAGE_VERSION_MAJOR
+#define BOLTCCL_PACKAGE_VERSION_MAJOR 0
+#define BOLTCCL_PACKAGE_VERSION_MINOR 0
+#define BOLTCCL_PACKAGE_VERSION_PATCH 0
 #endif
 
-using namespace tbccl;
-using namespace tbccl::capi;
+using namespace boltccl;
+using namespace boltccl::capi;
 
 extern "C"
 {
 
-tbcclResult_t TBCCL_CALL tbcclGetAbiVersion(uint32_t *abi_version)
+boltcclResult_t BOLTCCL_CALL boltcclGetAbiVersion(uint32_t *abi_version)
 {
-    return guard([&]() -> tbcclResult_t {
-        if (abi_version == nullptr) return TBCCL_INVALID_ARGUMENT;
-        *abi_version = TBCCL_C_ABI_VERSION;
-        return TBCCL_SUCCESS;
+    return guard([&]() -> boltcclResult_t {
+        if (abi_version == nullptr) return BOLTCCL_INVALID_ARGUMENT;
+        *abi_version = BOLTCCL_C_ABI_VERSION;
+        return BOLTCCL_SUCCESS;
     });
 }
 
-tbcclResult_t TBCCL_CALL tbcclGetPackageVersion(uint32_t *major, uint32_t *minor, uint32_t *patch)
+boltcclResult_t BOLTCCL_CALL boltcclGetPackageVersion(uint32_t *major, uint32_t *minor, uint32_t *patch)
 {
-    return guard([&]() -> tbcclResult_t {
-        if (major == nullptr || minor == nullptr || patch == nullptr) return TBCCL_INVALID_ARGUMENT;
-        *major = TBCCL_PACKAGE_VERSION_MAJOR;
-        *minor = TBCCL_PACKAGE_VERSION_MINOR;
-        *patch = TBCCL_PACKAGE_VERSION_PATCH;
-        return TBCCL_SUCCESS;
+    return guard([&]() -> boltcclResult_t {
+        if (major == nullptr || minor == nullptr || patch == nullptr) return BOLTCCL_INVALID_ARGUMENT;
+        *major = BOLTCCL_PACKAGE_VERSION_MAJOR;
+        *minor = BOLTCCL_PACKAGE_VERSION_MINOR;
+        *patch = BOLTCCL_PACKAGE_VERSION_PATCH;
+        return BOLTCCL_SUCCESS;
     });
 }
 
-const char *TBCCL_CALL tbcclGetResultString(tbcclResult_t result)
+const char *BOLTCCL_CALL boltcclGetResultString(boltcclResult_t result)
 {
     switch (result)
     {
-    case TBCCL_SUCCESS: return "success";
-    case TBCCL_INVALID_ARGUMENT: return "invalid argument";
-    case TBCCL_UNSUPPORTED: return "unsupported";
-    case TBCCL_RESOURCE_EXHAUSTED: return "resource exhausted";
-    case TBCCL_ABORTED: return "aborted";
-    case TBCCL_TIMEOUT: return "timeout";
-    case TBCCL_PROTOCOL_MISMATCH: return "protocol mismatch";
-    case TBCCL_TRANSPORT_ERROR: return "transport error";
-    case TBCCL_INTERNAL_ERROR: return "internal error";
-    case TBCCL_DEVICE_ERROR: return "device error";
+    case BOLTCCL_SUCCESS: return "success";
+    case BOLTCCL_INVALID_ARGUMENT: return "invalid argument";
+    case BOLTCCL_UNSUPPORTED: return "unsupported";
+    case BOLTCCL_RESOURCE_EXHAUSTED: return "resource exhausted";
+    case BOLTCCL_ABORTED: return "aborted";
+    case BOLTCCL_TIMEOUT: return "timeout";
+    case BOLTCCL_PROTOCOL_MISMATCH: return "protocol mismatch";
+    case BOLTCCL_TRANSPORT_ERROR: return "transport error";
+    case BOLTCCL_INTERNAL_ERROR: return "internal error";
+    case BOLTCCL_DEVICE_ERROR: return "device error";
     }
     return "unknown result value";
 }
 
-tbcclResult_t TBCCL_CALL tbcclCommDestroy(tbcclComm_t comm)
+boltcclResult_t BOLTCCL_CALL boltcclCommDestroy(boltcclComm_t comm)
 {
-    return guard([&]() -> tbcclResult_t {
+    return guard([&]() -> boltcclResult_t {
         delete comm; // NULL is allowed; the Communicator's destructor aborts outstanding work (bounded)
-        return TBCCL_SUCCESS;
+        return BOLTCCL_SUCCESS;
     });
 }
 
-tbcclResult_t TBCCL_CALL tbcclCommGetRank(tbcclComm_t comm, uint32_t *rank)
+boltcclResult_t BOLTCCL_CALL boltcclCommGetRank(boltcclComm_t comm, uint32_t *rank)
 {
-    return guard([&]() -> tbcclResult_t {
-        if (comm == nullptr || rank == nullptr) return TBCCL_INVALID_ARGUMENT;
+    return guard([&]() -> boltcclResult_t {
+        if (comm == nullptr || rank == nullptr) return BOLTCCL_INVALID_ARGUMENT;
         *rank = static_cast<uint32_t>(comm->comm->rank());
-        return TBCCL_SUCCESS;
+        return BOLTCCL_SUCCESS;
     });
 }
 
-tbcclResult_t TBCCL_CALL tbcclCommGetSize(tbcclComm_t comm, uint32_t *world_size)
+boltcclResult_t BOLTCCL_CALL boltcclCommGetSize(boltcclComm_t comm, uint32_t *world_size)
 {
-    return guard([&]() -> tbcclResult_t {
-        if (comm == nullptr || world_size == nullptr) return TBCCL_INVALID_ARGUMENT;
+    return guard([&]() -> boltcclResult_t {
+        if (comm == nullptr || world_size == nullptr) return BOLTCCL_INVALID_ARGUMENT;
         *world_size = static_cast<uint32_t>(comm->comm->world_size());
-        return TBCCL_SUCCESS;
+        return BOLTCCL_SUCCESS;
     });
 }
 
-tbcclResult_t TBCCL_CALL tbcclCommAbort(tbcclComm_t comm, const char *reason)
+boltcclResult_t BOLTCCL_CALL boltcclCommAbort(boltcclComm_t comm, const char *reason)
 {
-    return guard([&]() -> tbcclResult_t {
-        if (comm == nullptr) return TBCCL_INVALID_ARGUMENT;
+    return guard([&]() -> boltcclResult_t {
+        if (comm == nullptr) return BOLTCCL_INVALID_ARGUMENT;
         comm->comm->abort(reason != nullptr ? reason : "");
-        return TBCCL_SUCCESS;
+        return BOLTCCL_SUCCESS;
     });
 }
 
-tbcclResult_t TBCCL_CALL tbcclCommIsAborted(tbcclComm_t comm, int32_t *aborted)
+boltcclResult_t BOLTCCL_CALL boltcclCommIsAborted(boltcclComm_t comm, int32_t *aborted)
 {
-    return guard([&]() -> tbcclResult_t {
-        if (comm == nullptr || aborted == nullptr) return TBCCL_INVALID_ARGUMENT;
+    return guard([&]() -> boltcclResult_t {
+        if (comm == nullptr || aborted == nullptr) return BOLTCCL_INVALID_ARGUMENT;
         *aborted = comm->comm->aborted() ? 1 : 0;
-        return TBCCL_SUCCESS;
+        return BOLTCCL_SUCCESS;
     });
 }
 
-tbcclResult_t TBCCL_CALL tbcclCommGetAbortReason(tbcclComm_t comm, char *buf, size_t capacity, size_t *required)
+boltcclResult_t BOLTCCL_CALL boltcclCommGetAbortReason(boltcclComm_t comm, char *buf, size_t capacity, size_t *required)
 {
-    return guard([&]() -> tbcclResult_t {
-        if (comm == nullptr) return TBCCL_INVALID_ARGUMENT;
+    return guard([&]() -> boltcclResult_t {
+        if (comm == nullptr) return BOLTCCL_INVALID_ARGUMENT;
         return copy_text(comm->comm->abort_reason(), buf, capacity, required);
     });
 }
 
-tbcclResult_t TBCCL_CALL tbcclCommGetCapabilities(tbcclComm_t comm, tbcclCapabilities *capabilities)
+boltcclResult_t BOLTCCL_CALL boltcclCommGetCapabilities(boltcclComm_t comm, boltcclCapabilities *capabilities)
 {
-    return guard([&]() -> tbcclResult_t {
-        if (comm == nullptr || !size_ok(capabilities, sizeof(tbcclCapabilities))) return TBCCL_INVALID_ARGUMENT;
+    return guard([&]() -> boltcclResult_t {
+        if (comm == nullptr || !size_ok(capabilities, sizeof(boltcclCapabilities))) return BOLTCCL_INVALID_ARGUMENT;
         const Capabilities &caps = comm->comm->capabilities();
         std::uint32_t mask = 0;
-        for (tbcclMemoryKind_t k : {TBCCL_MEMORY_HOST, TBCCL_MEMORY_CUDA, TBCCL_MEMORY_METAL_SHARED})
+        for (boltcclMemoryKind_t k : {BOLTCCL_MEMORY_HOST, BOLTCCL_MEMORY_CUDA, BOLTCCL_MEMORY_METAL_SHARED})
         {
             MemoryKind kind;
             if (memory_kind_to_cpp(k, kind) && caps.supports_memory_kind(kind)) mask |= 1u << k;
         }
         const std::uint32_t size = capabilities->struct_size;
-        std::memset(capabilities, 0, sizeof(tbcclCapabilities)); // v1 fields only; reserved fields are written as zero
+        std::memset(capabilities, 0, sizeof(boltcclCapabilities)); // v1 fields only; reserved fields are written as zero
         capabilities->struct_size = size;
         capabilities->memory_kind_mask = mask;
         capabilities->effective_max_chunk = caps.effective_max_chunk();
         capabilities->effective_alignment = caps.effective_alignment();
-        return TBCCL_SUCCESS;
+        return BOLTCCL_SUCCESS;
     });
 }
 
-tbcclResult_t TBCCL_CALL tbcclCommSupportsAllReduce(
-    tbcclComm_t comm, uint32_t rank, tbcclMemoryKind_t kind, tbcclDataType_t dtype, tbcclReduceOp_t op, int32_t *supported)
+boltcclResult_t BOLTCCL_CALL boltcclCommSupportsAllReduce(
+    boltcclComm_t comm, uint32_t rank, boltcclMemoryKind_t kind, boltcclDataType_t dtype, boltcclReduceOp_t op, int32_t *supported)
 {
-    return guard([&]() -> tbcclResult_t {
-        if (comm == nullptr || supported == nullptr) return TBCCL_INVALID_ARGUMENT;
+    return guard([&]() -> boltcclResult_t {
+        if (comm == nullptr || supported == nullptr) return BOLTCCL_INVALID_ARGUMENT;
         *supported = 0;
         MemoryKind k;
         DataType d;
         ReduceOp o;
-        if (!memory_kind_to_cpp(kind, k) || !to_cpp(dtype, d) || !to_cpp(op, o)) return TBCCL_INVALID_ARGUMENT;
+        if (!memory_kind_to_cpp(kind, k) || !to_cpp(dtype, d) || !to_cpp(op, o)) return BOLTCCL_INVALID_ARGUMENT;
         const Capabilities &caps = comm->comm->capabilities();
-        if (rank >= caps.world_size()) return TBCCL_INVALID_ARGUMENT;
+        if (rank >= caps.world_size()) return BOLTCCL_INVALID_ARGUMENT;
         bool ok = caps.supports_collective_all_reduce(k, d, o);
         if (comm->comm->world_size() > 2 && (d == DataType::Float16 || d == DataType::BFloat16)) ok = false; // N>2 FP16/BF16 reduction semantics are not defined
         if (ok)
@@ -154,18 +154,18 @@ tbcclResult_t TBCCL_CALL tbcclCommSupportsAllReduce(
             }
         }
         *supported = ok ? 1 : 0;
-        return TBCCL_SUCCESS;
+        return BOLTCCL_SUCCESS;
     });
 }
 
-tbcclResult_t TBCCL_CALL tbcclRegisterCudaSupport(void)
+boltcclResult_t BOLTCCL_CALL boltcclRegisterCudaSupport(void)
 {
-    return guard([]() -> tbcclResult_t {
-#ifdef TBCCL_C_WITH_CUDA
-        tbccl::register_cuda_support();
-        return TBCCL_SUCCESS;
+    return guard([]() -> boltcclResult_t {
+#ifdef BOLTCCL_C_WITH_CUDA
+        boltccl::register_cuda_support();
+        return BOLTCCL_SUCCESS;
 #else
-        return TBCCL_UNSUPPORTED;
+        return BOLTCCL_UNSUPPORTED;
 #endif
     });
 }

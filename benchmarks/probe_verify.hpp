@@ -1,6 +1,6 @@
 #pragma once
 
-// Opt-in full payload verification of the benchmark probe (TBCCL_BENCH_VERIFY_ALL=1), used by the stream and duplex-stream points.
+// Opt-in full payload verification of the benchmark probe (BOLTCCL_BENCH_VERIFY_ALL=1), used by the stream and duplex-stream points.
 //
 // Sender: K = 8 distinct pseudo-random pattern buffers per message size are generated once, before the timed loop. A message buffer starts as a copy of
 // pattern[position mod K]; per message only an 8-byte sequence number is stamped into its first and its last 8 bytes (no per-message fill). Receiver: after a

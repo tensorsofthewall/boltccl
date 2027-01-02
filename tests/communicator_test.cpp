@@ -1,11 +1,11 @@
-// Correctness tests for the public tbccl::Communicator API, using
+// Correctness tests for the public boltccl::Communicator API, using
 // Host-memory BufferViews only (MemoryKind::MetalShared reuses the exact
 // same code path -- see docs/concepts/memory-providers.md
 // -- so these tests also exercise that path by construction). Real
 // TB4/CUDA/Metal coverage lives in separate test files.
 
-#include <tbccl/communicator.hpp>
-#include <tbccl/tcp.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/tcp.hpp>
 
 #include <atomic>
 #include <cstdint>
@@ -31,21 +31,21 @@ constexpr std::uint16_t kBasePort = 29100;
 // of communicators over real TCP loopback, joining both before returning.
 void run_pair(
     std::uint16_t port,
-    const std::function<void(tbccl::Communicator &)> &rank0_fn,
-    const std::function<void(tbccl::Communicator &)> &rank1_fn)
+    const std::function<void(boltccl::Communicator &)> &rank0_fn,
+    const std::function<void(boltccl::Communicator &)> &rank1_fn)
 {
-    tbccl::CommunicatorOptions opts0;
+    boltccl::CommunicatorOptions opts0;
     opts0.rank = 0;
     opts0.peers = {{"127.0.0.1", port}, {"127.0.0.1", static_cast<std::uint16_t>(port + 1)}};
 
-    tbccl::CommunicatorOptions opts1 = opts0;
+    boltccl::CommunicatorOptions opts1 = opts0;
     opts1.rank = 1;
 
     std::exception_ptr err0, err1;
     std::thread t1([&] {
         try
         {
-            auto comm1 = tbccl::Communicator::create(opts1);
+            auto comm1 = boltccl::Communicator::create(opts1);
             rank1_fn(*comm1);
         }
         catch (...)
@@ -56,7 +56,7 @@ void run_pair(
 
     try
     {
-        auto comm0 = tbccl::Communicator::create(opts0);
+        auto comm0 = boltccl::Communicator::create(opts0);
         rank0_fn(*comm0);
     }
     catch (...)
@@ -95,15 +95,15 @@ void test_p2p_roundtrip()
 
         run_pair(
             port,
-            [&](tbccl::Communicator &comm) {
-                tbccl::BufferView view{tbccl::MemoryKind::Host, src.data(), bytes, 0};
-                auto work = comm.send(view, count, tbccl::DataType::Int32, 1);
+            [&](boltccl::Communicator &comm) {
+                boltccl::BufferView view{boltccl::MemoryKind::Host, src.data(), bytes, 0};
+                auto work = comm.send(view, count, boltccl::DataType::Int32, 1);
                 work.wait();
                 expect(!work.has_error(), "sender must not error: " + work.error());
             },
-            [&](tbccl::Communicator &comm) {
-                tbccl::BufferView view{tbccl::MemoryKind::Host, dst.data(), bytes, 0};
-                auto work = comm.recv(view, count, tbccl::DataType::Int32, 0);
+            [&](boltccl::Communicator &comm) {
+                boltccl::BufferView view{boltccl::MemoryKind::Host, dst.data(), bytes, 0};
+                auto work = comm.recv(view, count, boltccl::DataType::Int32, 0);
                 work.wait();
                 expect(!work.has_error(), "receiver must not error: " + work.error());
             });
@@ -120,22 +120,22 @@ void test_p2p_repeated_reuse()
     const std::size_t bytes = count * sizeof(std::int32_t);
     run_pair(
         kBasePort + 100,
-        [&](tbccl::Communicator &comm) {
+        [&](boltccl::Communicator &comm) {
             for (int round = 0; round < 5; ++round)
             {
                 auto src = pattern(bytes, static_cast<std::uint8_t>(round));
-                tbccl::BufferView view{tbccl::MemoryKind::Host, src.data(), bytes, 0};
-                auto work = comm.send(view, count, tbccl::DataType::Int32, 1);
+                boltccl::BufferView view{boltccl::MemoryKind::Host, src.data(), bytes, 0};
+                auto work = comm.send(view, count, boltccl::DataType::Int32, 1);
                 work.wait();
                 expect(!work.has_error(), "round " + std::to_string(round) + " sender must not error");
             }
         },
-        [&](tbccl::Communicator &comm) {
+        [&](boltccl::Communicator &comm) {
             for (int round = 0; round < 5; ++round)
             {
                 std::vector<std::uint8_t> dst(bytes, 0);
-                tbccl::BufferView view{tbccl::MemoryKind::Host, dst.data(), bytes, 0};
-                auto work = comm.recv(view, count, tbccl::DataType::Int32, 0);
+                boltccl::BufferView view{boltccl::MemoryKind::Host, dst.data(), bytes, 0};
+                auto work = comm.recv(view, count, boltccl::DataType::Int32, 0);
                 work.wait();
                 expect(!work.has_error(), "round " + std::to_string(round) + " receiver must not error");
                 auto expected = pattern(bytes, static_cast<std::uint8_t>(round));
@@ -156,14 +156,14 @@ void test_p2p_multiple_outstanding()
     const std::size_t bytes = count * sizeof(std::int32_t);
     run_pair(
         kBasePort + 110,
-        [&](tbccl::Communicator &comm) {
+        [&](boltccl::Communicator &comm) {
             std::vector<std::vector<std::uint8_t>> buffers;
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             for (int i = 0; i < 3; ++i)
             {
                 buffers.push_back(pattern(bytes, static_cast<std::uint8_t>(i + 1)));
-                tbccl::BufferView view{tbccl::MemoryKind::Host, buffers.back().data(), bytes, 0};
-                works.push_back(comm.send(view, count, tbccl::DataType::Int32, 1));
+                boltccl::BufferView view{boltccl::MemoryKind::Host, buffers.back().data(), bytes, 0};
+                works.push_back(comm.send(view, count, boltccl::DataType::Int32, 1));
             }
             for (auto &w : works)
             {
@@ -171,13 +171,13 @@ void test_p2p_multiple_outstanding()
                 expect(!w.has_error(), "multi-outstanding sender must not error");
             }
         },
-        [&](tbccl::Communicator &comm) {
+        [&](boltccl::Communicator &comm) {
             std::vector<std::vector<std::uint8_t>> buffers(3, std::vector<std::uint8_t>(bytes, 0));
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             for (int i = 0; i < 3; ++i)
             {
-                tbccl::BufferView view{tbccl::MemoryKind::Host, buffers[static_cast<std::size_t>(i)].data(), bytes, 0};
-                works.push_back(comm.recv(view, count, tbccl::DataType::Int32, 0));
+                boltccl::BufferView view{boltccl::MemoryKind::Host, buffers[static_cast<std::size_t>(i)].data(), bytes, 0};
+                works.push_back(comm.recv(view, count, boltccl::DataType::Int32, 0));
             }
             for (auto &w : works)
             {
@@ -214,15 +214,15 @@ void test_all_reduce_float32()
 
         run_pair(
             port,
-            [&](tbccl::Communicator &comm) {
-                tbccl::BufferView view{tbccl::MemoryKind::Host, rank0_data.data(), count * sizeof(float), 0};
-                auto work = comm.all_reduce(view, view, count, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+            [&](boltccl::Communicator &comm) {
+                boltccl::BufferView view{boltccl::MemoryKind::Host, rank0_data.data(), count * sizeof(float), 0};
+                auto work = comm.all_reduce(view, view, count, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
                 work.wait();
                 expect(!work.has_error(), "rank0 all_reduce must not error: " + work.error());
             },
-            [&](tbccl::Communicator &comm) {
-                tbccl::BufferView view{tbccl::MemoryKind::Host, rank1_data.data(), count * sizeof(float), 0};
-                auto work = comm.all_reduce(view, view, count, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+            [&](boltccl::Communicator &comm) {
+                boltccl::BufferView view{boltccl::MemoryKind::Host, rank1_data.data(), count * sizeof(float), 0};
+                auto work = comm.all_reduce(view, view, count, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
                 work.wait();
                 expect(!work.has_error(), "rank1 all_reduce must not error: " + work.error());
             });
@@ -242,23 +242,23 @@ void test_all_reduce_repeated_rounds()
     const std::size_t count = 4096;
     run_pair(
         kBasePort + 300,
-        [&](tbccl::Communicator &comm) {
+        [&](boltccl::Communicator &comm) {
             for (int round = 0; round < 4; ++round)
             {
                 std::vector<float> data(count, static_cast<float>(round + 1));
-                tbccl::BufferView view{tbccl::MemoryKind::Host, data.data(), count * sizeof(float), 0};
-                auto work = comm.all_reduce(view, view, count, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+                boltccl::BufferView view{boltccl::MemoryKind::Host, data.data(), count * sizeof(float), 0};
+                auto work = comm.all_reduce(view, view, count, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
                 work.wait();
                 expect(!work.has_error(), "round " + std::to_string(round) + " rank0 must not error");
                 for (float v : data) expect(v == static_cast<float>((round + 1) * 2), "round " + std::to_string(round) + " rank0 value mismatch");
             }
         },
-        [&](tbccl::Communicator &comm) {
+        [&](boltccl::Communicator &comm) {
             for (int round = 0; round < 4; ++round)
             {
                 std::vector<float> data(count, static_cast<float>(round + 1));
-                tbccl::BufferView view{tbccl::MemoryKind::Host, data.data(), count * sizeof(float), 0};
-                auto work = comm.all_reduce(view, view, count, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+                boltccl::BufferView view{boltccl::MemoryKind::Host, data.data(), count * sizeof(float), 0};
+                auto work = comm.all_reduce(view, view, count, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
                 work.wait();
                 expect(!work.has_error(), "round " + std::to_string(round) + " rank1 must not error");
             }
@@ -274,12 +274,12 @@ void test_errors_invalid_buffer()
 {
     run_pair(
         kBasePort + 400,
-        [&](tbccl::Communicator &comm) {
-            tbccl::BufferView view{tbccl::MemoryKind::Host, nullptr, 0, 0};
+        [&](boltccl::Communicator &comm) {
+            boltccl::BufferView view{boltccl::MemoryKind::Host, nullptr, 0, 0};
             bool threw = false;
             try
             {
-                comm.send(view, 10, tbccl::DataType::Float32, 1);
+                comm.send(view, 10, boltccl::DataType::Float32, 1);
             }
             catch (const std::exception &)
             {
@@ -288,11 +288,11 @@ void test_errors_invalid_buffer()
             expect(threw, "send() with null buffer and nonzero count must throw");
 
             float x = 1.0f;
-            tbccl::BufferView too_small{tbccl::MemoryKind::Host, &x, sizeof(float), 0};
+            boltccl::BufferView too_small{boltccl::MemoryKind::Host, &x, sizeof(float), 0};
             threw = false;
             try
             {
-                comm.send(too_small, 2, tbccl::DataType::Float32, 1); // 2*4=8 > 4 bytes
+                comm.send(too_small, 2, boltccl::DataType::Float32, 1); // 2*4=8 > 4 bytes
             }
             catch (const std::exception &)
             {
@@ -303,7 +303,7 @@ void test_errors_invalid_buffer()
             threw = false;
             try
             {
-                comm.send(too_small, 1, tbccl::DataType::Float32, 7); // invalid peer
+                comm.send(too_small, 1, boltccl::DataType::Float32, 7); // invalid peer
             }
             catch (const std::exception &)
             {
@@ -311,29 +311,29 @@ void test_errors_invalid_buffer()
             }
             expect(threw, "send() to an invalid peer index must throw");
         },
-        [&](tbccl::Communicator &) {});
+        [&](boltccl::Communicator &) {});
     std::cout << "[PASS] test_errors_invalid_buffer\n";
 }
 
 void test_errors_unsupported_world_size()
 {
     // world_size 1 is a real world (and opens no socket); a world beyond the full-mesh limit is refused up front.
-    tbccl::CommunicatorOptions opts;
+    boltccl::CommunicatorOptions opts;
     opts.rank = 0;
     opts.peers = {{"127.0.0.1", kBasePort + 500}};
     {
-        auto comm = tbccl::Communicator::create(opts);
+        auto comm = boltccl::Communicator::create(opts);
         expect(comm->world_size() == 1 && comm->rank() == 0, "world_size 1 communicator");
-        auto probe = tbccl::tcp_listen("127.0.0.1", kBasePort + 500, {}); // would throw if the communicator had bound it
-        auto probe_data = tbccl::tcp_listen("127.0.0.1", kBasePort + 1500, {});
+        auto probe = boltccl::tcp_listen("127.0.0.1", kBasePort + 500, {}); // would throw if the communicator had bound it
+        auto probe_data = boltccl::tcp_listen("127.0.0.1", kBasePort + 1500, {});
     }
-    tbccl::CommunicatorOptions too_big;
-    for (std::size_t r = 0; r < tbccl::kMaxFullMeshWorldSize + 1; ++r)
+    boltccl::CommunicatorOptions too_big;
+    for (std::size_t r = 0; r < boltccl::kMaxFullMeshWorldSize + 1; ++r)
         too_big.rank_directory.entries.push_back({r, {"127.0.0.1", static_cast<std::uint16_t>(kBasePort + 520 + 2 * r)}, {"127.0.0.1", static_cast<std::uint16_t>(kBasePort + 521 + 2 * r)}});
     bool threw = false;
     try
     {
-        tbccl::Communicator::create(too_big);
+        boltccl::Communicator::create(too_big);
     }
     catch (const std::exception &e)
     {
@@ -347,13 +347,13 @@ void test_errors_unsupported_reduce_op()
 {
     run_pair(
         kBasePort + 600,
-        [&](tbccl::Communicator &comm) {
+        [&](boltccl::Communicator &comm) {
             float x = 1.0f;
-            tbccl::BufferView view{tbccl::MemoryKind::Host, &x, sizeof(float), 0};
+            boltccl::BufferView view{boltccl::MemoryKind::Host, &x, sizeof(float), 0};
             bool threw = false;
             try
             {
-                comm.all_reduce(view, view, 1, tbccl::DataType::Float32, tbccl::ReduceOp::Max);
+                comm.all_reduce(view, view, 1, boltccl::DataType::Float32, boltccl::ReduceOp::Max);
             }
             catch (const std::exception &)
             {
@@ -361,7 +361,7 @@ void test_errors_unsupported_reduce_op()
             }
             expect(threw, "all_reduce with ReduceOp::Max must throw (Sum only)");
         },
-        [&](tbccl::Communicator &) {});
+        [&](boltccl::Communicator &) {});
     std::cout << "[PASS] test_errors_unsupported_reduce_op\n";
 }
 
@@ -371,7 +371,7 @@ void test_errors_unsupported_reduce_op()
 
 void test_communicator_zero_operations()
 {
-    run_pair(kBasePort + 700, [&](tbccl::Communicator &) {}, [&](tbccl::Communicator &) {});
+    run_pair(kBasePort + 700, [&](boltccl::Communicator &) {}, [&](boltccl::Communicator &) {});
     std::cout << "[PASS] test_communicator_zero_operations\n";
 }
 
@@ -382,18 +382,18 @@ void test_two_independent_communicators()
     std::thread t([&] {
         run_pair(
             kBasePort + 800,
-            [&](tbccl::Communicator &comm) {
+            [&](boltccl::Communicator &comm) {
                 float x = 10.0f;
-                tbccl::BufferView view{tbccl::MemoryKind::Host, &x, sizeof(float), 0};
-                auto work = comm.all_reduce(view, view, 1, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+                boltccl::BufferView view{boltccl::MemoryKind::Host, &x, sizeof(float), 0};
+                auto work = comm.all_reduce(view, view, 1, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
                 work.wait();
                 expect(!work.has_error(), "comm A rank0 must not error");
                 expect(x == 15.0f, "comm A result mismatch");
             },
-            [&](tbccl::Communicator &comm) {
+            [&](boltccl::Communicator &comm) {
                 float x = 5.0f;
-                tbccl::BufferView view{tbccl::MemoryKind::Host, &x, sizeof(float), 0};
-                auto work = comm.all_reduce(view, view, 1, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+                boltccl::BufferView view{boltccl::MemoryKind::Host, &x, sizeof(float), 0};
+                auto work = comm.all_reduce(view, view, 1, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
                 work.wait();
                 expect(!work.has_error(), "comm A rank1 must not error");
             });
@@ -401,18 +401,18 @@ void test_two_independent_communicators()
 
     run_pair(
         kBasePort + 810,
-        [&](tbccl::Communicator &comm) {
+        [&](boltccl::Communicator &comm) {
             float x = 100.0f;
-            tbccl::BufferView view{tbccl::MemoryKind::Host, &x, sizeof(float), 0};
-            auto work = comm.all_reduce(view, view, 1, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+            boltccl::BufferView view{boltccl::MemoryKind::Host, &x, sizeof(float), 0};
+            auto work = comm.all_reduce(view, view, 1, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
             work.wait();
             expect(!work.has_error(), "comm B rank0 must not error");
             expect(x == 150.0f, "comm B result mismatch");
         },
-        [&](tbccl::Communicator &comm) {
+        [&](boltccl::Communicator &comm) {
             float x = 50.0f;
-            tbccl::BufferView view{tbccl::MemoryKind::Host, &x, sizeof(float), 0};
-            auto work = comm.all_reduce(view, view, 1, tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+            boltccl::BufferView view{boltccl::MemoryKind::Host, &x, sizeof(float), 0};
+            auto work = comm.all_reduce(view, view, 1, boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
             work.wait();
             expect(!work.has_error(), "comm B rank1 must not error");
         });
@@ -425,7 +425,7 @@ void test_repeated_create_destroy()
 {
     for (int i = 0; i < 3; ++i)
     {
-        run_pair(static_cast<std::uint16_t>(kBasePort + 900 + i * 10), [&](tbccl::Communicator &) {}, [&](tbccl::Communicator &) {});
+        run_pair(static_cast<std::uint16_t>(kBasePort + 900 + i * 10), [&](boltccl::Communicator &) {}, [&](boltccl::Communicator &) {});
     }
     std::cout << "[PASS] test_repeated_create_destroy\n";
 }

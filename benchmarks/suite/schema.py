@@ -12,8 +12,8 @@ from pathlib import Path
 
 from . import SUITE_VERSION
 
-SCHEMA_VERSION = "tbccl-bench-result/1"
-MANIFEST_VERSION = "tbccl-bench-manifest/1"
+SCHEMA_VERSION = "boltccl-bench-result/1"
+MANIFEST_VERSION = "boltccl-bench-manifest/1"
 SCHEMA_PATH = Path(__file__).resolve().parent / "schemas" / "result-v1.json"
 
 STATES = ("success", "failure", "timeout", "skipped", "unsupported", "invalid")

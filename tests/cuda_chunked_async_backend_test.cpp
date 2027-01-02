@@ -1,7 +1,7 @@
 // Correctness tests for CudaChunkedAsyncBackend
 // (benchmarks/tensor/cuda_chunked_async_backend.{hpp,cu}), the new
 // true per-chunk CUDA D2H/H2D async staging backend. Only
-// built/run when TBCCL_ENABLE_CUDA is on and only meaningful with a
+// built/run when BOLTCCL_ENABLE_CUDA is on and only meaningful with a
 // CUDA device actually present at runtime.
 //
 // Covers the development-order steps 1-3 in one file:
@@ -14,9 +14,9 @@
 
 #include "tensor/cuda_chunked_async_backend.hpp"
 
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/tcp.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/tcp.hpp>
+#include <boltccl/transport.hpp>
 
 #include <algorithm>
 #include <cstdint>
@@ -30,7 +30,7 @@
 
 namespace
 {
-    using tbccl_bench::tensor::CudaChunkedAsyncBackend;
+    using boltccl_bench::tensor::CudaChunkedAsyncBackend;
 
     void expect(bool condition, const std::string &message)
     {
@@ -51,15 +51,15 @@ namespace
     // Plain host-memory AsyncMemoryBackend, for the "other side" of a
     // CUDA<->host loopback test (mirrors async_transfer_test.cpp's
     // VectorAsyncBackend).
-    class VectorAsyncBackend : public tbccl::AsyncMemoryBackend
+    class VectorAsyncBackend : public boltccl::AsyncMemoryBackend
     {
     public:
         explicit VectorAsyncBackend(std::vector<std::uint8_t> &buffer) : buffer_(buffer) {}
-        void stage_source_chunk(const tbccl::Chunk &chunk, void *staging) override
+        void stage_source_chunk(const boltccl::Chunk &chunk, void *staging) override
         {
             std::memcpy(staging, buffer_.data() + chunk.offset, chunk.size);
         }
-        void commit_destination_chunk(const tbccl::Chunk &chunk, const void *staging) override
+        void commit_destination_chunk(const boltccl::Chunk &chunk, const void *staging) override
         {
             std::memcpy(buffer_.data() + chunk.offset, staging, chunk.size);
         }
@@ -87,7 +87,7 @@ namespace
         source.initialize_source(kSeed);
         expect(source.verify_source(kSeed), "source must verify immediately after initialize_source");
 
-        const auto chunks = tbccl::plan_chunks(kBytes, kChunkBytes, 1);
+        const auto chunks = boltccl::plan_chunks(kBytes, kChunkBytes, 1);
         expect(chunks.size() == 4, "1 MiB / 256 KiB should plan to 4 chunks");
 
         std::vector<std::uint8_t> wire(kBytes, 0);
@@ -149,7 +149,7 @@ namespace
             CudaChunkedAsyncBackend destination;
             destination.allocate(bytes, kChunkBytes);
 
-            const auto chunks = tbccl::plan_chunks(bytes, kChunkBytes, 1);
+            const auto chunks = boltccl::plan_chunks(bytes, kChunkBytes, 1);
             std::vector<std::uint8_t> wire(bytes, 0);
             for (const auto &chunk : chunks)
             {
@@ -169,7 +169,7 @@ namespace
     // ---------------------------------------------------------------
     void test_cuda_to_host_loopback(std::uint16_t port, std::size_t bytes, std::size_t chunk_bytes)
     {
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         std::vector<std::uint8_t> destination(bytes, 0);
         VectorAsyncBackend dest_backend(destination);
@@ -177,12 +177,12 @@ namespace
 
         std::thread receiver([&]() {
             auto connection = listener->accept();
-            tbccl::TcpTransport transport(std::move(connection));
-            tbccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
+            boltccl::TcpTransport transport(std::move(connection));
+            boltccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
 
-            tbccl::TransferRequest request;
+            boltccl::TransferRequest request;
             request.transfer_id = 0;
-            request.direction = tbccl::TransferDirection::Recv;
+            request.direction = boltccl::TransferDirection::Recv;
             request.backend = &dest_backend;
             request.transport = &transport;
             request.total_bytes = bytes;
@@ -197,13 +197,13 @@ namespace
         source_backend.allocate(bytes, chunk_bytes == 0 ? bytes : chunk_bytes);
         source_backend.initialize_source(kSeed);
 
-        auto connection = tbccl::tcp_connect("127.0.0.1", port, {});
-        tbccl::TcpTransport transport(std::move(connection));
-        tbccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
+        auto connection = boltccl::tcp_connect("127.0.0.1", port, {});
+        boltccl::TcpTransport transport(std::move(connection));
+        boltccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
 
-        tbccl::TransferRequest request;
+        boltccl::TransferRequest request;
         request.transfer_id = 0;
-        request.direction = tbccl::TransferDirection::Send;
+        request.direction = boltccl::TransferDirection::Send;
         request.backend = &source_backend;
         request.transport = &transport;
         request.total_bytes = bytes;
@@ -227,7 +227,7 @@ namespace
 
     void test_host_to_cuda_loopback(std::uint16_t port, std::size_t bytes, std::size_t chunk_bytes)
     {
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         CudaChunkedAsyncBackend dest_backend;
         dest_backend.allocate(bytes, chunk_bytes == 0 ? bytes : chunk_bytes);
@@ -235,12 +235,12 @@ namespace
 
         std::thread receiver([&]() {
             auto connection = listener->accept();
-            tbccl::TcpTransport transport(std::move(connection));
-            tbccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
+            boltccl::TcpTransport transport(std::move(connection));
+            boltccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
 
-            tbccl::TransferRequest request;
+            boltccl::TransferRequest request;
             request.transfer_id = 0;
-            request.direction = tbccl::TransferDirection::Recv;
+            request.direction = boltccl::TransferDirection::Recv;
             request.backend = &dest_backend;
             request.transport = &transport;
             request.total_bytes = bytes;
@@ -255,13 +255,13 @@ namespace
         for (std::size_t i = 0; i < bytes; ++i) source[i] = pattern_byte(i, kSeed);
         VectorAsyncBackend source_backend(source);
 
-        auto connection = tbccl::tcp_connect("127.0.0.1", port, {});
-        tbccl::TcpTransport transport(std::move(connection));
-        tbccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
+        auto connection = boltccl::tcp_connect("127.0.0.1", port, {});
+        boltccl::TcpTransport transport(std::move(connection));
+        boltccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
 
-        tbccl::TransferRequest request;
+        boltccl::TransferRequest request;
         request.transfer_id = 0;
-        request.direction = tbccl::TransferDirection::Send;
+        request.direction = boltccl::TransferDirection::Send;
         request.backend = &source_backend;
         request.transport = &transport;
         request.total_bytes = bytes;
@@ -291,7 +291,7 @@ namespace
         constexpr std::size_t kChunkBytes = 64 * 1024;
         constexpr int kRounds = 3;
 
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         std::vector<std::uint8_t> destination(kBytes, 0);
         VectorAsyncBackend dest_backend(destination);
@@ -299,14 +299,14 @@ namespace
 
         std::thread receiver([&]() {
             auto connection = listener->accept();
-            tbccl::TcpTransport transport(std::move(connection));
-            tbccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
+            boltccl::TcpTransport transport(std::move(connection));
+            boltccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
 
             for (int round = 0; round < kRounds; ++round)
             {
-                tbccl::TransferRequest request;
+                boltccl::TransferRequest request;
                 request.transfer_id = static_cast<std::uint64_t>(round);
-                request.direction = tbccl::TransferDirection::Recv;
+                request.direction = boltccl::TransferDirection::Recv;
                 request.backend = &dest_backend;
                 request.transport = &transport;
                 request.total_bytes = kBytes;
@@ -326,9 +326,9 @@ namespace
 
         CudaChunkedAsyncBackend source_backend;
         source_backend.allocate(kBytes, kChunkBytes);
-        auto connection = tbccl::tcp_connect("127.0.0.1", port, {});
-        tbccl::TcpTransport transport(std::move(connection));
-        tbccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
+        auto connection = boltccl::tcp_connect("127.0.0.1", port, {});
+        boltccl::TcpTransport transport(std::move(connection));
+        boltccl::TensorCommWorker worker(/*pipeline_depth=*/2, /*queue_depth=*/2);
 
         for (int round = 0; round < kRounds; ++round)
         {
@@ -336,9 +336,9 @@ namespace
             source_backend.allocate(kBytes, kChunkBytes);
             source_backend.initialize_source(seed);
 
-            tbccl::TransferRequest request;
+            boltccl::TransferRequest request;
             request.transfer_id = static_cast<std::uint64_t>(round);
-            request.direction = tbccl::TransferDirection::Send;
+            request.direction = boltccl::TransferDirection::Send;
             request.backend = &source_backend;
             request.transport = &transport;
             request.total_bytes = kBytes;

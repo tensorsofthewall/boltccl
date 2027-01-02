@@ -11,14 +11,14 @@
 //   * in-place ownership (D2): the non-root's transport asserts that a receive only ever starts on a range whose send has already finished.
 // Failure injection checks, for every scenario: the error is the first cause (not the Aborted it triggered) and names the failing leg and chunk, the communicator-level abort
 // callback ran exactly once, NO transfer is still inside the transport when the call returns, and nothing touches the buffers afterwards.
-// Run once per TBCCL_STAGED_CHUNK_BYTES setting (unset, and 4096 which makes every chunk one staged chunk).
+// Run once per BOLTCCL_STAGED_CHUNK_BYTES setting (unset, and 4096 which makes every chunk one staged chunk).
 
 #include "communicator_debug.hpp"
 
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/error.hpp>
-#include <tbccl/hetero_allreduce.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/error.hpp>
+#include <boltccl/hetero_allreduce.hpp>
+#include <boltccl/transport.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -44,12 +44,12 @@ std::string g_scenario = "startup";
 
 int recv_ahead_level()
 {
-    const char *v = std::getenv("TBCCL_ALLREDUCE_RECV_AHEAD");
+    const char *v = std::getenv("BOLTCCL_ALLREDUCE_RECV_AHEAD");
     return v && *v ? std::atoi(v) : 0;
 }
 bool recv_ahead_on() { return recv_ahead_level() >= 1; }
-// TBCCL_ALLREDUCE_SEND_AHEAD (S1a): effective for a staged root with the single receive (R1) on.
-bool send_ahead_env() { const char *v = std::getenv("TBCCL_ALLREDUCE_SEND_AHEAD"); return v && std::string(v) == "1"; }
+// BOLTCCL_ALLREDUCE_SEND_AHEAD (S1a): effective for a staged root with the single receive (R1) on.
+bool send_ahead_env() { const char *v = std::getenv("BOLTCCL_ALLREDUCE_SEND_AHEAD"); return v && std::string(v) == "1"; }
 bool send_ahead_on() { return send_ahead_env() && recv_ahead_on(); }
 
 
@@ -64,7 +64,7 @@ void expect(bool ok, const std::string &what)
     if (!ok) die(what);
 }
 
-void expect_cause_text(const std::pair<tbccl::ErrorCode, std::string> &result, tbccl::ErrorCode code, const std::string &where)
+void expect_cause_text(const std::pair<boltccl::ErrorCode, std::string> &result, boltccl::ErrorCode code, const std::string &where)
 {
     expect(result.first == code, "wrong error code, text: " + result.second);
     if (!where.empty()) expect(result.second.find(where) != std::string::npos, "the error must name '" + where + "': " + result.second);
@@ -145,7 +145,7 @@ Script with_capability(Script s)
     return s;
 }
 
-class PipeTransport final : public tbccl::Transport
+class PipeTransport final : public boltccl::Transport
 {
 public:
     PipeTransport(Script script, bool root) : script_(script), root_(root) {}
@@ -162,18 +162,18 @@ public:
             hook(at);
             lock.lock();
         }
-        if (covers(script_.fail_send_at, at, bytes)) throw tbccl::Error(tbccl::ErrorCode::TransportError, "injected send failure");
+        if (covers(script_.fail_send_at, at, bytes)) throw boltccl::Error(boltccl::ErrorCode::TransportError, "injected send failure");
         if (covers(script_.hold_send_at, at, bytes)) hold(lock);
         if (root_ && script_.peer_is_sequential && !cv_.wait_for(lock, script_.limit, [&] { return received_ >= kBytes || aborted_; }))
         {
             timeouts_.fetch_add(1);
-            throw tbccl::Error(tbccl::ErrorCode::Timeout, "a result send waited for the whole contribution in vain (a receive was queued behind it)");
+            throw boltccl::Error(boltccl::ErrorCode::Timeout, "a result send waited for the whole contribution in vain (a receive was queued behind it)");
         }
         if (!root_ && script_.gate_last_on_first_result && at + bytes > (kChunks - 1) * kChunk &&
             !cv_.wait_for(lock, script_.limit, [&] { return received_ >= kChunk || aborted_; }))
         {
             timeouts_.fetch_add(1);
-            throw tbccl::Error(tbccl::ErrorCode::Timeout, "the last chunk was sent before any result chunk came back (the legs ran one after the other)");
+            throw boltccl::Error(boltccl::ErrorCode::Timeout, "the last chunk was sent before any result chunk came back (the legs ran one after the other)");
         }
         throw_if_aborted();
         const auto *p = static_cast<const std::uint8_t *>(data);
@@ -195,13 +195,13 @@ public:
     }
 
     // Posted receives: each takes its place in the stream (a ticket) when it is posted and completes in that order on its own thread, so they are outstanding at once.
-    std::unique_ptr<tbccl::PostedRecv> post_recv(void *data, std::size_t bytes) override
+    std::unique_ptr<boltccl::PostedRecv> post_recv(void *data, std::size_t bytes) override
     {
         if (!script_.can_post) return nullptr;
         {
             std::lock_guard<std::mutex> lock(m_);
             ++posted_total_;
-            if (script_.fail_post_at != kNone && posted_total_ == script_.fail_post_at) throw tbccl::Error(tbccl::ErrorCode::TransportError, "injected post failure");
+            if (script_.fail_post_at != kNone && posted_total_ == script_.fail_post_at) throw boltccl::Error(boltccl::ErrorCode::TransportError, "injected post failure");
             outstanding_posts_.fetch_add(1);
             max_outstanding_posts_ = std::max(max_outstanding_posts_, outstanding_posts_.load());
         }
@@ -221,10 +221,10 @@ public:
             if (!cv_.wait_for(lock, script_.limit, [&] { return received_ >= at || aborted_ || stream_failed_; }))
             {
                 fifo_timeouts_.fetch_add(1); // must never happen: a receive that cannot complete ends by the failure of the one before it or by the abort, not by this timer
-                throw tbccl::Error(tbccl::ErrorCode::Timeout, "a receive waited for the one before it in vain");
+                throw boltccl::Error(boltccl::ErrorCode::Timeout, "a receive waited for the one before it in vain");
             }
             throw_if_aborted();
-            if (received_ < at) throw tbccl::Error(tbccl::ErrorCode::TransportError, "an earlier receive on the stream failed");
+            if (received_ < at) throw boltccl::Error(boltccl::ErrorCode::TransportError, "an earlier receive on the stream failed");
         }
         throw_if_aborted();
         recv_sizes_.push_back(bytes);
@@ -241,7 +241,7 @@ public:
         {
             stream_failed_ = true; // the receives behind this one cannot complete: they fail now
             cv_.notify_all();
-            throw tbccl::Error(tbccl::ErrorCode::TransportError, "injected recv failure");
+            throw boltccl::Error(boltccl::ErrorCode::TransportError, "injected recv failure");
         }
         if (covers(script_.hold_recv_at, at, bytes)) hold(lock);
         if (root_)
@@ -250,7 +250,7 @@ public:
                 !cv_.wait_for(lock, script_.limit, [&] { return sent_.size() >= kChunk || aborted_; }))
             {
                 timeouts_.fetch_add(1);
-                throw tbccl::Error(tbccl::ErrorCode::Timeout, "the last contribution chunk arrived before any result chunk was sent (the legs ran one after the other)");
+                throw boltccl::Error(boltccl::ErrorCode::Timeout, "the last contribution chunk arrived before any result chunk was sent (the legs ran one after the other)");
             }
             throw_if_aborted();
             auto *p = static_cast<std::uint8_t *>(data);
@@ -263,7 +263,7 @@ public:
             if (!cv_.wait_for(lock, script_.limit, [&] { return sent_.size() >= need || aborted_; }))
             {
                 timeouts_.fetch_add(1);
-                throw tbccl::Error(tbccl::ErrorCode::Timeout, "a result was awaited for a contribution that was never sent (a send was queued behind a receive)");
+                throw boltccl::Error(boltccl::ErrorCode::Timeout, "a result was awaited for a contribution that was never sent (a send was queued behind a receive)");
             }
             throw_if_aborted();
             auto *p = static_cast<std::uint8_t *>(data);
@@ -280,7 +280,7 @@ public:
         cv_.notify_all();
     }
 
-    tbccl::TransportCapabilities capabilities() const noexcept override { return {}; }
+    boltccl::TransportCapabilities capabilities() const noexcept override { return {}; }
     std::string peer_name() const override { return "scripted"; }
 
     void abort(const std::string &reason) override
@@ -344,7 +344,7 @@ private:
         ticket_ += bytes;
         return at;
     }
-    class Posted final : public tbccl::PostedRecv
+    class Posted final : public boltccl::PostedRecv
     {
     public:
         Posted(PipeTransport &t, void *data, std::size_t bytes, std::size_t at) : t_(t)
@@ -391,7 +391,7 @@ private:
     }
     void throw_if_aborted()
     {
-        if (aborted_) throw tbccl::Error(tbccl::ErrorCode::Aborted, "aborted: communicator aborted (" + reason_ + ")");
+        if (aborted_) throw boltccl::Error(boltccl::ErrorCode::Aborted, "aborted: communicator aborted (" + reason_ + ")");
     }
 
     Script script_;
@@ -410,12 +410,12 @@ private:
     std::atomic<int> timeouts_{0}, fifo_timeouts_{0};
 };
 
-class DirectBackend final : public tbccl::AsyncMemoryBackend
+class DirectBackend final : public boltccl::AsyncMemoryBackend
 {
 public:
     explicit DirectBackend(std::vector<std::uint8_t> &buffer) : buffer_(buffer) {}
-    void stage_source_chunk(const tbccl::Chunk &, void *) override { std::abort(); }
-    void commit_destination_chunk(const tbccl::Chunk &, const void *) override { std::abort(); }
+    void stage_source_chunk(const boltccl::Chunk &, void *) override { std::abort(); }
+    void commit_destination_chunk(const boltccl::Chunk &, const void *) override { std::abort(); }
     bool supports_direct_transport_access() const noexcept override { return true; }
     const void *direct_source_data() const noexcept override { return buffer_.data(); }
     void *direct_destination_data() noexcept override { return buffer_.data(); }
@@ -425,24 +425,24 @@ private:
 };
 
 // Memory that must be staged (like device memory). `fail_stage_at` / `fail_commit_at` fail the copy that covers that absolute byte offset.
-class StagedBackend final : public tbccl::AsyncMemoryBackend
+class StagedBackend final : public boltccl::AsyncMemoryBackend
 {
 public:
     explicit StagedBackend(std::vector<std::uint8_t> &buffer) : buffer_(buffer) {}
-    void stage_source_chunk(const tbccl::Chunk &chunk, void *staging) override
+    void stage_source_chunk(const boltccl::Chunk &chunk, void *staging) override
     {
         if (on_stage) on_stage(chunk);
-        if (fail_stage_at != kNone && fail_stage_at >= chunk.offset && fail_stage_at < chunk.offset + chunk.size) throw tbccl::Error(tbccl::ErrorCode::DeviceError, "injected staging failure");
+        if (fail_stage_at != kNone && fail_stage_at >= chunk.offset && fail_stage_at < chunk.offset + chunk.size) throw boltccl::Error(boltccl::ErrorCode::DeviceError, "injected staging failure");
         std::memcpy(staging, buffer_.data() + chunk.offset, chunk.size);
     }
-    void commit_destination_chunk(const tbccl::Chunk &chunk, const void *staging) override
+    void commit_destination_chunk(const boltccl::Chunk &chunk, const void *staging) override
     {
         if (commit_delay.count() != 0) std::this_thread::sleep_for(commit_delay * static_cast<long>((chunk.offset / kChunk) % 3));
-        if (fail_commit_at != kNone && fail_commit_at >= chunk.offset && fail_commit_at < chunk.offset + chunk.size) throw tbccl::Error(tbccl::ErrorCode::DeviceError, "injected commit failure");
+        if (fail_commit_at != kNone && fail_commit_at >= chunk.offset && fail_commit_at < chunk.offset + chunk.size) throw boltccl::Error(boltccl::ErrorCode::DeviceError, "injected commit failure");
         std::memcpy(buffer_.data() + chunk.offset, staging, chunk.size);
     }
     std::size_t fail_stage_at = kNone, fail_commit_at = kNone;
-    std::function<void(const tbccl::Chunk &)> on_stage; // called when a chunk is staged out of the source, before it is copied
+    std::function<void(const boltccl::Chunk &)> on_stage; // called when a chunk is staged out of the source, before it is copied
     std::chrono::milliseconds commit_delay{0}; // a commit of chunk c takes (c % 3) * commit_delay: the commits lag the network unevenly
 
 private:
@@ -450,11 +450,11 @@ private:
 };
 
 // The sequential algorithm's reduce interface over the same reduction (negative control).
-class WholeReduce final : public tbccl::LocalReduceBackend
+class WholeReduce final : public boltccl::LocalReduceBackend
 {
 public:
     explicit WholeReduce(std::function<void(std::size_t, std::size_t)> f) : f_(std::move(f)) {}
-    void reduce_sum(std::size_t count, tbccl::DataType) override { f_(0, count); }
+    void reduce_sum(std::size_t count, boltccl::DataType) override { f_(0, count); }
 
 private:
     std::function<void(std::size_t, std::size_t)> f_;
@@ -463,7 +463,7 @@ private:
 enum class Fault
 {
     None,
-    ReduceThrowsError,    // tbccl::Error(DeviceError)
+    ReduceThrowsError,    // boltccl::Error(DeviceError)
     ReduceThrowsStd,      // std::runtime_error
 };
 
@@ -471,7 +471,7 @@ struct Rig
 {
     // `a_staged` / `b_staged`: the provider kind of the receive landing zone and of the result source (root: scratch, primary); the non-root has one in-place buffer (a_staged).
     Rig(Script script, bool root_, bool a_staged, bool b_staged)
-        : root(root_), transport(with_capability(script), root_), worker(2, tbccl::TensorCommWorker::kUnboundedAdmission, /*duplex=*/true), scratch(kBytes, 0), primary(kBytes), original(kBytes)
+        : root(root_), transport(with_capability(script), root_), worker(2, boltccl::TensorCommWorker::kUnboundedAdmission, /*duplex=*/true), scratch(kBytes, 0), primary(kBytes), original(kBytes)
     {
         for (std::size_t j = 0; j < kBytes; ++j) original[j] = primary[j] = pat(root ? 1 : 7, j);
         if (a_staged) scratch_staged_backend = std::make_unique<StagedBackend>(scratch);
@@ -480,14 +480,14 @@ struct Rig
         else primary_direct = std::make_unique<DirectBackend>(primary);
         // The root's result source: a chunk may be staged out of it only after its reduction returned (send-ahead releases a chunk exactly then).
         if (root && b_staged)
-            primary_staged_backend->on_stage = [this](const tbccl::Chunk &chunk) {
+            primary_staged_backend->on_stage = [this](const boltccl::Chunk &chunk) {
                 if (chunk.offset + chunk.size > reduced_end.load()) die("a chunk was staged before its reduction returned (chunk at " + std::to_string(chunk.offset) + ", reduced up to " + std::to_string(reduced_end.load()) + ")");
             };
     }
     Rig(Script script, bool root_, bool staged) : Rig(script, root_, staged, staged) {}
 
-    tbccl::AsyncMemoryBackend &scratch_backend() { return scratch_staged_backend ? static_cast<tbccl::AsyncMemoryBackend &>(*scratch_staged_backend) : *scratch_direct; }
-    tbccl::AsyncMemoryBackend &primary_backend() { return primary_staged_backend ? static_cast<tbccl::AsyncMemoryBackend &>(*primary_staged_backend) : *primary_direct; }
+    boltccl::AsyncMemoryBackend &scratch_backend() { return scratch_staged_backend ? static_cast<boltccl::AsyncMemoryBackend &>(*scratch_staged_backend) : *scratch_direct; }
+    boltccl::AsyncMemoryBackend &primary_backend() { return primary_staged_backend ? static_cast<boltccl::AsyncMemoryBackend &>(*primary_staged_backend) : *primary_direct; }
     // The failure-injection handles of the buffer a leg reads (commit goes to the receive landing zone; stage reads the send source). The non-root uses `primary` for both.
     StagedBackend &recv_staged() { return root ? *scratch_staged_backend : *primary_staged_backend; }
     StagedBackend &send_staged() { return *primary_staged_backend; }
@@ -514,7 +514,7 @@ struct Rig
             if (scratch[byte_offset + j] != pat(7, byte_offset + j)) die("chunk reduced before its contribution was completely received (offset " + std::to_string(byte_offset) + ")");
         if (fault != Fault::None && k == fault_chunk)
         {
-            if (fault == Fault::ReduceThrowsError) throw tbccl::Error(tbccl::ErrorCode::DeviceError, "injected reduce failure");
+            if (fault == Fault::ReduceThrowsError) throw boltccl::Error(boltccl::ErrorCode::DeviceError, "injected reduce failure");
             throw std::runtime_error("injected reduce failure");
         }
         for (std::size_t i = 0; i < elements; ++i)
@@ -526,31 +526,31 @@ struct Rig
         while (end > seen && !reduced_end.compare_exchange_weak(seen, end)) {}
     }
 
-    // Runs this rank; returns the exception's code (Success when it returned normally; InternalError for a non-tbccl exception) and text.
-    std::pair<tbccl::ErrorCode, std::string> run(const std::function<void(const std::string &)> *fatal_override = nullptr)
+    // Runs this rank; returns the exception's code (Success when it returned normally; InternalError for a non-boltccl exception) and text.
+    std::pair<boltccl::ErrorCode, std::string> run(const std::function<void(const std::string &)> *fatal_override = nullptr)
     {
         const auto fatal = fatal_override ? *fatal_override : fatal_callback();
         try
         {
             if (root)
-                tbccl::detail::run_n2_all_reduce_pipeline(
+                boltccl::detail::run_n2_all_reduce_pipeline(
                     worker, transport, true, scratch_backend(), primary_backend(), kBytes, kChunk, kElem, [this](std::size_t off, std::size_t n) { reduce(off, n); }, "all_reduce", fatal);
             else
-                tbccl::detail::run_n2_all_reduce_pipeline(worker, transport, false, primary_backend(), primary_backend(), kBytes, kChunk, kElem, nullptr, "all_reduce", fatal);
+                boltccl::detail::run_n2_all_reduce_pipeline(worker, transport, false, primary_backend(), primary_backend(), kBytes, kChunk, kElem, nullptr, "all_reduce", fatal);
         }
-        catch (const tbccl::Error &e)
+        catch (const boltccl::Error &e)
         {
             return {e.code(), e.what()};
         }
         catch (const std::bad_alloc &)
         {
-            return {tbccl::ErrorCode::ResourceExhausted, "bad_alloc"};
+            return {boltccl::ErrorCode::ResourceExhausted, "bad_alloc"};
         }
         catch (const std::exception &e)
         {
-            return {tbccl::ErrorCode::InternalError, e.what()};
+            return {boltccl::ErrorCode::InternalError, e.what()};
         }
-        return {tbccl::ErrorCode::Success, ""};
+        return {boltccl::ErrorCode::Success, ""};
     }
 
     std::vector<std::uint8_t> expected_result() const
@@ -600,7 +600,7 @@ struct Rig
 
     const bool root;
     PipeTransport transport;
-    tbccl::TensorCommWorker worker;
+    boltccl::TensorCommWorker worker;
     std::vector<std::uint8_t> scratch, primary, original;
     std::unique_ptr<DirectBackend> scratch_direct, primary_direct;
     std::unique_ptr<StagedBackend> scratch_staged_backend, primary_staged_backend;
@@ -620,11 +620,11 @@ void scenario(const char *name, const std::function<void()> &body)
     std::printf("PASS %s\n", name);
 }
 
-// Appends the transport's call sequence (send and receive sizes, in order) to $TBCCL_TEST_TRACE_FILE, one line per label, so the same test built against another revision of the
+// Appends the transport's call sequence (send and receive sizes, in order) to $BOLTCCL_TEST_TRACE_FILE, one line per label, so the same test built against another revision of the
 // library can be compared line by line (the wire behaviour must not depend on the scheduling options).
 void dump_trace(const std::string &label, Rig &rig)
 {
-    const char *path = std::getenv("TBCCL_TEST_TRACE_FILE");
+    const char *path = std::getenv("BOLTCCL_TEST_TRACE_FILE");
     if (!path || !*path) return;
     std::FILE *f = std::fopen(path, "a");
     if (!f) return;
@@ -640,8 +640,8 @@ void dump_trace(const std::string &label, Rig &rig)
 
 void geometry()
 {
-    using tbccl::DataType;
-    const auto chunk = [](std::size_t setting, std::size_t bytes, std::size_t count, DataType t) { return tbccl::detail::n2_pipeline_chunk_bytes(setting, bytes, count, t); };
+    using boltccl::DataType;
+    const auto chunk = [](std::size_t setting, std::size_t bytes, std::size_t count, DataType t) { return boltccl::detail::n2_pipeline_chunk_bytes(setting, bytes, count, t); };
     expect(chunk(0, 1 << 20, 1 << 18, DataType::Float32) == 0, "disabled");
     expect(chunk(65536, 0, 0, DataType::Float32) == 0, "no elements");
     expect(chunk(65536, 1 << 20, 0, DataType::Float32) == 0, "count 0 keeps the sequential schedule even for a large buffer");
@@ -673,7 +673,7 @@ void success(bool root, bool a_staged, bool b_staged)
 {
     Rig rig(Script{}, root, a_staged, b_staged);
     const auto result = rig.run();
-    expect(result.first == tbccl::ErrorCode::Success, "the pipelined all_reduce must complete: " + result.second);
+    expect(result.first == boltccl::ErrorCode::Success, "the pipelined all_reduce must complete: " + result.second);
     expect(rig.fatal_calls.load() == 0, "a successful call must not abort");
     rig.expect_success_contents();
     rig.expect_quiescent();
@@ -685,7 +685,7 @@ void recv_calls_are_the_pipeline_chunks(bool staged)
 {
     Rig rig(Script{}, true, staged);
     const auto result = rig.run();
-    expect(result.first == tbccl::ErrorCode::Success, "the pipelined all_reduce must complete: " + result.second);
+    expect(result.first == boltccl::ErrorCode::Success, "the pipelined all_reduce must complete: " + result.second);
     const auto sizes = rig.transport.recv_sizes();
     expect(sizes.size() == kChunks, "one receive call per pipeline chunk, got " + std::to_string(sizes.size()));
     for (std::size_t k = 0; k < kChunks; ++k) expect(sizes[k] == std::min(kChunk, kBytes - k * kChunk), "receive call " + std::to_string(k) + " has the pipeline chunk's size");
@@ -715,7 +715,7 @@ void geometry_case(std::size_t chunks, bool short_last, bool root, bool staged)
     {
         Rig rig(Script{}, root, staged);
         const auto result = rig.run();
-        expect(result.first == tbccl::ErrorCode::Success, "the pipelined all_reduce must complete: " + result.second);
+        expect(result.first == boltccl::ErrorCode::Success, "the pipelined all_reduce must complete: " + result.second);
         rig.expect_success_contents();
         const auto sends = rig.transport.send_sizes();
         const auto recvs = rig.transport.recv_sizes();
@@ -736,25 +736,25 @@ void geometry_case(std::size_t chunks, bool short_last, bool root, bool staged)
     kCount = saved_count;
 }
 
-// A pipeline chunk larger than the staged chunk (TBCCL_STAGED_CHUNK_BYTES=4096 with 8192-byte pipeline chunks): a request per pipeline chunk makes two transport calls per chunk, which a
+// A pipeline chunk larger than the staged chunk (BOLTCCL_STAGED_CHUNK_BYTES=4096 with 8192-byte pipeline chunks): a request per pipeline chunk makes two transport calls per chunk, which a
 // single request with the pipeline chunks as staged chunks could not reproduce, so R1 and send-ahead must both decline and the calls stay the per-chunk path's (every call at most 4096).
 void staged_chunk_below_pipeline_chunk()
 {
     Rig rig(Script{}, true, true);
     const std::size_t big = 2 * kChunk;
-    tbccl::ErrorCode code = tbccl::ErrorCode::Success;
+    boltccl::ErrorCode code = boltccl::ErrorCode::Success;
     std::string text;
     try
     {
-        tbccl::detail::run_n2_all_reduce_pipeline(
+        boltccl::detail::run_n2_all_reduce_pipeline(
             rig.worker, rig.transport, true, rig.scratch_backend(), rig.primary_backend(), kBytes, big, kElem, [&rig](std::size_t off, std::size_t n) { rig.reduce(off, n); }, "all_reduce", rig.fatal_callback());
     }
-    catch (const tbccl::Error &e)
+    catch (const boltccl::Error &e)
     {
         code = e.code();
         text = e.what();
     }
-    expect(code == tbccl::ErrorCode::Success, "the all_reduce must complete: " + text);
+    expect(code == boltccl::ErrorCode::Success, "the all_reduce must complete: " + text);
     const std::size_t pipeline_chunks = (kBytes + big - 1) / big;
     expect(rig.worker.stats().submitted == 2 * pipeline_chunks, "one request per pipeline chunk in both directions (the single requests declined), got " + std::to_string(rig.worker.stats().submitted));
     std::size_t expected_calls = (kBytes + kChunk - 1) / kChunk;
@@ -786,14 +786,14 @@ void send_overlaps_staging()
     };
     Rig rig(s, true, true);
     auto previous = rig.primary_staged_backend->on_stage;
-    rig.primary_staged_backend->on_stage = [&ov, previous](const tbccl::Chunk &chunk) {
+    rig.primary_staged_backend->on_stage = [&ov, previous](const boltccl::Chunk &chunk) {
         previous(chunk);
         std::lock_guard<std::mutex> lock(ov.m);
         ++ov.stages;
         ov.cv.notify_all();
     };
     const auto result = rig.run();
-    expect(result.first == tbccl::ErrorCode::Success, "the overlap scenario must complete: " + result.second);
+    expect(result.first == boltccl::ErrorCode::Success, "the overlap scenario must complete: " + result.second);
     if (send_ahead_on()) expect(ov.timeouts == 0, "with send-ahead the staging of chunk 1 must start while chunk 0 is being sent");
     else expect(ov.timeouts == 1, "without send-ahead the next request cannot be staged before the previous send ended (negative control), timeouts " + std::to_string(ov.timeouts));
     rig.expect_success_contents();
@@ -821,7 +821,7 @@ void staging_fails_while_the_first_send_is_blocked()
     Rig rig(s, true, true);
     rig.send_staged().fail_stage_at = kChunk;
     auto previous = rig.primary_staged_backend->on_stage;
-    rig.primary_staged_backend->on_stage = [&entered, previous](const tbccl::Chunk &chunk) {
+    rig.primary_staged_backend->on_stage = [&entered, previous](const boltccl::Chunk &chunk) {
         previous(chunk);
         if (chunk.offset != kChunk) return;
         // chunk 1 fails only once send 0 is inside the transport (held there): nothing but the owner's reaction to the staging failure can end the exchange
@@ -829,7 +829,7 @@ void staging_fails_while_the_first_send_is_blocked()
         if (!entered.cv.wait_for(lock, 5s, [&] { return entered.send0; })) die("send 0 never reached the transport");
     };
     const auto result = rig.run();
-    expect_cause_text(result, tbccl::ErrorCode::DeviceError, "send chunk 1");
+    expect_cause_text(result, boltccl::ErrorCode::DeviceError, "send chunk 1");
     expect(rig.fatal_calls.load() == 1, "the exchange is aborted exactly once");
     rig.expect_quiescent();
 }
@@ -844,7 +844,7 @@ void reduce_fails_while_the_first_send_is_blocked()
     rig.fault = Fault::ReduceThrowsError;
     rig.fault_chunk = 2;
     const auto result = rig.run();
-    expect(result.first == tbccl::ErrorCode::DeviceError && result.second.find("injected reduce failure") != std::string::npos, "the reduction's error is the cause: " + result.second);
+    expect(result.first == boltccl::ErrorCode::DeviceError && result.second.find("injected reduce failure") != std::string::npos, "the reduction's error is the cause: " + result.second);
     expect(rig.fatal_calls.load() == 1, "the exchange is aborted exactly once");
     rig.expect_quiescent();
 }
@@ -857,7 +857,7 @@ void delayed_completions(bool root, bool delay_recv, bool delay_commit)
     Rig rig(s, root, true);
     if (delay_commit) rig.recv_staged().commit_delay = 5ms;
     const auto result = rig.run();
-    expect(result.first == tbccl::ErrorCode::Success, "delayed completions must not break the call: " + result.second);
+    expect(result.first == boltccl::ErrorCode::Success, "delayed completions must not break the call: " + result.second);
     rig.expect_success_contents();
     rig.expect_quiescent();
 }
@@ -871,7 +871,7 @@ void commit_fails_while_a_recv_is_blocked()
     Rig rig(s, true, true);
     rig.recv_staged().fail_commit_at = kChunk;
     const auto result = rig.run();
-    expect(result.first == tbccl::ErrorCode::DeviceError, "the commit failure stays the cause: " + result.second);
+    expect(result.first == boltccl::ErrorCode::DeviceError, "the commit failure stays the cause: " + result.second);
     expect(result.second.find("recv chunk 1") != std::string::npos, "the error names the chunk that was not committed: " + result.second);
     expect(rig.fatal_calls.load() == 1, "the exchange is aborted exactly once");
     rig.expect_quiescent();
@@ -885,7 +885,7 @@ void post_fails_between_posts()
     s.fail_post_at = 2;
     Rig rig(s, true, true);
     const auto result = rig.run();
-    expect(result.first == tbccl::ErrorCode::TransportError, "the post failure is the cause: " + result.second);
+    expect(result.first == boltccl::ErrorCode::TransportError, "the post failure is the cause: " + result.second);
     expect(rig.fatal_calls.load() == 1, "the exchange is aborted once");
     rig.expect_quiescent();
 }
@@ -897,7 +897,7 @@ void overlap_is_possible(bool root, bool staged)
     s.gate_last_on_first_result = true;
     Rig rig(s, root, staged);
     const auto result = rig.run();
-    expect(result.first == tbccl::ErrorCode::Success, "the directions must overlap: " + result.second);
+    expect(result.first == boltccl::ErrorCode::Success, "the directions must overlap: " + result.second);
     expect(rig.transport.timeouts() == 0, "a gate waited in vain");
     rig.expect_success_contents();
     rig.expect_quiescent();
@@ -914,8 +914,8 @@ void sequential_schedule_is_detected(bool root, bool staged)
     bool threw = false;
     try
     {
-        if (root) tbccl::n2_all_reduce_tensor(rig.transport, rig.worker, rig.scratch_backend(), rig.primary_backend(), &reduce, 0, 0, kBytes, 0, kCount, tbccl::DataType::Int32);
-        else tbccl::n2_all_reduce_tensor(rig.transport, rig.worker, rig.primary_backend(), rig.primary_backend(), nullptr, 1, 0, kBytes, 0, kCount, tbccl::DataType::Int32);
+        if (root) boltccl::n2_all_reduce_tensor(rig.transport, rig.worker, rig.scratch_backend(), rig.primary_backend(), &reduce, 0, 0, kBytes, 0, kCount, boltccl::DataType::Int32);
+        else boltccl::n2_all_reduce_tensor(rig.transport, rig.worker, rig.primary_backend(), rig.primary_backend(), nullptr, 1, 0, kBytes, 0, kCount, boltccl::DataType::Int32);
     }
     catch (const std::exception &)
     {
@@ -933,7 +933,7 @@ void against_a_sequential_peer(bool root, bool staged)
     s.peer_is_sequential = true;
     Rig rig(s, root, staged);
     const auto result = rig.run();
-    expect(result.first == tbccl::ErrorCode::Success, "no leg may queue behind the other: " + result.second);
+    expect(result.first == boltccl::ErrorCode::Success, "no leg may queue behind the other: " + result.second);
     expect(rig.transport.timeouts() == 0, "a leg waited for the other in vain");
     rig.expect_success_contents();
     rig.expect_quiescent();
@@ -943,7 +943,7 @@ void against_a_sequential_peer(bool root, bool staged)
 
 std::string leg(const char *what, std::size_t chunk) { return std::string(what) + " chunk " + std::to_string(chunk); }
 
-void expect_cause(const std::pair<tbccl::ErrorCode, std::string> &result, tbccl::ErrorCode code, const std::string &where)
+void expect_cause(const std::pair<boltccl::ErrorCode, std::string> &result, boltccl::ErrorCode code, const std::string &where)
 {
     expect(result.first == code, "wrong error code, text: " + result.second);
     expect(result.second.find("all_reduce") != std::string::npos, "the error must name the collective: " + result.second);
@@ -956,7 +956,7 @@ void recv_fails(bool root, std::size_t chunk, bool staged)
     s.fail_recv_at = chunk * kChunk;
     Rig rig(s, root, staged);
     const auto result = rig.run();
-    expect_cause(result, tbccl::ErrorCode::TransportError, leg("recv", chunk));
+    expect_cause(result, boltccl::ErrorCode::TransportError, leg("recv", chunk));
     expect(result.second.find("injected recv failure") != std::string::npos, "the original text is kept: " + result.second);
     expect(rig.fatal_calls.load() == 1, "the failure aborts the communicator exactly once");
     if (root) expect(rig.reduced_chunks.size() <= chunk, "nothing at or after the failed chunk may be reduced");
@@ -969,7 +969,7 @@ void send_fails(bool root, std::size_t chunk, bool staged)
     s.fail_send_at = chunk * kChunk;
     Rig rig(s, root, staged);
     const auto result = rig.run();
-    expect_cause(result, tbccl::ErrorCode::TransportError, leg("send", chunk));
+    expect_cause(result, boltccl::ErrorCode::TransportError, leg("send", chunk));
     expect(result.second.find("injected send failure") != std::string::npos, "the original text is kept: " + result.second);
     expect(rig.fatal_calls.load() == 1, "the failure aborts the communicator exactly once");
     rig.expect_quiescent();
@@ -983,7 +983,7 @@ void send_fails_while_a_recv_is_blocked(bool root, bool staged)
     else s.fail_send_at = 3 * kChunk, s.hold_recv_at = 0;
     Rig rig(s, root, staged);
     const auto result = rig.run();
-    expect_cause(result, tbccl::ErrorCode::TransportError, leg("send", root ? 1 : 3));
+    expect_cause(result, boltccl::ErrorCode::TransportError, leg("send", root ? 1 : 3));
     expect(rig.fatal_calls.load() == 1, "the failure aborts the communicator exactly once");
     rig.expect_quiescent();
 }
@@ -995,7 +995,7 @@ void recv_fails_while_a_send_is_blocked(bool root, bool staged)
     else s.fail_recv_at = kChunk, s.hold_send_at = 4 * kChunk;
     Rig rig(s, root, staged);
     const auto result = rig.run();
-    expect_cause(result, tbccl::ErrorCode::TransportError, leg("recv", root ? 3 : 1));
+    expect_cause(result, boltccl::ErrorCode::TransportError, leg("recv", root ? 3 : 1));
     expect(rig.fatal_calls.load() == 1, "the failure aborts the communicator exactly once");
     rig.expect_quiescent();
 }
@@ -1007,7 +1007,7 @@ void both_fail(bool root, bool staged)
     else s.fail_send_at = 2 * kChunk, s.fail_recv_at = 0;
     Rig rig(s, root, staged);
     const auto result = rig.run();
-    expect(result.first == tbccl::ErrorCode::TransportError, "a cause, never the Aborted of the abort it triggered: " + result.second);
+    expect(result.first == boltccl::ErrorCode::TransportError, "a cause, never the Aborted of the abort it triggered: " + result.second);
     expect(result.second.find("injected") != std::string::npos, "an original error text is reported: " + result.second);
     expect(rig.fatal_calls.load() >= 1, "the failure aborts the communicator");
     rig.expect_quiescent();
@@ -1020,7 +1020,7 @@ void reduce_fails(std::size_t chunk, Fault fault, bool staged)
     rig.fault_chunk = chunk;
     const auto result = rig.run();
     expect(result.second.find("injected reduce failure") != std::string::npos, "the reduction's own error is rethrown: " + result.second);
-    expect(result.first == (fault == Fault::ReduceThrowsError ? tbccl::ErrorCode::DeviceError : tbccl::ErrorCode::InternalError), "the exception type is preserved");
+    expect(result.first == (fault == Fault::ReduceThrowsError ? boltccl::ErrorCode::DeviceError : boltccl::ErrorCode::InternalError), "the exception type is preserved");
     expect(rig.fatal_calls.load() == 1, "a reduction failure aborts the communicator exactly once");
     expect(rig.reduced_chunks.size() == chunk + 1, "no chunk after the failed one may be reduced");
     rig.expect_quiescent();
@@ -1032,7 +1032,7 @@ void staged_commit_fails(bool root, std::size_t chunk)
     Rig rig(Script{}, root, true, true);
     rig.recv_staged().fail_commit_at = chunk * kChunk;
     const auto result = rig.run();
-    expect_cause(result, tbccl::ErrorCode::DeviceError, leg("recv", chunk));
+    expect_cause(result, boltccl::ErrorCode::DeviceError, leg("recv", chunk));
     expect(rig.fatal_calls.load() == 1, "the failure aborts the communicator exactly once");
     rig.expect_quiescent();
 }
@@ -1042,7 +1042,7 @@ void staged_source_fails(bool root, std::size_t chunk)
     Rig rig(Script{}, root, true, true);
     rig.send_staged().fail_stage_at = chunk * kChunk;
     const auto result = rig.run();
-    expect_cause(result, tbccl::ErrorCode::DeviceError, leg("send", chunk));
+    expect_cause(result, boltccl::ErrorCode::DeviceError, leg("send", chunk));
     expect(rig.fatal_calls.load() == 1, "the failure aborts the communicator exactly once");
     rig.expect_quiescent();
 }
@@ -1053,12 +1053,12 @@ void abort_during_communication(bool root, bool staged)
     Script s;
     s.hold_recv_at = (root ? 4 : 2) * kChunk;
     Rig rig(s, root, staged);
-    std::pair<tbccl::ErrorCode, std::string> result;
+    std::pair<boltccl::ErrorCode, std::string> result;
     std::thread caller([&] { result = rig.run(); });
     expect(rig.transport.wait_received_at_least(s.hold_recv_at, 20s), "the first chunks never arrived");
     rig.fatal_callback()("test abort during communication");
     caller.join();
-    expect(result.first == tbccl::ErrorCode::Aborted, "an external abort ends the call with Aborted: " + result.second);
+    expect(result.first == boltccl::ErrorCode::Aborted, "an external abort ends the call with Aborted: " + result.second);
     rig.expect_quiescent();
 }
 
@@ -1069,12 +1069,12 @@ void abort_during_reduction(bool staged)
     std::mutex m;
     std::condition_variable cv;
     bool in_reduce = false, release = false;
-    std::pair<tbccl::ErrorCode, std::string> result;
+    std::pair<boltccl::ErrorCode, std::string> result;
     std::thread caller([&] {
         const auto fatal = rig.fatal_callback();
         try
         {
-            tbccl::detail::run_n2_all_reduce_pipeline(
+            boltccl::detail::run_n2_all_reduce_pipeline(
                 rig.worker, rig.transport, true, rig.scratch_backend(), rig.primary_backend(), kBytes, kChunk, kElem,
                 [&](std::size_t off, std::size_t n) {
                     if (off == kChunk)
@@ -1083,13 +1083,13 @@ void abort_during_reduction(bool staged)
                         in_reduce = true;
                         cv.notify_all();
                         cv.wait(lock, [&] { return release; });
-                        throw tbccl::Error(tbccl::ErrorCode::Aborted, "aborted: reduction interrupted");
+                        throw boltccl::Error(boltccl::ErrorCode::Aborted, "aborted: reduction interrupted");
                     }
                     rig.reduce(off, n);
                 },
                 "all_reduce", fatal);
         }
-        catch (const tbccl::Error &e)
+        catch (const boltccl::Error &e)
         {
             result = {e.code(), e.what()};
         }
@@ -1105,7 +1105,7 @@ void abort_during_reduction(bool staged)
     }
     cv.notify_all();
     caller.join();
-    expect(result.first == tbccl::ErrorCode::Aborted, "the abort during a reduction ends the call with Aborted: " + result.second);
+    expect(result.first == boltccl::ErrorCode::Aborted, "the abort during a reduction ends the call with Aborted: " + result.second);
     rig.expect_quiescent();
 }
 
@@ -1115,10 +1115,10 @@ void abort_during_reduction(bool staged)
 void admission_fails(bool root, int nth, bool staged)
 {
     Rig rig(Script{}, root, staged);
-    tbccl::detail::g_n2_pipeline_fail_admission.store(nth);
+    boltccl::detail::g_n2_pipeline_fail_admission.store(nth);
     const auto result = rig.run();
-    tbccl::detail::g_n2_pipeline_fail_admission.store(0);
-    expect(result.first == tbccl::ErrorCode::ResourceExhausted, "an admission failure is reported as such: " + result.second);
+    boltccl::detail::g_n2_pipeline_fail_admission.store(0);
+    expect(result.first == boltccl::ErrorCode::ResourceExhausted, "an admission failure is reported as such: " + result.second);
     expect(rig.fatal_calls.load() == 1, "a partial admission aborts the communicator exactly once (the peer would wait for the missing chunks)");
     rig.expect_quiescent();
 }
@@ -1155,13 +1155,13 @@ void abort_path_fault(bool root, Trigger trigger, bool callback_throws, bool rea
         throw std::runtime_error("abort callback failed before it interrupted anything");
     };
     const std::function<void(const std::string &)> normal = rig.fatal_callback();
-    if (reason_fails) tbccl::detail::g_n2_exchange_fail_abort_message.store(1);
-    if (trigger == Trigger::AdmissionFails) tbccl::detail::g_n2_pipeline_fail_admission.store(root && staged && send_ahead_on() ? 2 : 3);
+    if (reason_fails) boltccl::detail::g_n2_exchange_fail_abort_message.store(1);
+    if (trigger == Trigger::AdmissionFails) boltccl::detail::g_n2_pipeline_fail_admission.store(root && staged && send_ahead_on() ? 2 : 3);
     const auto result = rig.run(callback_throws ? &throwing : &normal);
-    tbccl::detail::g_n2_exchange_fail_abort_message.store(0);
-    tbccl::detail::g_n2_pipeline_fail_admission.store(0);
-    expect(result.first != tbccl::ErrorCode::Success, "the failure must be reported");
-    if (trigger == Trigger::AdmissionFails) expect(result.first == tbccl::ErrorCode::ResourceExhausted, "the admission failure stays the reported cause: " + result.second);
+    boltccl::detail::g_n2_exchange_fail_abort_message.store(0);
+    boltccl::detail::g_n2_pipeline_fail_admission.store(0);
+    expect(result.first != boltccl::ErrorCode::Success, "the failure must be reported");
+    if (trigger == Trigger::AdmissionFails) expect(result.first == boltccl::ErrorCode::ResourceExhausted, "the admission failure stays the reported cause: " + result.second);
     if (callback_throws && !reason_fails) expect(callback_calls.load() == 1, "the callback was tried once");
     if (reason_fails) expect(rig.fatal_calls.load() == 0 && callback_calls.load() == 0, "the callback is not reached when the reason cannot be built");
     rig.expect_quiescent();
@@ -1171,10 +1171,10 @@ void abort_path_fault(bool root, Trigger trigger, bool callback_throws, bool rea
 void failure_after_admission(bool root, bool staged)
 {
     Rig rig(Script{}, root, staged);
-    tbccl::detail::g_n2_exchange_fail_after_admission.store(1);
+    boltccl::detail::g_n2_exchange_fail_after_admission.store(1);
     const auto result = rig.run();
-    tbccl::detail::g_n2_exchange_fail_after_admission.store(0);
-    expect(result.first == tbccl::ErrorCode::ResourceExhausted, "the unexpected failure is reported: " + result.second);
+    boltccl::detail::g_n2_exchange_fail_after_admission.store(0);
+    expect(result.first == boltccl::ErrorCode::ResourceExhausted, "the unexpected failure is reported: " + result.second);
     expect(rig.fatal_calls.load() == 1, "the call aborts the communicator");
     rig.expect_quiescent();
 }
@@ -1187,7 +1187,7 @@ void worker_recovers(bool root, bool staged)
     Rig rig(bad, root, staged);
     std::atomic<int> calls{0};
     const std::function<void(const std::string &)> count_only = [&](const std::string &) { calls.fetch_add(1); }; // the worker's lanes stay usable (no worker abort)
-    expect(rig.run(&count_only).first == tbccl::ErrorCode::TransportError, "the first call fails");
+    expect(rig.run(&count_only).first == boltccl::ErrorCode::TransportError, "the first call fails");
     expect(calls.load() == 1, "the failure requests the abort once");
     rig.expect_quiescent();
     rig.transport.reconfigure(Script{});
@@ -1195,7 +1195,7 @@ void worker_recovers(bool root, bool staged)
     std::fill(rig.scratch.begin(), rig.scratch.end(), std::uint8_t{0});
     rig.reduced_chunks.clear();
     const auto result = rig.run(&count_only);
-    expect(result.first == tbccl::ErrorCode::Success, "the worker must serve the next call: " + result.second);
+    expect(result.first == boltccl::ErrorCode::Success, "the worker must serve the next call: " + result.second);
     expect(calls.load() == 1, "the clean call must not abort");
     rig.expect_success_contents();
 }
@@ -1208,7 +1208,7 @@ void repeated(bool root, bool gated)
         s.gate_last_on_first_result = gated;
         Rig rig(s, root, i % 2 == 1);
         const auto result = rig.run();
-        expect(result.first == tbccl::ErrorCode::Success, "repeated call " + std::to_string(i) + ": " + result.second);
+        expect(result.first == boltccl::ErrorCode::Success, "repeated call " + std::to_string(i) + ": " + result.second);
         rig.expect_success_contents();
     }
 }
@@ -1219,7 +1219,7 @@ int main()
     scenario("geometry", geometry);
     if (recv_ahead_level() >= 2) scenario("root: a post fails between two posts", post_fails_between_posts);
     scenario("root: a commit fails while a later receive is blocked", commit_fails_while_a_recv_is_blocked);
-    if (const char *staged_setting = std::getenv("TBCCL_STAGED_CHUNK_BYTES"); staged_setting && std::string(staged_setting) == "4096")
+    if (const char *staged_setting = std::getenv("BOLTCCL_STAGED_CHUNK_BYTES"); staged_setting && std::string(staged_setting) == "4096")
         scenario("root: a staged chunk below the pipeline chunk keeps the per-chunk requests", staged_chunk_below_pipeline_chunk);
     scenario("root: the first result send overlaps the staging of the second chunk (causal)", send_overlaps_staging);
     scenario("root: a reduction fails while the first send is blocked", reduce_fails_while_the_first_send_is_blocked);
@@ -1258,7 +1258,7 @@ int main()
             {
                 scenario((tag + "recv fails at chunk " + std::to_string(k)).c_str(), [&] { recv_fails(root, k, staged); });
                 scenario((tag + "send fails at chunk " + std::to_string(k)).c_str(), [&] { send_fails(root, k, staged); });
-                if (root) scenario((tag + "reduce throws tbccl::Error at chunk " + std::to_string(k)).c_str(), [&] { reduce_fails(k, Fault::ReduceThrowsError, staged); });
+                if (root) scenario((tag + "reduce throws boltccl::Error at chunk " + std::to_string(k)).c_str(), [&] { reduce_fails(k, Fault::ReduceThrowsError, staged); });
             }
             if (root) scenario((tag + "reduce throws std::runtime_error at chunk 2").c_str(), [&] { reduce_fails(2, Fault::ReduceThrowsStd, staged); });
             scenario((tag + "a send fails while a receive is blocked").c_str(), [&] { send_fails_while_a_recv_is_blocked(root, staged); });
@@ -1266,7 +1266,7 @@ int main()
             scenario((tag + "both directions fail").c_str(), [&] { both_fail(root, staged); });
             scenario((tag + "abort during communication").c_str(), [&] { abort_during_communication(root, staged); });
             if (root) scenario((tag + "abort during reduction").c_str(), [&] { abort_during_reduction(staged); });
-            // R1 (TBCCL_ALLREDUCE_RECV_AHEAD): a staged root admits ONE receive request, so there are 1 + kChunks admissions instead of 2 * kChunks.
+            // R1 (BOLTCCL_ALLREDUCE_RECV_AHEAD): a staged root admits ONE receive request, so there are 1 + kChunks admissions instead of 2 * kChunks.
             // Send-ahead: the result is one more request, admitted right after the receive: two admissions in all.
             const int admissions = (root && staged && recv_ahead_on() ? 1 : static_cast<int>(kChunks)) + (root && staged && send_ahead_on() ? 1 : static_cast<int>(kChunks));
             for (int nth : {1, 2, 3, static_cast<int>(kChunks), static_cast<int>(kChunks) + 1, 2 * static_cast<int>(kChunks)})

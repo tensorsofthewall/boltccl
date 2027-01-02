@@ -9,7 +9,7 @@ BoltCCL supports two different things, and keeps them apart on purpose.
 | Public API shape | `BufferView` + `count` + `DataType` + `ReduceOp` | `BufferView` only (P2P also takes a size-check hint, see below) |
 | Examples | Float16, BFloat16, Float32, Float64, Int8, UInt8, Int32, Int64 | FP8 (E4M3, E5M2, ...), INT8 weights, packed INT4/FP4 weights, scales, zero points, any future format |
 
-`libtbccl` stays framework-neutral, model-neutral and quantization-format-neutral. It never contains the concepts GPTQ, AWQ, NF4, MXFP4, NVFP4, group size, zero point,
+`libboltccl` stays framework-neutral, model-neutral and quantization-format-neutral. It never contains the concepts GPTQ, AWQ, NF4, MXFP4, NVFP4, group size, zero point,
 quantization scale or per-channel/per-group quantization. Those belong to the framework, the model runtime or the quantization library that owns the payload.
 
 ## Support matrix
@@ -45,12 +45,12 @@ Every opaque payload is one or more contiguous buffers. P2P `send`/`recv` still 
 `BufferView::bytes`. Describe a payload as `DataType::UInt8` elements, one per byte, and no dtype is ever interpreted:
 
 ```cpp
-// An AWQ/GPTQ-style layer, as the owning framework might hold it: packed 4-bit weights + per-group scales + zero points. TBCCL moves three independent buffers.
-tbccl::BufferView packed{tbccl::MemoryKind::Host, packed_weights.data(), packed_weights.size(), -1};  // two 4-bit values per byte, low nibble first
-tbccl::BufferView scales{tbccl::MemoryKind::Host, scale_words.data(),    scale_words.size(),    -1};  // 16-bit scale words, raw
-tbccl::BufferView zeros {tbccl::MemoryKind::Host, zero_points.data(),    zero_points.size(),    -1};  // int8 zero points, raw
-for (const tbccl::BufferView *v : {&packed, &scales, &zeros})
-    comm.send(*v, v->bytes, tbccl::DataType::UInt8, /*peer=*/1).wait();
+// An AWQ/GPTQ-style layer, as the owning framework might hold it: packed 4-bit weights + per-group scales + zero points. BoltCCL moves three independent buffers.
+boltccl::BufferView packed{boltccl::MemoryKind::Host, packed_weights.data(), packed_weights.size(), -1};  // two 4-bit values per byte, low nibble first
+boltccl::BufferView scales{boltccl::MemoryKind::Host, scale_words.data(),    scale_words.size(),    -1};  // 16-bit scale words, raw
+boltccl::BufferView zeros {boltccl::MemoryKind::Host, zero_points.data(),    zero_points.size(),    -1};  // int8 zero points, raw
+for (const boltccl::BufferView *v : {&packed, &scales, &zeros})
+    comm.send(*v, v->bytes, boltccl::DataType::UInt8, /*peer=*/1).wait();
 ```
 
 ```python
@@ -73,6 +73,6 @@ such a format would need its own design (a separate storage-format concept, not 
 
 * `tests/datatype_metadata_test.cpp`: enum values, sizes, labels, the support matrix, rejection before communication.
 * `tests/reduction_low_precision_test.cpp`, `tests/reduction_int8_test.cpp`: host arithmetic (conversions proven by construction; all 65536 Int8/UInt8 pairs) and the real N=2 collectives.
-* `tests/reduction_low_precision_cuda_test.cpp`: device == host bit for bit (all 2^32 pairs with `TBCCL_EXHAUSTIVE_LOWP=1`), Communicator paths CUDA<->Host both orientations and CUDA<->CUDA, delayed producer on a non-blocking stream.
+* `tests/reduction_low_precision_cuda_test.cpp`: device == host bit for bit (all 2^32 pairs with `BOLTCCL_EXHAUSTIVE_LOWP=1`), Communicator paths CUDA<->Host both orientations and CUDA<->CUDA, delayed producer on a non-blocking stream.
 * `tests/byte_transport_formats_test.cpp`: FP8 words, 16-bit/int8 buffers, a packed-int4 bundle with scales and zero points, and random bytes through send/recv, broadcast and all_gather, Host and CUDA.
 * torch-boltccl `tests/test_lowprecision.py` and `tests/test_byte_transport.py`: the same through `torch.distributed` with real `torch.float8_e4m3fn` / `torch.float8_e5m2` tensors, packed-int4 bundles and every dtype this torch build provides.

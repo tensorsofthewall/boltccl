@@ -1,4 +1,4 @@
-"""Build identity in comparisons: executable hashes, TBCCL versions per host, provider and framework versions, the compiled extension an adapter wheel bundles and the workload scripts.
+"""Build identity in comparisons: executable hashes, BoltCCL versions per host, provider and framework versions, the compiled extension an adapter wheel bundles and the workload scripts.
 Two identities are matching, different or unknown, never just equal or not; synthetic mismatches show each case."""
 import copy
 import unittest
@@ -9,14 +9,14 @@ from benchmarks.suite.reporting import compare
 from benchmarks.suite.tests.test_baselines_comparison import STEADY, TPOT, snap
 from benchmarks.suite.tests.test_compare_report import reps
 
-PROVIDER = {"provider_id": "exo-tbccl", "host": "host-a", "status": "available", "provider_version": "0.3.0", "framework_versions": {"exo": "0.3.70", "mlx": "0.32.0", "python": "3.13.0"},
-            "native_modules": {"exo_tbccl/_native.cpython-313.so": {"sha256": "aa" * 32, "bytes": 5}}, "entry_point_sha256": {"client": "bb" * 32}}
+PROVIDER = {"provider_id": "exo-boltccl", "host": "host-a", "status": "available", "provider_version": "0.3.0", "framework_versions": {"exo": "0.3.70", "mlx": "0.32.0", "python": "3.13.0"},
+            "native_modules": {"exo_boltccl/_native.cpython-313.so": {"sha256": "aa" * 32, "bytes": 5}}, "entry_point_sha256": {"client": "bb" * 32}}
 
 
-def run(values, providers=None, exe="1", tbccl="0.6.0", wire=4, name="a"):
+def run(values, providers=None, exe="1", boltccl="0.6.0", wire=4, name="a"):
     recs = reps(values, run=name, sha=exe)
     for r in recs:
-        r["environment"]["hosts"][0]["build"] = {"tbccl_package_version": tbccl, "c_abi": 1, "wire_protocol": wire, "executable_sha256": exe * 8}
+        r["environment"]["hosts"][0]["build"] = {"boltccl_package_version": boltccl, "c_abi": 1, "wire_protocol": wire, "executable_sha256": exe * 8}
         if providers is not None:
             r["environment"]["providers"] = copy.deepcopy(providers)
     return recs
@@ -32,13 +32,13 @@ def with_change(**changes):
 class Identity(unittest.TestCase):
     def test_every_recorded_fact_is_extracted(self):
         ident = pc.identity_from_records(run([1, 2, 3], [PROVIDER]))
-        self.assertEqual(ident["provider.exo-tbccl.host-a.version"], "0.3.0")
-        self.assertEqual(ident["provider.exo-tbccl.host-a.framework.mlx"], "0.32.0")
-        self.assertNotIn("provider.exo-tbccl.host-a.framework.python", ident)
-        self.assertEqual(ident["provider.exo-tbccl.host-a.native._native"], "aa" * 32)
-        self.assertEqual(ident["provider.exo-tbccl.host-a.script.client"], "bb" * 32)
-        self.assertEqual(ident["tbccl.h.package_version"], "0.6.0")
-        self.assertEqual(ident["tbccl.h.wire_protocol"], "4")
+        self.assertEqual(ident["provider.exo-boltccl.host-a.version"], "0.3.0")
+        self.assertEqual(ident["provider.exo-boltccl.host-a.framework.mlx"], "0.32.0")
+        self.assertNotIn("provider.exo-boltccl.host-a.framework.python", ident)
+        self.assertEqual(ident["provider.exo-boltccl.host-a.native._native"], "aa" * 32)
+        self.assertEqual(ident["provider.exo-boltccl.host-a.script.client"], "bb" * 32)
+        self.assertEqual(ident["boltccl.h.package_version"], "0.6.0")
+        self.assertEqual(ident["boltccl.h.wire_protocol"], "4")
         self.assertEqual(ident["executable.collective_bench.sha256"], "1")
 
     def test_a_run_that_mixed_builds_is_not_mistaken_for_one_build(self):
@@ -48,12 +48,12 @@ class Identity(unittest.TestCase):
     def test_failed_records_do_not_contribute(self):
         recs = run([1, 2])
         recs[0]["status"]["state"] = "failure"
-        recs[0]["environment"]["hosts"][0]["build"]["tbccl_package_version"] = "9.9.9"
-        self.assertEqual(pc.identity_from_records(recs)["tbccl.h.package_version"], "0.6.0")
+        recs[0]["environment"]["hosts"][0]["build"]["boltccl_package_version"] = "9.9.9"
+        self.assertEqual(pc.identity_from_records(recs)["boltccl.h.package_version"], "0.6.0")
 
     def test_a_provider_that_was_not_described_gives_a_state_and_no_invented_versions(self):
         ident = pc.identity_from_records(run([1, 2], with_change(status="bundled_compat", provider_version=None, framework_versions={}, native_modules=None, entry_point_sha256={})))
-        self.assertEqual(ident["provider.exo-tbccl.host-a.state"], "bundled_compat")
+        self.assertEqual(ident["provider.exo-boltccl.host-a.state"], "bundled_compat")
         self.assertFalse([k for k in ident if k.endswith((".version", ".native._native"))])
 
 
@@ -85,22 +85,22 @@ class RunComparison(unittest.TestCase):
         self.assertIn("identical on every recorded fact", md)
         self.assertNotIn("## Build and provider provenance", md)
 
-    def test_a_changed_compiled_extension_framework_adapter_script_executable_and_tbccl_are_each_listed(self):
-        cand_provider = with_change(provider_version="0.3.1", framework_versions={"exo": "0.3.71", "mlx": "0.32.0"}, native_modules={"exo_tbccl/_native.cpython-313.so": {"sha256": "cc" * 32, "bytes": 5}},
+    def test_a_changed_compiled_extension_framework_adapter_script_executable_and_boltccl_are_each_listed(self):
+        cand_provider = with_change(provider_version="0.3.1", framework_versions={"exo": "0.3.71", "mlx": "0.32.0"}, native_modules={"exo_boltccl/_native.cpython-313.so": {"sha256": "cc" * 32, "bytes": 5}},
                                     entry_point_sha256={"client": "dd" * 32})
-        r, md = self.md(run([100, 101, 99], [PROVIDER], name="a"), run([100, 101, 99], cand_provider, exe="2", tbccl="0.7.0", wire=5, name="b"))
+        r, md = self.md(run([100, 101, 99], [PROVIDER], name="a"), run([100, 101, 99], cand_provider, exe="2", boltccl="0.7.0", wire=5, name="b"))
         different = r["comparisons"][0]["provenance"]["different"]
-        for fact in ("provider.exo-tbccl.host-a.version", "provider.exo-tbccl.host-a.framework.exo", "provider.exo-tbccl.host-a.native._native", "provider.exo-tbccl.host-a.script.client",
-                     "executable.collective_bench.sha256", "tbccl.h.package_version", "tbccl.h.wire_protocol"):
+        for fact in ("provider.exo-boltccl.host-a.version", "provider.exo-boltccl.host-a.framework.exo", "provider.exo-boltccl.host-a.native._native", "provider.exo-boltccl.host-a.script.client",
+                     "executable.collective_bench.sha256", "boltccl.h.package_version", "boltccl.h.wire_protocol"):
             self.assertIn(fact, different)
-        self.assertNotIn("provider.exo-tbccl.host-a.framework.mlx", different)
+        self.assertNotIn("provider.exo-boltccl.host-a.framework.mlx", different)
         self.assertIn("## Build and provider provenance", md)
-        self.assertIn("provider.exo-tbccl.host-a.framework.exo: 0.3.70 -> 0.3.71", md)
+        self.assertIn("provider.exo-boltccl.host-a.framework.exo: 0.3.70 -> 0.3.71", md)
 
     def test_provider_provenance_recorded_on_one_side_only_is_unknown_not_a_match(self):
         r, md = self.md(run([100, 101, 99], [PROVIDER], name="a"), run([100, 101, 99], None, name="b"))
         unknown = r["comparisons"][0]["provenance"]["unknown"]
-        self.assertEqual(unknown["provider.exo-tbccl.host-a.version"], "candidate")
+        self.assertEqual(unknown["provider.exo-boltccl.host-a.version"], "candidate")
         self.assertIn("not recorded for the candidate (unknown, not assumed equal)", md)
         self.assertNotIn("identical on every recorded fact", md)
 
@@ -118,8 +118,8 @@ class RunComparison(unittest.TestCase):
         compat = with_change(status="bundled_compat", provider_version=None, framework_versions={}, native_modules=None)
         r, _ = self.md(run([100, 101, 99], [PROVIDER], name="a"), run([100, 101, 99], compat, name="b"))
         p = r["comparisons"][0]["provenance"]
-        self.assertEqual(p["unknown"]["provider.exo-tbccl.host-a.version"], "candidate")
-        self.assertIn("provider.exo-tbccl.host-a.state", p["unknown"])
+        self.assertEqual(p["unknown"]["provider.exo-boltccl.host-a.version"], "candidate")
+        self.assertIn("provider.exo-boltccl.host-a.state", p["unknown"])
 
 
 class BaselineComparison(unittest.TestCase):
@@ -156,9 +156,9 @@ class Attribution(unittest.TestCase):
 
     def test_a_single_changed_component_is_named_and_not_refused(self):
         r = self.result({"executable.x.sha256": "1", "provider.p.h.version": "0.2.0"}, {"executable.x.sha256": "2", "provider.p.h.version": "0.2.0"})
-        self.assertEqual(pc.components_changed(r), [pc.COMPONENT_TBCCL])
+        self.assertEqual(pc.components_changed(r), [pc.COMPONENT_BOLTCCL])
         line = pc.attribution(r)[0]
-        self.assertIn("only the TBCCL build differs", line)
+        self.assertIn("only the BoltCCL build differs", line)
         self.assertNotIn("WARNING", line)
 
     def test_an_unintended_framework_change_is_named_as_the_software_underneath(self):
@@ -190,8 +190,8 @@ class Attribution(unittest.TestCase):
         cand = with_change(provider_version="0.2.1", framework_versions={"exo": "0.3.71", "mlx": "0.32.0"})
         r, md = RunComparison().md(run([100, 101, 99], [PROVIDER], name="a"), run([100, 101, 99], cand, exe="2", name="b"))
         self.assertIn("cannot be attributed to one component alone", md)
-        base = comparison.compare(snap(TPOT, STEADY, software_versions={"torch": "2.13.0", "tbccl": "0.6.0"}), snap(TPOT, STEADY, software_versions={"torch": "2.13.1", "tbccl": "0.6.1"}))
-        self.assertEqual(base["software_provenance"]["changed_components"], [pc.COMPONENT_TBCCL, pc.COMPONENT_FRAMEWORK])
+        base = comparison.compare(snap(TPOT, STEADY, software_versions={"torch": "2.13.0", "boltccl": "0.6.0"}), snap(TPOT, STEADY, software_versions={"torch": "2.13.1", "boltccl": "0.6.1"}))
+        self.assertEqual(base["software_provenance"]["changed_components"], [pc.COMPONENT_BOLTCCL, pc.COMPONENT_FRAMEWORK])
         self.assertTrue([l for l in base["labels"] if "cannot be attributed to one component alone" in l])
         self.assertEqual(base["classification"], comparison.compare(snap(TPOT, STEADY, software_versions={"x": "1"}), snap(TPOT, STEADY, software_versions={"x": "1"}))["classification"])
 

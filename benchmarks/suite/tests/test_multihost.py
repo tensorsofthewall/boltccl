@@ -99,7 +99,7 @@ class Layout(unittest.TestCase):
         self.assertEqual(config.hosts["beta"].python, "python3.11")
         ctx = run.RunContext(config)
         self.assertEqual(ctx.executable("tb_pingpong", "beta"), "/opt/x/tb_pingpong")
-        self.assertEqual(ctx.executable("tbccl_collective_bench", "beta"), "tbccl_collective_bench")  # on the host's PATH
+        self.assertEqual(ctx.executable("boltccl_collective_bench", "beta"), "boltccl_collective_bench")  # on the host's PATH
         self.assertFalse(config.hosts["beta"].is_local)
 
     def test_local_host_executable_override_and_distinct_executable_versions(self):
@@ -139,7 +139,7 @@ class Layout(unittest.TestCase):
 class Backends(SuiteTestCase):
     def test_a_backend_missing_from_the_build_makes_the_point_unsupported(self):
         build = self.dir / "b"
-        fake_build(build, name="tbccl_tensor_transfer_bench")
+        fake_build(build, name="boltccl_tensor_transfer_bench")
         raw = copy.deepcopy(BASE)
         raw["build_dirs"] = [str(build)]
         raw["ranks"] = [{"rank": 0, "host": "local", "memory_backend": "cuda-pinned"}, {"rank": 1, "host": "local", "memory_backend": "metal-shared"}]
@@ -149,7 +149,7 @@ class Backends(SuiteTestCase):
         self.assertEqual(points[0].skip_state, "unsupported")
         self.assertIn("not available in the executable's build", points[0].skip_reason)
 
-    def test_provider_names_match_what_tbccl_info_lists(self):
+    def test_provider_names_match_what_boltccl_info_lists(self):
         from benchmarks.suite.adapters.core import provider_for
         self.assertEqual([provider_for(b) for b in ("host", "cuda-pinned", "cuda-pageable", "metal-shared", "metal-private-staged")], ["host", "cuda", "cuda", "metal_shared", "metal_shared"])
         config = two_hosts(ranks=[{"rank": 0, "host": "alpha", "memory_backend": "metal-shared"}, {"rank": 1, "host": "alpha", "memory_backend": "host"}])
@@ -197,7 +197,7 @@ class BackwardCompatibility(SuiteTestCase):
         self.assertTrue(summary.summarize([old, new]))
 
     def test_the_schema_version_did_not_change(self):
-        self.assertEqual(schema.SCHEMA_VERSION, "tbccl-bench-result/1")
+        self.assertEqual(schema.SCHEMA_VERSION, "boltccl-bench-result/1")
 
     @requires_yaml
     def test_old_config_files_without_the_new_keys_load(self):
@@ -211,7 +211,7 @@ class Cli(SuiteTestCase):
     def suite(self, *args):
         from benchmarks.suite.tests.test_provenance_health import fake_native_build
         fake_native_build(self.dir / "stub-build")  # no real build is needed to print commands or probe a configuration
-        return subprocess.run([sys.executable, "-m", "benchmarks.suite", *args], cwd=REPO, capture_output=True, text=True, timeout=120, env={**os.environ, "TBCCL_BUILD_DIR": str(self.dir / "stub-build")})
+        return subprocess.run([sys.executable, "-m", "benchmarks.suite", *args], cwd=REPO, capture_output=True, text=True, timeout=120, env={**os.environ, "BOLTCCL_BUILD_DIR": str(self.dir / "stub-build")})
 
     def test_provenance_stamp_command(self):
         from benchmarks.suite.tests.test_provenance_health import repo_with_commit

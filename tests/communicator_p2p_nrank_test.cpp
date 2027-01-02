@@ -6,7 +6,7 @@
 
 #include "mesh_test_support.hpp"
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include <atomic>
 #include <cstdint>
@@ -14,9 +14,9 @@
 #include <iostream>
 
 using namespace mesh_test;
-using tbccl::BufferView;
-using tbccl::DataType;
-using tbccl::MemoryKind;
+using boltccl::BufferView;
+using boltccl::DataType;
+using boltccl::MemoryKind;
 
 namespace
 {
@@ -30,7 +30,7 @@ namespace
         return v;
     }
 
-    void post_and_wait(std::vector<tbccl::Work> &works)
+    void post_and_wait(std::vector<boltccl::Work> &works)
     {
         for (auto &w : works)
         {
@@ -39,17 +39,17 @@ namespace
         }
     }
 
-    tbccl::Work send(tbccl::Communicator &c, std::vector<std::uint8_t> &v, std::size_t peer) { return c.send(view(v), v.size(), DataType::UInt8, peer); }
-    tbccl::Work recv(tbccl::Communicator &c, std::vector<std::uint8_t> &v, std::size_t peer) { return c.recv(view(v), v.size(), DataType::UInt8, peer); }
+    boltccl::Work send(boltccl::Communicator &c, std::vector<std::uint8_t> &v, std::size_t peer) { return c.send(view(v), v.size(), DataType::UInt8, peer); }
+    boltccl::Work recv(boltccl::Communicator &c, std::vector<std::uint8_t> &v, std::size_t peer) { return c.recv(view(v), v.size(), DataType::UInt8, peer); }
 
     // rank r sends to r+1 and receives from r-1 at the same time.
     void test_ring(std::size_t world, std::size_t bytes)
     {
-        run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             const std::size_t next = (rank + 1) % world, prev = (rank + world - 1) % world;
             auto out = pattern(rank, 1, bytes);
             std::vector<std::uint8_t> in(bytes, 0xEE);
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             // Alternate the posting order so both "send first" and "recv first" are covered.
             if (rank % 2 == 0)
             {
@@ -70,12 +70,12 @@ namespace
     // Two ranks send to each other simultaneously: only works if send and recv on one peer are independent.
     void test_pair_exchange(std::size_t world, std::size_t bytes)
     {
-        run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             if (rank >= world - world % 2) return; // an odd rank out sits idle
             const std::size_t peer = rank ^ 1;
             auto out = pattern(rank, 2, bytes);
             std::vector<std::uint8_t> in(bytes, 0xEE);
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             works.push_back(send(comm, out, peer)); // both sides send FIRST
             works.push_back(recv(comm, in, peer));
             post_and_wait(works);
@@ -87,9 +87,9 @@ namespace
     // Every rank sends a distinct payload to every other rank and receives from every other rank: 2(N-1) operations outstanding at once.
     void test_all_to_all(std::size_t world, std::size_t bytes)
     {
-        run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::vector<std::uint8_t>> out(world), in(world);
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             for (std::size_t peer = 0; peer < world; ++peer)
             {
                 if (peer == rank) continue;
@@ -117,8 +117,8 @@ namespace
     void test_one_to_two_and_two_to_one()
     {
         const std::size_t bytes = 2u << 20;
-        run_world(4, [&](std::size_t rank, tbccl::Communicator &comm) {
-            std::vector<tbccl::Work> works;
+        run_world(4, [&](std::size_t rank, boltccl::Communicator &comm) {
+            std::vector<boltccl::Work> works;
             if (rank == 0)
             {
                 std::vector<std::vector<std::uint8_t>> out;
@@ -152,8 +152,8 @@ namespace
     void test_fifo_per_peer()
     {
         const std::size_t sizes[] = {1, 100000, 0, 17, 3u << 20, 4096, 5};
-        run_world(3, [&](std::size_t rank, tbccl::Communicator &comm) {
-            std::vector<tbccl::Work> works;
+        run_world(3, [&](std::size_t rank, boltccl::Communicator &comm) {
+            std::vector<boltccl::Work> works;
             std::vector<std::vector<std::uint8_t>> bufs;
             if (rank == 0)
             {
@@ -177,13 +177,13 @@ namespace
     {
         static std::atomic<bool> rank2_done{false};
         rank2_done = false;
-        run_world(3, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(3, [&](std::size_t rank, boltccl::Communicator &comm) {
             const std::size_t bytes = 1u << 20;
             if (rank == 0)
             {
                 std::vector<std::uint8_t> late(bytes, 0xEE), to2 = pattern(0, 9, bytes), from2(bytes, 0xEE);
                 auto pending = recv(comm, late, 1); // posted first, completes last
-                std::vector<tbccl::Work> works;
+                std::vector<boltccl::Work> works;
                 works.push_back(send(comm, to2, 2));
                 works.push_back(recv(comm, from2, 2));
                 post_and_wait(works);
@@ -201,7 +201,7 @@ namespace
             else
             {
                 std::vector<std::uint8_t> in(bytes, 0xEE), out = pattern(2, 9, bytes);
-                std::vector<tbccl::Work> works;
+                std::vector<boltccl::Work> works;
                 works.push_back(recv(comm, in, 0));
                 works.push_back(send(comm, out, 0));
                 post_and_wait(works);
@@ -213,7 +213,7 @@ namespace
 
     void test_invalid_peers()
     {
-        run_world(3, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(3, [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::uint8_t> b(16, 0);
             auto throws = [&](std::size_t peer, bool use_send, const std::string &needle) {
                 try
@@ -240,7 +240,7 @@ namespace
     void test_size_mismatch(bool receiver_larger)
     {
         const std::size_t sent = receiver_larger ? 1000 : 3000, posted = receiver_larger ? 3000 : 1000;
-        run_world(2, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(2, [&](std::size_t rank, boltccl::Communicator &comm) {
             if (rank == 0)
             {
                 auto out = pattern(0, 4, sent);

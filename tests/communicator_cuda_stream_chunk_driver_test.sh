@@ -31,7 +31,7 @@ if [ -r /proc/sys/net/ipv4/ip_local_port_range ]; then floor=$(cut -f1 /proc/sys
 elif f=$(sysctl -n net.inet.ip.portrange.first 2>/dev/null); then floor=$f; fi
 bad=
 for i in $(seq 1 30); do
-  p=$(TBCCL_STREAM_TEST_PRINT_PORT=1 "$driver") || { bad="selection $i exited $?"; break; }
+  p=$(BOLTCCL_STREAM_TEST_PRINT_PORT=1 "$driver") || { bad="selection $i exited $?"; break; }
   python3 - "$p" "$floor" <<'PY' || { bad="port $p: an endpoint was not bindable or the range was wrong"; break; }
 import socket, sys
 p, floor = int(sys.argv[1]), int(sys.argv[2])
@@ -52,13 +52,13 @@ time.sleep(30)
 PY
   holder=$!
   sleep 0.5
-  out=$(TBCCL_STREAM_TEST_PORT_RANGE=31000:31001 TBCCL_STREAM_TEST_PORT_ATTEMPTS=5 TBCCL_STREAM_TEST_PRINT_PORT=1 "$driver" 2>&1); rc=$?
+  out=$(BOLTCCL_STREAM_TEST_PORT_RANGE=31000:31001 BOLTCCL_STREAM_TEST_PORT_ATTEMPTS=5 BOLTCCL_STREAM_TEST_PRINT_PORT=1 "$driver" 2>&1); rc=$?
   kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null; holder=
   if [ $rc = 2 ] && echo "$out" | grep -q "no free port set"; then check "occupied endpoint p+$off is rejected (exit 2, message)" ok; else check "occupied endpoint p+$off" bad "rc=$rc out=$out"; fi
 done
 
 # 3. an empty or invalid range is rejected with exit 2
-out=$(TBCCL_STREAM_TEST_PORT_RANGE=40000:40000 TBCCL_STREAM_TEST_PRINT_PORT=1 "$driver" 2>&1); rc=$?
+out=$(BOLTCCL_STREAM_TEST_PORT_RANGE=40000:40000 BOLTCCL_STREAM_TEST_PRINT_PORT=1 "$driver" 2>&1); rc=$?
 [ $rc = 2 ] && check "empty range rejected (exit 2)" ok || check "empty range" bad "rc=$rc out=$out"
 
 # 4. both ranks pass

@@ -1,11 +1,11 @@
-// The low-precision datatype work external-consumer check: uses ONLY the installed public headers (<tbccl/...>) and the installed TBCCL::tbccl[_cuda]
+// The low-precision datatype work external-consumer check: uses ONLY the installed public headers (<boltccl/...>) and the installed BoltCCL::boltccl[_cuda]
 // targets. Two Communicator ranks on loopback (threads) run N=2 SUM all_reduce for every the low-precision datatype work reduction type on host memory;
 // with CONSUMER_WITH_CUDA, rank 0 also holds BFloat16 / Float16 data on the device (register_cuda_support), and the arithmetic is checked bit for bit
 // against a self-contained reference.
-#include <tbccl/communicator.hpp>
-#include <tbccl/reduction.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/reduction.hpp>
 #ifdef CONSUMER_WITH_CUDA
-#include <tbccl/cuda_support.hpp>
+#include <boltccl/cuda_support.hpp>
 #include <cuda_runtime.h>
 #endif
 
@@ -26,7 +26,7 @@ namespace
         if (!ok) throw std::runtime_error("consumer check failed: " + what);
     }
 
-    // Independent references (no TBCCL internals): bfloat16 / float16 widen to float, add, round to nearest even; ints modulo 256.
+    // Independent references (no BoltCCL internals): bfloat16 / float16 widen to float, add, round to nearest even; ints modulo 256.
     float bf16_to_f(std::uint16_t b) { std::uint32_t u = std::uint32_t(b) << 16; float f; std::memcpy(&f, &u, 4); return f; }
     std::uint16_t f_to_bf16(float f)
     {
@@ -63,20 +63,20 @@ namespace
     bool is_nan_bf16(std::uint16_t b) { return (b & 0x7F80) == 0x7F80 && (b & 0x7F); }
     bool is_nan_h(std::uint16_t b) { return (b & 0x7C00) == 0x7C00 && (b & 0x3FF); }
 
-    void run_pair(std::uint16_t port, const std::function<void(tbccl::Communicator &)> &f0, const std::function<void(tbccl::Communicator &)> &f1)
+    void run_pair(std::uint16_t port, const std::function<void(boltccl::Communicator &)> &f0, const std::function<void(boltccl::Communicator &)> &f1)
     {
-        tbccl::CommunicatorOptions o0; o0.rank = 0; o0.peers = {{"127.0.0.1", port}, {"127.0.0.1", std::uint16_t(port + 1)}};
-        tbccl::CommunicatorOptions o1 = o0; o1.rank = 1;
+        boltccl::CommunicatorOptions o0; o0.rank = 0; o0.peers = {{"127.0.0.1", port}, {"127.0.0.1", std::uint16_t(port + 1)}};
+        boltccl::CommunicatorOptions o1 = o0; o1.rank = 1;
         std::exception_ptr e0, e1;
-        std::thread t([&] { try { auto c = tbccl::Communicator::create(o1); f1(*c); } catch (...) { e1 = std::current_exception(); } });
-        try { auto c = tbccl::Communicator::create(o0); f0(*c); } catch (...) { e0 = std::current_exception(); }
+        std::thread t([&] { try { auto c = boltccl::Communicator::create(o1); f1(*c); } catch (...) { e1 = std::current_exception(); } });
+        try { auto c = boltccl::Communicator::create(o0); f0(*c); } catch (...) { e0 = std::current_exception(); }
         t.join();
         if (e0) std::rethrow_exception(e0);
         if (e1) std::rethrow_exception(e1);
     }
 
     // `kind0` is where rank 0's buffer lives; rank 1 is always host memory.
-    void sum16(tbccl::DataType dt, bool cuda_rank0, std::uint16_t port)
+    void sum16(boltccl::DataType dt, bool cuda_rank0, std::uint16_t port)
     {
         const std::size_t n = 4099;
         std::vector<std::uint16_t> a(n), b(n);
@@ -84,28 +84,28 @@ namespace
         for (auto &x : a) { st ^= st << 13; st ^= st >> 17; st ^= st << 5; x = std::uint16_t(st >> 8); }
         for (auto &x : b) { st ^= st << 13; st ^= st >> 17; st ^= st << 5; x = std::uint16_t(st >> 8); }
         std::vector<std::uint16_t> r0(n), r1 = b;
-        const bool bf = dt == tbccl::DataType::BFloat16;
+        const bool bf = dt == boltccl::DataType::BFloat16;
         run_pair(port,
-            [&](tbccl::Communicator &c) {
+            [&](boltccl::Communicator &c) {
                 const std::size_t bytes = n * 2;
 #ifdef CONSUMER_WITH_CUDA
                 if (cuda_rank0)
                 {
                     void *d = nullptr; expect(cudaMalloc(&d, bytes) == cudaSuccess, "cudaMalloc");
                     expect(cudaMemcpy(d, a.data(), bytes, cudaMemcpyHostToDevice) == cudaSuccess, "H2D");
-                    tbccl::BufferView v{tbccl::MemoryKind::Cuda, d, bytes, 0};
-                    auto w = c.all_reduce(v, v, n, dt, tbccl::ReduceOp::Sum); w.wait(); expect(!w.has_error(), "cuda all_reduce: " + w.error());
+                    boltccl::BufferView v{boltccl::MemoryKind::Cuda, d, bytes, 0};
+                    auto w = c.all_reduce(v, v, n, dt, boltccl::ReduceOp::Sum); w.wait(); expect(!w.has_error(), "cuda all_reduce: " + w.error());
                     expect(cudaMemcpy(r0.data(), d, bytes, cudaMemcpyDeviceToHost) == cudaSuccess, "D2H"); cudaFree(d);
                     return;
                 }
 #endif
                 (void)cuda_rank0; r0 = a;
-                tbccl::BufferView v{tbccl::MemoryKind::Host, r0.data(), bytes, -1};
-                auto w = c.all_reduce(v, v, n, dt, tbccl::ReduceOp::Sum); w.wait(); expect(!w.has_error(), "host all_reduce: " + w.error());
+                boltccl::BufferView v{boltccl::MemoryKind::Host, r0.data(), bytes, -1};
+                auto w = c.all_reduce(v, v, n, dt, boltccl::ReduceOp::Sum); w.wait(); expect(!w.has_error(), "host all_reduce: " + w.error());
             },
-            [&](tbccl::Communicator &c) {
-                tbccl::BufferView v{tbccl::MemoryKind::Host, r1.data(), n * 2, -1};
-                auto w = c.all_reduce(v, v, n, dt, tbccl::ReduceOp::Sum); w.wait(); expect(!w.has_error(), "host peer all_reduce: " + w.error());
+            [&](boltccl::Communicator &c) {
+                boltccl::BufferView v{boltccl::MemoryKind::Host, r1.data(), n * 2, -1};
+                auto w = c.all_reduce(v, v, n, dt, boltccl::ReduceOp::Sum); w.wait(); expect(!w.has_error(), "host peer all_reduce: " + w.error());
             });
         for (std::size_t i = 0; i < n; ++i)
         {
@@ -116,15 +116,15 @@ namespace
         }
     }
 
-    void sum8(tbccl::DataType dt, std::uint16_t port)
+    void sum8(boltccl::DataType dt, std::uint16_t port)
     {
         const std::size_t n = 4099;
         std::vector<std::uint8_t> a(n), b(n), r0, r1;
         for (std::size_t i = 0; i < n; ++i) { a[i] = std::uint8_t(i * 37 + 11); b[i] = std::uint8_t(i * 101 + 7); }
         r0 = a; r1 = b;
         run_pair(port,
-            [&](tbccl::Communicator &c) { tbccl::BufferView v{tbccl::MemoryKind::Host, r0.data(), n, -1}; auto w = c.all_reduce(v, v, n, dt, tbccl::ReduceOp::Sum); w.wait(); expect(!w.has_error(), w.error()); },
-            [&](tbccl::Communicator &c) { tbccl::BufferView v{tbccl::MemoryKind::Host, r1.data(), n, -1}; auto w = c.all_reduce(v, v, n, dt, tbccl::ReduceOp::Sum); w.wait(); expect(!w.has_error(), w.error()); });
+            [&](boltccl::Communicator &c) { boltccl::BufferView v{boltccl::MemoryKind::Host, r0.data(), n, -1}; auto w = c.all_reduce(v, v, n, dt, boltccl::ReduceOp::Sum); w.wait(); expect(!w.has_error(), w.error()); },
+            [&](boltccl::Communicator &c) { boltccl::BufferView v{boltccl::MemoryKind::Host, r1.data(), n, -1}; auto w = c.all_reduce(v, v, n, dt, boltccl::ReduceOp::Sum); w.wait(); expect(!w.has_error(), w.error()); });
         for (std::size_t i = 0; i < n; ++i) expect(r0[i] == std::uint8_t(a[i] + b[i]) && r1[i] == r0[i], "8-bit sum mismatch at " + std::to_string(i));
     }
 
@@ -133,16 +133,16 @@ namespace
     void three_ranks()
     {
         constexpr std::size_t n = 3;
-        const auto id = tbccl::CommunicatorId::generate();
-        std::vector<std::shared_ptr<tbccl::CommunicatorListeners>> listeners(n);
-        tbccl::RankDirectory dir;
+        const auto id = boltccl::CommunicatorId::generate();
+        std::vector<std::shared_ptr<boltccl::CommunicatorListeners>> listeners(n);
+        boltccl::RankDirectory dir;
         for (std::size_t r = 0; r < n; ++r)
         {
-            tbccl::RankEndpoint e;
+            boltccl::RankEndpoint e;
             e.rank = r;
-            if (tbccl::rank_accepts_connections(r, n))
+            if (boltccl::rank_accepts_connections(r, n))
             {
-                listeners[r] = tbccl::CommunicatorListeners::bind("127.0.0.1");
+                listeners[r] = boltccl::CommunicatorListeners::bind("127.0.0.1");
                 e.control = listeners[r]->control();
                 e.data = listeners[r]->data();
             }
@@ -154,22 +154,22 @@ namespace
             threads.emplace_back([&, r] {
                 try
                 {
-                    tbccl::CommunicatorOptions o;
+                    boltccl::CommunicatorOptions o;
                     o.rank = r;
                     o.world_size = n;
                     o.communicator_id = id;
                     o.rank_directory = dir;
                     o.listeners = listeners[r];
-                    auto comm = tbccl::Communicator::create(o);
+                    auto comm = boltccl::Communicator::create(o);
                     expect(comm->world_size() == n && comm->capabilities().world_size() == n, "world size 3");
                     comm->barrier().wait();
                     std::vector<float> v(64, static_cast<float>(r + 1));
-                    tbccl::BufferView view{tbccl::MemoryKind::Host, v.data(), v.size() * 4, 0};
-                    auto w = comm->all_reduce(view, view, v.size(), tbccl::DataType::Float32, tbccl::ReduceOp::Sum);
+                    boltccl::BufferView view{boltccl::MemoryKind::Host, v.data(), v.size() * 4, 0};
+                    auto w = comm->all_reduce(view, view, v.size(), boltccl::DataType::Float32, boltccl::ReduceOp::Sum);
                     w.wait();
                     expect(!w.has_error() && v[0] == 6.0f && v[63] == 6.0f, "3-rank all_reduce");
                     bool rejected = false;
-                    try { comm->all_reduce(view, view, 32, tbccl::DataType::Float16, tbccl::ReduceOp::Sum); }
+                    try { comm->all_reduce(view, view, 32, boltccl::DataType::Float16, boltccl::ReduceOp::Sum); }
                     // A rejected collective aborts the communicator at every group size (core correctness), so a rank that is slower than a peer may see the peer's abort
                     // ("communicator is in a failed state ... N>2") instead of its own rejection: both name the reason. Nothing may run on the communicator afterwards.
                     catch (const std::exception &e) { rejected = std::string(e.what()).find("N>2") != std::string::npos; }
@@ -195,23 +195,23 @@ int main()
     {
         // the installed headers expose the low-precision datatype types and the single
         // support predicate
-        expect(static_cast<int>(tbccl::DataType::BFloat16) == 7 && static_cast<int>(tbccl::DataType::Float32) == 2, "installed enum values");
-        expect(tbccl::datatype_size(tbccl::DataType::Float16) == 2 && tbccl::datatype_size(tbccl::DataType::UInt8) == 1, "installed datatype_size");
-        expect(tbccl::reduction_supported(tbccl::DataType::BFloat16, tbccl::ReduceOp::Sum) && !tbccl::reduction_supported(tbccl::DataType::BFloat16, tbccl::ReduceOp::Max), "support matrix");
+        expect(static_cast<int>(boltccl::DataType::BFloat16) == 7 && static_cast<int>(boltccl::DataType::Float32) == 2, "installed enum values");
+        expect(boltccl::datatype_size(boltccl::DataType::Float16) == 2 && boltccl::datatype_size(boltccl::DataType::UInt8) == 1, "installed datatype_size");
+        expect(boltccl::reduction_supported(boltccl::DataType::BFloat16, boltccl::ReduceOp::Sum) && !boltccl::reduction_supported(boltccl::DataType::BFloat16, boltccl::ReduceOp::Max), "support matrix");
         bool rejected = false;
-        try { tbccl::validate_reduction(tbccl::DataType::Float16, tbccl::ReduceOp::Product); } catch (const std::runtime_error &e) { rejected = std::string(e.what()).rfind("unsupported:", 0) == 0; }
+        try { boltccl::validate_reduction(boltccl::DataType::Float16, boltccl::ReduceOp::Product); } catch (const std::runtime_error &e) { rejected = std::string(e.what()).rfind("unsupported:", 0) == 0; }
         expect(rejected, "validate_reduction message");
 
         three_ranks();
         std::uint16_t port = 29270;
-        sum16(tbccl::DataType::BFloat16, false, port); port += 2;
-        sum16(tbccl::DataType::Float16, false, port); port += 2;
-        sum8(tbccl::DataType::Int8, port); port += 2;
-        sum8(tbccl::DataType::UInt8, port);
+        sum16(boltccl::DataType::BFloat16, false, port); port += 2;
+        sum16(boltccl::DataType::Float16, false, port); port += 2;
+        sum8(boltccl::DataType::Int8, port); port += 2;
+        sum8(boltccl::DataType::UInt8, port);
 #ifdef CONSUMER_WITH_CUDA
-        tbccl::register_cuda_support();
-        sum16(tbccl::DataType::BFloat16, true, 29270);
-        sum16(tbccl::DataType::Float16, true, 29272);
+        boltccl::register_cuda_support();
+        sum16(boltccl::DataType::BFloat16, true, 29270);
+        sum16(boltccl::DataType::Float16, true, 29272);
 #endif
     }
     catch (const std::exception &e)

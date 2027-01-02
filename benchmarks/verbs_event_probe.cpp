@@ -7,7 +7,7 @@
 
 namespace
 {
-using namespace tbccl::probe;
+using namespace boltccl::probe;
 
 const ProbeCalls kReal = {
     [](int *n) { return ibv_get_device_list(n); },

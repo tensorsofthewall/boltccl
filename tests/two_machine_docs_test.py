@@ -40,7 +40,7 @@ class Pages(unittest.TestCase):
 
     def test_known_untested_steps_are_labelled(self):
         self.assertIn("was **not** a first-time setup", GUIDE)
-        self.assertIn("Nobody who had never seen TBCCL", GUIDE)
+        self.assertIn("Nobody who had never seen BoltCCL", GUIDE)
 
 
 if __name__ == "__main__":

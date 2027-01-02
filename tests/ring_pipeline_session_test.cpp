@@ -16,7 +16,7 @@
 #include <string>
 #include <thread>
 
-using tbccl_test::expect;
+using boltccl_test::expect;
 
 namespace
 {
@@ -27,7 +27,7 @@ namespace
 
     void test_compute_chunk_count()
     {
-        using tbccl::detail::compute_chunk_count;
+        using boltccl::detail::compute_chunk_count;
 
         expect(compute_chunk_count(0, 64) == 0, "zero total -> zero chunks");
         expect(
@@ -54,7 +54,7 @@ namespace
 
     void test_chunk_length()
     {
-        using tbccl::detail::chunk_length;
+        using boltccl::detail::chunk_length;
 
         // 1000 bytes split into 256-byte chunks: 256, 256, 256, 232.
         expect(chunk_length(1000, 256, 0) == 256, "chunk 0 length");
@@ -79,7 +79,7 @@ namespace
 
     void test_validate_chunk_bytes()
     {
-        using tbccl::detail::validate_chunk_bytes;
+        using boltccl::detail::validate_chunk_bytes;
 
         // AllGather-style: element_size == 1, any positive size ok.
         try
@@ -149,7 +149,7 @@ namespace
 
     void test_session_chunk_progress()
     {
-        using tbccl::detail::RingPipelineSession;
+        using boltccl::detail::RingPipelineSession;
 
         RingPipelineSession session(2); // 2 steps
 
@@ -188,7 +188,7 @@ namespace
 
     void test_session_steps_are_independent()
     {
-        using tbccl::detail::RingPipelineSession;
+        using boltccl::detail::RingPipelineSession;
 
         RingPipelineSession session(2);
 
@@ -235,7 +235,7 @@ namespace
 
     void test_session_failure_unblocks_waiter()
     {
-        using tbccl::detail::RingPipelineSession;
+        using boltccl::detail::RingPipelineSession;
 
         RingPipelineSession session(1);
         std::atomic<bool> result{true};
@@ -257,7 +257,7 @@ namespace
 
     void test_session_multiple_chunks_per_step()
     {
-        using tbccl::detail::RingPipelineSession;
+        using boltccl::detail::RingPipelineSession;
 
         // Simulates the real usage pattern: a sender waiting on
         // successive chunks of the same step, one at a time, as the

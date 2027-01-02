@@ -9,7 +9,7 @@
 #include <string>
 #include <type_traits>
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
 namespace
@@ -48,7 +48,7 @@ CudaReduceBackend::CudaReduceBackend(CudaChunkedAsyncBackend &backend, void *str
 {
 }
 
-void CudaReduceBackend::reduce_sum(std::size_t count, tbccl::DataType datatype)
+void CudaReduceBackend::reduce_sum(std::size_t count, boltccl::DataType datatype)
 {
     auto *dst = backend_.source_device_ptr();
     const auto *src = backend_.destination_device_ptr();
@@ -56,28 +56,28 @@ void CudaReduceBackend::reduce_sum(std::size_t count, tbccl::DataType datatype)
 
     switch (datatype)
     {
-    case tbccl::DataType::Float32:
+    case boltccl::DataType::Float32:
         launch_sum<float>(dst, src, count, stream);
         break;
-    case tbccl::DataType::Float64:
+    case boltccl::DataType::Float64:
         launch_sum<double>(dst, src, count, stream);
         break;
-    case tbccl::DataType::Int32:
+    case boltccl::DataType::Int32:
         launch_sum<std::int32_t>(dst, src, count, stream);
         break;
-    case tbccl::DataType::Int64:
+    case boltccl::DataType::Int64:
         launch_sum<std::int64_t>(dst, src, count, stream);
         break;
-    case tbccl::DataType::Int8:
+    case boltccl::DataType::Int8:
         launch_sum<std::int8_t>(dst, src, count, stream);
         break;
-    case tbccl::DataType::UInt8:
+    case boltccl::DataType::UInt8:
         launch_sum<std::uint8_t>(dst, src, count, stream);
         break;
-    case tbccl::DataType::Float16:
+    case boltccl::DataType::Float16:
         launch_sum<__half>(dst, src, count, stream);
         break;
-    case tbccl::DataType::BFloat16:
+    case boltccl::DataType::BFloat16:
         launch_sum<__nv_bfloat16>(dst, src, count, stream);
         break;
     default:
@@ -122,4 +122,4 @@ void cuda_launch_consumer_double_f32(
     check_cuda(cudaStreamSynchronize(cuda_stream), "cudaStreamSynchronize after consumer_double_kernel");
 }
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

@@ -17,7 +17,7 @@ NAMES = ("exo_correctness", "exo_latency", "exo_throughput", "exo_transport_ab",
 LIP, MIP = "192.0.2.1", "192.0.2.2"
 PROMPTS = {"short": {"items": 1, "approx_tokens": 24}, "medium": {"items": 6, "approx_tokens": 140}}
 PHASES = [{"name": "warm", "kind": "warmup", "prompt": "short", "max_tokens": 4, "requests": 2}, {"name": "m", "kind": "rounds", "prompt": "short", "max_tokens": 8, "conc": 1, "requests": 6}]
-OPTIONS = {"model_id": "mlx-community/Qwen3-0.6B-8bit", "backend": "MlxTbccl", "prompts": PROMPTS, "phases": PHASES, "primary": {"phase": "m", "metric": "tpot"},
+OPTIONS = {"model_id": "mlx-community/Qwen3-0.6B-8bit", "backend": "MlxBoltccl", "prompts": PROMPTS, "phases": PHASES, "primary": {"phase": "m", "metric": "tpot"},
            "memory_override_mb": {"host-a": 5200, "host-b": 10800}}
 
 
@@ -49,7 +49,7 @@ class Registration(unittest.TestCase):
         for name in NAMES:
             self.assertTrue(REGISTRY[name].caps.integrated)
             self.assertEqual(REGISTRY[name].caps.category, name)
-        code = "import sys; import benchmarks.suite.adapters, benchmarks.suite.cli; print([m for m in ('exo', 'mlx', 'exo_tbccl', 'torch', 'psutil') if m in sys.modules])"
+        code = "import sys; import benchmarks.suite.adapters, benchmarks.suite.cli; print([m for m in ('exo', 'mlx', 'exo_boltccl', 'torch', 'psutil') if m in sys.modules])"
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=str(Path(__file__).resolve().parents[3]))
         self.assertEqual(out.stdout.strip(), "[]", out.stderr)
 
@@ -57,7 +57,7 @@ class Registration(unittest.TestCase):
         s = schema.load_schema()
         for category in NAMES + ("vllm_pipeline", "application"):
             self.assertIn(category, s["properties"]["benchmark"]["properties"]["category"]["enum"])
-        self.assertEqual(schema.SCHEMA_VERSION, "tbccl-bench-result/1")
+        self.assertEqual(schema.SCHEMA_VERSION, "boltccl-bench-result/1")
 
 
 class Configuration(unittest.TestCase):
@@ -86,7 +86,7 @@ class Configuration(unittest.TestCase):
 
     def test_fast_paths_are_rejected_in_the_baseline_and_allowed_in_their_own_tier(self):
         a = REGISTRY["exo_latency"]
-        for var in ("EXO_TBCCL_RECV", "EXO_TBCCL_ASYNC_SEND", "EXO_TBCCL_ACTIVITY_MODE"):
+        for var in ("EXO_BOLTCCL_RECV", "EXO_BOLTCCL_ASYNC_SEND", "EXO_BOLTCCL_ACTIVITY_MODE"):
             self.assertTrue(any(var in e for e in a.validate_workload({"options": {**OPTIONS, "env": {var: "1"}}}, [])), var)
             self.assertEqual(a.validate_workload({"options": {**OPTIONS, "env": {var: "1"}, "tier": "fastpath"}}, []), [])
 
@@ -124,7 +124,7 @@ class Planning(unittest.TestCase):
             self.assertEqual(n.env["EXO_OFFLINE"], "true")
             self.assertEqual(n.env["HF_HUB_OFFLINE"], "1")
             self.assertEqual(n.env["EXO_HOME"], ".exo_b6")
-            self.assertFalse([k for k in n.env if k.startswith("EXO_TBCCL")], n.env)
+            self.assertFalse([k for k in n.env if k.startswith("EXO_BOLTCCL")], n.env)
         self.assertEqual(nodes[0].env["OVERRIDE_MEMORY_MB"], "5200")
         self.assertEqual(nodes[1].env["OVERRIDE_MEMORY_MB"], "10800")
 
@@ -148,7 +148,7 @@ class Planning(unittest.TestCase):
         client = g.invocations[-1]
         self.assertEqual((client.role, client.host_id, client.persistent), ("client", "host-a", False))
         spec = json.loads(base64.b64decode(client.argv[client.argv.index("--spec-b64") + 1]))
-        self.assertEqual((spec["backend"], spec["world_size"], spec["node_count"]), ("MlxTbccl", 2, 2))
+        self.assertEqual((spec["backend"], spec["world_size"], spec["node_count"]), ("MlxBoltccl", 2, 2))
         self.assertEqual({x["host"] for x in spec["peers"]}, {"127.0.0.1", "192.0.2.2"})
         self.assertEqual(spec["phases"], PHASES)
 
@@ -171,17 +171,17 @@ class Planning(unittest.TestCase):
         self.assertEqual((spec["peers"], spec["world_size"]), ([], 1))
 
     def test_trace_sets_the_adapter_trace_variable_and_the_hook_only_when_asked(self):
-        self.assertFalse(any("EXO_TBCCL_TRACE" in i.env or "PYTHONPATH" in i.env for i in self.plan()[1].invocations))
+        self.assertFalse(any("EXO_BOLTCCL_TRACE" in i.env or "PYTHONPATH" in i.env for i in self.plan()[1].invocations))
         env = self.plan(options={**OPTIONS, "trace": True})[1].invocations[0].env
-        self.assertEqual(env["EXO_TBCCL_TRACE"], "1")
+        self.assertEqual(env["EXO_BOLTCCL_TRACE"], "1")
         self.assertEqual(env["PYTHONPATH"], "/a/bench/trace_hook")
-        self.assertTrue(env["TBCCL_B6_TRACE_DIR"].startswith("/tmp/trace-"))
+        self.assertTrue(env["BOLTCCL_B6_TRACE_DIR"].startswith("/tmp/trace-"))
         b = self.plan(options={**OPTIONS, "trace": True})[1].invocations[1].env
         self.assertEqual(b["PYTHONPATH"], "/b/bench/trace_hook")  # each host loads its own copy of the hook
 
 
 # ---- parsing ----
-LAYOUT = {"instance_id": "i1", "kind": "MlxTbcclInstance", "model_id": OPTIONS["model_id"], "world_size": 2,
+LAYOUT = {"instance_id": "i1", "kind": "MlxBoltcclInstance", "model_id": OPTIONS["model_id"], "world_size": 2,
           "stages": [{"runner": "r0", "node": "n0", "device_rank": 0, "start_layer": 0, "end_layer": 7, "n_layers": 7, "total_layers": 28, "world_size": 2, "model_id": OPTIONS["model_id"]},
                      {"runner": "r1", "node": "n1", "device_rank": 1, "start_layer": 7, "end_layer": 28, "n_layers": 21, "total_layers": 28, "world_size": 2, "model_id": OPTIONS["model_id"]}]}
 
@@ -202,23 +202,23 @@ def record(index, n_tokens=8, ttft_ms=100, itl_ms=10, phase="m"):
 
 
 def client_output(layout=LAYOUT, error=None, done=True, agreement=(), n=6):
-    out = ["TBCCL_EXO_BENCH " + json.dumps({"event": "placement", "layout": layout, "problems": []})]
-    out.append("TBCCL_EXO_BENCH " + json.dumps({"event": "ready", "load_s": 12.5, "runner_timeline": [], "node_ids": {"host-a": "n0", "host-b": "n1"}, "agreement_problems": list(agreement)}))
+    out = ["BOLTCCL_EXO_BENCH " + json.dumps({"event": "placement", "layout": layout, "problems": []})]
+    out.append("BOLTCCL_EXO_BENCH " + json.dumps({"event": "ready", "load_s": 12.5, "runner_timeline": [], "node_ids": {"host-a": "n0", "host-b": "n1"}, "agreement_problems": list(agreement)}))
     recs = [record(i, ttft_ms=100 + i) for i in range(n)]
-    out += ["TBCCL_EXO_RAW " + json.dumps({"phase": "m", "request": r}) for r in recs]
-    out.append("TBCCL_EXO_STATE " + json.dumps({"step": "ready", "state": {}}))
-    out.append("TBCCL_EXO_BENCH " + json.dumps({"event": "phase", "phase": "m", "kind": "rounds", "distributions": metrics.request_distributions(recs), "throughput": metrics.phase_throughput(recs)}))
+    out += ["BOLTCCL_EXO_RAW " + json.dumps({"phase": "m", "request": r}) for r in recs]
+    out.append("BOLTCCL_EXO_STATE " + json.dumps({"step": "ready", "state": {}}))
+    out.append("BOLTCCL_EXO_BENCH " + json.dumps({"event": "phase", "phase": "m", "kind": "rounds", "distributions": metrics.request_distributions(recs), "throughput": metrics.phase_throughput(recs)}))
     if error:
-        out.append("TBCCL_EXO_BENCH " + json.dumps({"event": "error", "error": error}))
+        out.append("BOLTCCL_EXO_BENCH " + json.dumps({"event": "error", "error": error}))
     if done:
-        out.append("TBCCL_EXO_BENCH " + json.dumps({"event": "done", "status": "error" if error else "ok", "steps": {}}))
+        out.append("BOLTCCL_EXO_BENCH " + json.dumps({"event": "done", "status": "error" if error else "ok", "steps": {}}))
     return "\n".join(out) + "\n"
 
 
-def node_log(host_rank, tbccl=True, master=None):
+def node_log(host_rank, boltccl=True, master=None):
     lines = [f"INFO Starting initialization for rank {host_rank}", f"INFO Group size: 2, group rank: {host_rank}"]
-    if tbccl:
-        lines += [f"INFO rank {host_rank}/2 TBCCL bootstrap on 192.0.2.{host_rank + 1}", f"INFO rank {host_rank}/2 TBCCL communicator ready (instance i1)"]
+    if boltccl:
+        lines += [f"INFO rank {host_rank}/2 BoltCCL bootstrap on 192.0.2.{host_rank + 1}", f"INFO rank {host_rank}/2 BoltCCL communicator ready (instance i1)"]
     else:
         lines.append(f"INFO Rank {host_rank} mlx distributed initialization complete")
     lines.append("INFO Node elected Master - promoting self" if (master if master is not None else host_rank == 0) else "INFO Node n0 elected master")
@@ -226,14 +226,14 @@ def node_log(host_rank, tbccl=True, master=None):
 
 
 def sampler_output(host, link_connections=2, samples=4, gpu=False):
-    out = ["TBCCL_EXO_SAMPLE " + json.dumps({"event": "start", "role": host})]
+    out = ["BOLTCCL_EXO_SAMPLE " + json.dumps({"event": "start", "role": host})]
     for i in range(samples):
         s = {"role": host, "wall_utc": "2026-10-17T00:00:0%dZ" % i, "cpu_percent": 30.0 + i, "mem_used_percent": 50.0,
              "processes": [{"pid": 1, "role": "exo-node", "rss_mib": 900 + i, "cpu_percent": 90.0, "threads": 30}, {"pid": 2, "role": "runner", "rss_mib": 1500, "cpu_percent": 100.0, "threads": 12}],
              "link": {"rx_bytes": 5 * i, "tx_bytes": 7 * i, "rx_errors": 0, "tx_errors": 0, "rx_dropped": 0, "tx_dropped": 0}, "connections": {"link": link_connections, "loopback": 1, "other": 0, "listen": 3}}
         if gpu:
             s["gpu"] = {"temperature_c": "55", "utilization_gpu_percent": "40", "memory_used_mib": "4000"}
-        out.append("TBCCL_EXO_SAMPLE " + json.dumps(s))
+        out.append("BOLTCCL_EXO_SAMPLE " + json.dumps(s))
     return "\n".join(out) + "\n"
 
 
@@ -284,21 +284,21 @@ class Parsing(unittest.TestCase):
         with self.assertRaisesRegex(ParseError, "unexpected backend"):
             self.parse(client=client_output(layout=dict(LAYOUT, kind="MlxRingInstance")))
 
-    def test_tbccl_run_without_a_communicator_line_is_not_proven(self):
-        with self.assertRaisesRegex(ParseError, "TBCCL communicator ready"):
-            self.parse(log_a=node_log(0, tbccl=False))
+    def test_boltccl_run_without_a_communicator_line_is_not_proven(self):
+        with self.assertRaisesRegex(ParseError, "BoltCCL communicator ready"):
+            self.parse(log_a=node_log(0, boltccl=False))
 
-    def test_tbccl_run_that_also_built_a_ring_group_is_a_fallback(self):
+    def test_boltccl_run_that_also_built_a_ring_group_is_a_fallback(self):
         with self.assertRaisesRegex(ParseError, "also initialised an MLX ring"):
             self.parse(log_b=node_log(1) + "INFO Rank 1 mlx distributed initialization complete\n")
 
-    def test_ring_run_must_not_use_tbccl(self):
+    def test_ring_run_must_not_use_boltccl(self):
         p = point(options={**OPTIONS, "backend": "MlxRing"})
         g = REGISTRY["exo_latency"].plan(p, Ctx(), [1, 2], self.tmp)
-        out = write_outcome(self.tmp, g, client=client_output(layout=dict(LAYOUT, kind="MlxRingInstance")), log_a=node_log(0, tbccl=True), log_b=node_log(1, tbccl=False))
+        out = write_outcome(self.tmp, g, client=client_output(layout=dict(LAYOUT, kind="MlxRingInstance")), log_a=node_log(0, boltccl=True), log_b=node_log(1, boltccl=False))
         with self.assertRaisesRegex(ParseError, "unexpected backend"):
             REGISTRY["exo_latency"].parse(p, g, out)
-        out = write_outcome(self.tmp, g, client=client_output(layout=dict(LAYOUT, kind="MlxRingInstance")), log_a=node_log(0, tbccl=False), log_b=node_log(1, tbccl=False))
+        out = write_outcome(self.tmp, g, client=client_output(layout=dict(LAYOUT, kind="MlxRingInstance")), log_a=node_log(0, boltccl=False), log_b=node_log(1, boltccl=False))
         self.assertEqual(REGISTRY["exo_latency"].parse(p, g, out).verification["status"], "passed")
 
     def test_two_masters_are_rejected(self):
@@ -330,7 +330,7 @@ class Parsing(unittest.TestCase):
         ctx.config.hosts["host-b"].launcher = {"kind": "prefix", "argv": ["false"], "shell_join": True}  # the remote collection must not reach for a real network
         p = point(options={**OPTIONS, "trace": True})
         g = REGISTRY["exo_latency"].plan(p, ctx, [1, 2], self.tmp)
-        trace_dir = Path(g.invocations[0].env["TBCCL_B6_TRACE_DIR"])
+        trace_dir = Path(g.invocations[0].env["BOLTCCL_B6_TRACE_DIR"])
         trace_dir.mkdir(parents=True)
         (trace_dir / "copystats-1.json").write_text("{}")
         parsed = REGISTRY["exo_latency"].parse(p, g, write_outcome(self.tmp, g))
@@ -339,12 +339,12 @@ class Parsing(unittest.TestCase):
         self.assertFalse(trace_dir.exists())  # the host's trace directory is removed after collection
 
     def test_a_fast_path_point_records_its_variant_and_the_exact_setting(self):
-        p = point(options={**OPTIONS, "tier": "fastpath", "variant": "recv-reuse", "env": {"EXO_TBCCL_RECV": "reuse"}})
+        p = point(options={**OPTIONS, "tier": "fastpath", "variant": "recv-reuse", "env": {"EXO_BOLTCCL_RECV": "reuse"}})
         g = REGISTRY["exo_latency"].plan(p, Ctx(), [1, 2], self.tmp)
-        self.assertEqual(g.invocations[0].env["EXO_TBCCL_RECV"], "reuse")
+        self.assertEqual(g.invocations[0].env["EXO_BOLTCCL_RECV"], "reuse")
         parsed = REGISTRY["exo_latency"].parse(p, g, write_outcome(self.tmp, g))
         self.assertEqual(parsed.configuration_extra["inference"]["variant"], "recv-reuse")
-        self.assertEqual(parsed.configuration_extra["inference"]["fast_path_env"], {"EXO_TBCCL_RECV": "reuse"})
+        self.assertEqual(parsed.configuration_extra["inference"]["fast_path_env"], {"EXO_BOLTCCL_RECV": "reuse"})
         self.assertEqual(parsed.configuration_extra["inference"]["tier"], "fastpath")
 
     def test_a_failed_correctness_gate_fails_the_point_even_with_good_timing(self):
@@ -353,7 +353,7 @@ class Parsing(unittest.TestCase):
             self.parse(client=out)
 
     def test_a_reference_is_saved_next_to_the_raw_records(self):
-        ref = "TBCCL_EXO_REFERENCE " + json.dumps({"name": "ref", "reference": {"cases": {"short:8": {"tokens": ["a"]}}}}) + "\n"
+        ref = "BOLTCCL_EXO_REFERENCE " + json.dumps({"name": "ref", "reference": {"cases": {"short:8": {"tokens": ["a"]}}}}) + "\n"
         self.parse(client=client_output() + ref)
         self.assertEqual(json.loads((self.tmp / "exo" / "ref.reference.json").read_text())["cases"]["short:8"]["tokens"], ["a"])
 

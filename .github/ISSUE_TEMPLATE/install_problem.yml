@@ -9,7 +9,7 @@ body:
     id: what
     attributes:
       label: "What were you installing?"
-      options: ["tbccl release archive", "torch-boltccl", "vllm-boltccl", "vllm-metal fork wheel", "Exo with the tbccl extra", "other"]
+      options: ["boltccl release archive", "torch-boltccl", "vllm-boltccl", "vllm-metal fork wheel", "Exo with the boltccl extra", "other"]
     validations:
       required: true
   - type: dropdown

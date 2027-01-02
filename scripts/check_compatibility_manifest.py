@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that compatibility.json agrees with the values defined in the sources.
 
-The manifest is the machine-readable statement of the compatibility surface that TBCCL owns (package version, C ABI version,
+The manifest is the machine-readable statement of the compatibility surface that BoltCCL owns (package version, C ABI version,
 wire protocol version). The sources remain the single definition; this check fails when the two drift apart.
 """
 import json
@@ -22,9 +22,9 @@ def first(pattern: str, path: str) -> str:
 manifest = json.loads((ROOT / "compatibility.json").read_text())
 actual = {
     "package.development_version": first(r"project\(.*?VERSION\s+(\d+\.\d+\.\d+)", "CMakeLists.txt"),
-    "package.public_version": first(r'set\(TBCCL_PUBLIC_VERSION\s+"\$\{PROJECT_VERSION\}((?:rc\d+)?)"', "CMakeLists.txt"),
-    "c_abi.version": int(first(r"#define\s+TBCCL_C_ABI_VERSION\s+(\d+)u", "include/tbccl/tbccl.h")),
-    "wire_protocol.version": int(first(r"kWireProtocolVersion\s*=\s*(\d+)", "include/tbccl/rank_directory.hpp")),
+    "package.public_version": first(r'set\(BOLTCCL_PUBLIC_VERSION\s+"\$\{PROJECT_VERSION\}((?:rc\d+)?)"', "CMakeLists.txt"),
+    "c_abi.version": int(first(r"#define\s+BOLTCCL_C_ABI_VERSION\s+(\d+)u", "include/boltccl/boltccl.h")),
+    "wire_protocol.version": int(first(r"kWireProtocolVersion\s*=\s*(\d+)", "include/boltccl/rank_directory.hpp")),
 }
 declared = {
     "package.development_version": manifest["package"]["development_version"],

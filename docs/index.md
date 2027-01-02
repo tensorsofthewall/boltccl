@@ -11,12 +11,12 @@ BoltCCL (Thunderbolt Collective Communication Library) lets machines that differ
 The ordinary transport is TCP over IPv4. Where the Thunderbolt-RDMA driver is deliberately installed and activated, an [experimental native RDMA Verbs transport](concepts/native-verbs-transport.md) is preferred for two ranks, with TCP as the fallback. There is no direct GPU-to-GPU DMA: CUDA buffers are staged through pinned host memory and Metal shared memory is handed to the transport directly.
 
 ```{note}
-**Release.** The current release is 0.8.0 (C ABI 1, wire protocol 4). TBCCL is experimental.
+**Release.** The current release is 0.9.0 (C ABI 2, wire protocol 4). BoltCCL is experimental.
 ```
 
 <nav class="tb-eco" aria-label="BoltCCL ecosystem: the four documentation sites">
 <ul>
-<li class="tb-tbccl" aria-current="page"><span><span class="tb-eco-name">boltccl</span><span class="tb-eco-role">native runtime</span><span class="tb-eco-here">This site</span></span></li>
+<li class="tb-boltccl" aria-current="page"><span><span class="tb-eco-name">boltccl</span><span class="tb-eco-role">native runtime</span><span class="tb-eco-here">This site</span></span></li>
 <li class="tb-torch"><a href="https://boltccl.tensorsofthewall.com/projects/torch/en/latest/"><span class="tb-eco-name">torch-boltccl</span><span class="tb-eco-role">PyTorch backend</span></a></li>
 <li class="tb-vllm"><a href="https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/"><span class="tb-eco-name">vllm-boltccl</span><span class="tb-eco-role">vLLM integration</span></a></li>
 <li class="tb-exo"><a href="https://boltccl.tensorsofthewall.com/projects/exo/en/latest/"><span class="tb-eco-name">exo-boltccl</span><span class="tb-eco-role">exo integration</span></a></li>
@@ -27,10 +27,10 @@ The experimental Thunderbolt RDMA driver that the native transport uses has its 
 
 ## The BoltCCL ecosystem
 
-Four projects, one runtime. **boltccl** is the native communication runtime. **torch-boltccl**, **vllm-boltccl** and **exo-boltccl** are separate packages: each connects one framework to the same runtime, carries its own copy of libtbccl, and works without the others.
+Four projects, one runtime. **boltccl** is the native communication runtime. **torch-boltccl**, **vllm-boltccl** and **exo-boltccl** are separate packages: each connects one framework to the same runtime, carries its own copy of libboltccl, and works without the others.
 
 ::::{container} tb-cards
-:::{container} tb-card tb-tbccl
+:::{container} tb-card tb-boltccl
 
 <h3>boltccl</h3>
 
@@ -43,11 +43,11 @@ Native communication runtime. A C++17 library with a stable C ABI: point-to-poin
 
 <h3>torch-boltccl</h3>
 
-PyTorch distributed backend. A `torch.distributed` backend named `"tbccl"`: collectives, point-to-point and DDP across a Linux CUDA host and a Mac.
+PyTorch distributed backend. A `torch.distributed` backend named `"boltccl"`: collectives, point-to-point and DDP across a Linux CUDA host and a Mac.
 
 [Documentation](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/) · [GitHub](https://github.com/tensorsofthewall/torch-boltccl)
 
-<span class="tb-meta">Separate package, includes libtbccl</span>
+<span class="tb-meta">Separate package, includes libboltccl</span>
 :::
 
 :::{container} tb-card tb-vllm
@@ -58,18 +58,18 @@ Distributed inference integration. A vLLM platform plugin for two-stage pipeline
 
 [Documentation](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/) · [GitHub](https://github.com/tensorsofthewall/vllm-boltccl)
 
-<span class="tb-meta">Separate package, includes libtbccl</span>
+<span class="tb-meta">Separate package, includes libboltccl</span>
 :::
 
 :::{container} tb-card tb-exo
 
 <h3>exo-boltccl</h3>
 
-Exo pipeline integration. An `MlxTbccl` pipeline data plane for exo: pipeline-parallel text generation across a Mac and a Linux CUDA host.
+Exo pipeline integration. An `MlxBoltccl` pipeline data plane for exo: pipeline-parallel text generation across a Mac and a Linux CUDA host.
 
 [Documentation](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/) · [GitHub](https://github.com/tensorsofthewall/exo-boltccl)
 
-<span class="tb-meta">Separate package, includes libtbccl</span>
+<span class="tb-meta">Separate package, includes libboltccl</span>
 :::
 ::::
 
@@ -80,7 +80,7 @@ The [ecosystem overview](project/ecosystem.md) explains how the projects fit tog
 <figure class="tb-figure">
 <svg class="tb-wide" viewBox="0 0 760 380" role="img" aria-labelledby="tb-arch-t tb-arch-d" xmlns="http://www.w3.org/2000/svg">
 <title id="tb-arch-t">BoltCCL architecture</title>
-<desc id="tb-arch-d">Four kinds of application sit on top: PyTorch programs, vLLM serving, exo clusters and C or C++ programs. PyTorch, vLLM and exo reach the BoltCCL runtime through the separate adapter packages torch-boltccl, vllm-boltccl and exo-boltccl. C and C++ programs call the runtime directly. The runtime, libtbccl, sends data over TCP on IPv4, which can be any IP network including IP over a direct Thunderbolt 4 link. There is no RDMA and no direct GPU-to-GPU DMA.</desc>
+<desc id="tb-arch-d">Four kinds of application sit on top: PyTorch programs, vLLM serving, exo clusters and C or C++ programs. PyTorch, vLLM and exo reach the BoltCCL runtime through the separate adapter packages torch-boltccl, vllm-boltccl and exo-boltccl. C and C++ programs call the runtime directly. The runtime, libboltccl, sends data over TCP on IPv4, which can be any IP network including IP over a direct Thunderbolt 4 link. There is no RDMA and no direct GPU-to-GPU DMA.</desc>
 <defs><marker id="tb-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="tb-arrow" d="M0 0L10 5L0 10z"/></marker></defs>
 <g class="tb-box"><rect x="10" y="10" width="170" height="52" rx="6"/><rect x="200" y="10" width="170" height="52" rx="6"/><rect x="390" y="10" width="170" height="52" rx="6"/><rect x="580" y="10" width="170" height="52" rx="6"/></g>
 <text class="tb-label" x="95" y="40" text-anchor="middle">PyTorch programs</text><text class="tb-label" x="285" y="40" text-anchor="middle">vLLM serving</text><text class="tb-label" x="475" y="40" text-anchor="middle">exo clusters</text><text class="tb-label" x="665" y="40" text-anchor="middle">C and C++ programs</text>
@@ -91,15 +91,15 @@ The [ecosystem overview](project/ecosystem.md) explains how the projects fit tog
 <text class="tb-label" x="285" y="144" text-anchor="middle">vllm-boltccl</text><text class="tb-small" x="285" y="164" text-anchor="middle">vLLM platform plugin</text>
 <text class="tb-label" x="475" y="144" text-anchor="middle">exo-boltccl</text><text class="tb-small" x="475" y="164" text-anchor="middle">exo pipeline data plane</text>
 <path class="tb-line" marker-end="url(#tb-ah)" d="M95 180V232"/><path class="tb-line" marker-end="url(#tb-ah)" d="M285 180V232"/><path class="tb-line" marker-end="url(#tb-ah)" d="M475 180V232"/>
-<rect class="tb-box" x="10" y="234" width="740" height="62" rx="6"/><rect x="10" y="234" width="740" height="4" style="fill:var(--tb-accent-tbccl)"/>
-<text class="tb-label" x="380" y="263" text-anchor="middle">tbccl runtime (libtbccl)</text><text class="tb-small" x="380" y="283" text-anchor="middle">C ABI v1 · point-to-point and collectives · CUDA staged through pinned host memory · Metal shared memory</text>
+<rect class="tb-box" x="10" y="234" width="740" height="62" rx="6"/><rect x="10" y="234" width="740" height="4" style="fill:var(--tb-accent-boltccl)"/>
+<text class="tb-label" x="380" y="263" text-anchor="middle">boltccl runtime (libboltccl)</text><text class="tb-small" x="380" y="283" text-anchor="middle">C ABI v2 · point-to-point and collectives · CUDA staged through pinned host memory · Metal shared memory</text>
 <path class="tb-line" marker-end="url(#tb-ah)" d="M380 296V332"/>
 <rect class="tb-box" x="10" y="334" width="740" height="40" rx="6"/>
 <text class="tb-label" x="380" y="359" text-anchor="middle">TCP over IPv4: any IP network, including IP over a direct Thunderbolt 4 link</text>
 </svg>
 <svg class="tb-narrow" viewBox="0 0 340 470" role="img" aria-labelledby="tb-arch-t2 tb-arch-d2" xmlns="http://www.w3.org/2000/svg">
 <title id="tb-arch-t2">BoltCCL architecture</title>
-<desc id="tb-arch-d2">On the left, PyTorch, vLLM and exo programs reach the tbccl runtime through the adapters torch-boltccl, vllm-boltccl and exo-boltccl, which are separate packages. On the right, C and C++ programs call the runtime, libtbccl, directly through its C ABI, without an adapter. The runtime sends data over TCP on IPv4, including IP over a direct Thunderbolt 4 link. There is no RDMA and no direct GPU-to-GPU DMA.</desc>
+<desc id="tb-arch-d2">On the left, PyTorch, vLLM and exo programs reach the boltccl runtime through the adapters torch-boltccl, vllm-boltccl and exo-boltccl, which are separate packages. On the right, C and C++ programs call the runtime, libboltccl, directly through its C ABI, without an adapter. The runtime sends data over TCP on IPv4, including IP over a direct Thunderbolt 4 link. There is no RDMA and no direct GPU-to-GPU DMA.</desc>
 <defs><marker id="tb-ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="tb-arrow" d="M0 0L10 5L0 10z"/></marker></defs>
 <g class="tb-box"><rect x="5" y="5" width="250" height="62" rx="6"/><rect x="263" y="5" width="72" height="62" rx="6"/></g>
 <text class="tb-label" x="130" y="31" text-anchor="middle">Framework programs</text><text class="tb-small" x="130" y="51" text-anchor="middle">PyTorch · vLLM · exo</text>
@@ -114,9 +114,9 @@ The [ecosystem overview](project/ecosystem.md) explains how the projects fit tog
 <path class="tb-line" marker-end="url(#tb-ah2)" d="M299 67V232"/>
 <rect class="tb-bg" x="266" y="118" width="66" height="40" rx="4"/>
 <text class="tb-small" x="299" y="135" text-anchor="middle">direct,</text><text class="tb-small" x="299" y="151" text-anchor="middle">C ABI</text>
-<rect class="tb-box" x="5" y="234" width="330" height="92" rx="6"/><rect x="5" y="234" width="330" height="4" style="fill:var(--tb-accent-tbccl)"/>
-<text class="tb-label" x="170" y="262" text-anchor="middle">tbccl runtime (libtbccl)</text>
-<text class="tb-small" x="170" y="284" text-anchor="middle">C ABI v1 · point-to-point and collectives</text><text class="tb-small" x="170" y="302" text-anchor="middle">CUDA staged through pinned host memory</text><text class="tb-small" x="170" y="318" text-anchor="middle">Metal shared memory</text>
+<rect class="tb-box" x="5" y="234" width="330" height="92" rx="6"/><rect x="5" y="234" width="330" height="4" style="fill:var(--tb-accent-boltccl)"/>
+<text class="tb-label" x="170" y="262" text-anchor="middle">boltccl runtime (libboltccl)</text>
+<text class="tb-small" x="170" y="284" text-anchor="middle">C ABI v2 · point-to-point and collectives</text><text class="tb-small" x="170" y="302" text-anchor="middle">CUDA staged through pinned host memory</text><text class="tb-small" x="170" y="318" text-anchor="middle">Metal shared memory</text>
 <path class="tb-line" marker-end="url(#tb-ah2)" d="M170 326V364"/>
 <rect class="tb-box" x="5" y="366" width="330" height="92" rx="6"/>
 <text class="tb-label" x="170" y="394" text-anchor="middle">TCP over IPv4</text><text class="tb-small" x="170" y="416" text-anchor="middle">Any IP network, including IP over</text><text class="tb-small" x="170" y="434" text-anchor="middle">a direct Thunderbolt 4 link</text><text class="tb-small" x="170" y="450" text-anchor="middle">No RDMA, no direct GPU DMA</text>

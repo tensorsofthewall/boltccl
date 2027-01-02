@@ -1,14 +1,14 @@
-// CommunicatorId and RankDirectory validation (include/tbccl/rank_directory.hpp). Pure functions: no sockets.
+// CommunicatorId and RankDirectory validation (include/boltccl/rank_directory.hpp). Pure functions: no sockets.
 
-#include <tbccl/error.hpp>
-#include <tbccl/rank_directory.hpp>
+#include <boltccl/error.hpp>
+#include <boltccl/rank_directory.hpp>
 
 #include <random>
 #include <set>
 #include <stdexcept>
 #include <utility>
 
-namespace tbccl
+namespace boltccl
 {
 
 namespace
@@ -125,4 +125,4 @@ void validate_rank_directory(
     }
 }
 
-} // namespace tbccl
+} // namespace boltccl

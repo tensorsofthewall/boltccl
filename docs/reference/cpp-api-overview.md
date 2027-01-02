@@ -1,6 +1,6 @@
 # C++ API overview
 
-The public C++ API lives in `include/tbccl/` and is generated in full in the [C++ API reference](cpp-api.md). This page explains how the pieces fit. The C++ API is a source-level API and is **not** an ABI promise; use the [C ABI](c-abi.md) for a stable binary interface. A complete, minimal, public-headers-only example is `examples/async_allreduce.cpp`.
+The public C++ API lives in `include/boltccl/` and is generated in full in the [C++ API reference](cpp-api.md). This page explains how the pieces fit. The C++ API is a source-level API and is **not** an ABI promise; use the [C ABI](c-abi.md) for a stable binary interface. A complete, minimal, public-headers-only example is `examples/async_allreduce.cpp`.
 
 ## Install and link
 
@@ -11,35 +11,35 @@ cmake --install build --prefix /path/to/install
 ```
 
 ```cmake
-find_package(TBCCL CONFIG REQUIRED)
-target_link_libraries(your_app PRIVATE TBCCL::tbccl)
+find_package(BoltCCL CONFIG REQUIRED)
+target_link_libraries(your_app PRIVATE BoltCCL::boltccl)
 ```
 
-This installs the core library and `include/tbccl/*.hpp`. It needs only a C++17 compiler and Threads for `Host` and `MetalShared` buffers. CUDA support is an optional installable component: configure with `-DTBCCL_ENABLE_CUDA=ON` and the install also contains `libtbccl_cuda.a` and `TBCCLCudaTargets.cmake`.
+This installs the core library and `include/boltccl/*.hpp`. It needs only a C++17 compiler and Threads for `Host` and `MetalShared` buffers. CUDA support is an optional installable component: configure with `-DBOLTCCL_ENABLE_CUDA=ON` and the install also contains `libboltccl_cuda.a` and `BoltCCLCudaTargets.cmake`.
 
 ```cmake
-find_package(TBCCL CONFIG REQUIRED)
-if(TBCCL_cuda_FOUND)
-    target_link_libraries(your_app PRIVATE TBCCL::tbccl_cuda)  # pulls CUDA::cudart
+find_package(BoltCCL CONFIG REQUIRED)
+if(BoltCCL_cuda_FOUND)
+    target_link_libraries(your_app PRIVATE BoltCCL::boltccl_cuda)  # pulls CUDA::cudart
 endif()
 ```
 
-Then call `tbccl::register_cuda_support()` (declared in `<tbccl/cuda_support.hpp>`, idempotent) once before constructing a `Communicator` that moves CUDA buffers. The consuming project does not need to enable the CUDA language. Both libraries are built position-independent.
+Then call `boltccl::register_cuda_support()` (declared in `<boltccl/cuda_support.hpp>`, idempotent) once before constructing a `Communicator` that moves CUDA buffers. The consuming project does not need to enable the CUDA language. Both libraries are built position-independent.
 
 ## Creating a communicator
 
 ```cpp
 // 1. Bind this rank's listeners first (port 0 = any free port) so the ACTUAL endpoints can be published.
-auto listeners = tbccl::CommunicatorListeners::bind("10.0.0.5");
-tbccl::RankEndpoint mine{rank, listeners->control(), listeners->data()};
+auto listeners = boltccl::CommunicatorListeners::bind("10.0.0.5");
+boltccl::RankEndpoint mine{rank, listeners->control(), listeners->data()};
 // 2. Publish `mine`, collect every rank's endpoint, and share one CommunicatorId (CommunicatorId::generate() on one rank).
-tbccl::CommunicatorOptions opts;
+boltccl::CommunicatorOptions opts;
 opts.rank = rank;
 opts.world_size = n;
 opts.communicator_id = id;
 opts.rank_directory.entries = {rank0_endpoint, rank1_endpoint, /* ... ordered by rank */};
 opts.listeners = listeners;   // optional: otherwise the directory entry is bound
-auto comm = tbccl::Communicator::create(opts);
+auto comm = boltccl::Communicator::create(opts);
 ```
 
 The older two-rank form still works: set `opts.rank` and `opts.peers = {{"host0", port0}, {"host1", port1}}`; each rank's control endpoint is `peers[r]`, its data endpoint is the same host with the port plus 1000, and the communicator id is nil. See [Communicators](../concepts/communicators.md) for the connection and handshake rules.
@@ -47,8 +47,8 @@ The older two-rank form still works: set `opts.rank` and `opts.peers = {{"host0"
 ## Buffers and execution context
 
 ```cpp
-tbccl::BufferView view{tbccl::MemoryKind::Host, ptr, bytes, /*device_ordinal=*/0};
-tbccl::ExecutionContext ctx{tbccl::ExecutionContextKind::CudaStream, my_cuda_stream};
+boltccl::BufferView view{boltccl::MemoryKind::Host, ptr, bytes, /*device_ordinal=*/0};
+boltccl::ExecutionContext ctx{boltccl::ExecutionContextKind::CudaStream, my_cuda_stream};
 auto work = comm->send(view, count, datatype, peer, ctx);
 ```
 
@@ -81,7 +81,7 @@ Every post returns a `Work`. `wait()`, `wait_for(timeout)`, `is_completed()`, `h
 
 ## Errors, abort and threads
 
-The API throws `tbccl::Error` (a `std::runtime_error` carrying an `ErrorCode`); messages start with a lowercase tag such as `invalid_argument:`. `comm->abort(reason)` is communicator-wide. After a failure `failed()` is true and further operations fail immediately. See [Failure handling](../concepts/failure-handling.md).
+The API throws `boltccl::Error` (a `std::runtime_error` carrying an `ErrorCode`); messages start with a lowercase tag such as `invalid_argument:`. `comm->abort(reason)` is communicator-wide. After a failure `failed()` is true and further operations fail immediately. See [Failure handling](../concepts/failure-handling.md).
 
 A single `Communicator` may be used from several application threads concurrently for submission. Collective **ordering** across ranks remains the caller's responsibility: if two threads on one rank submit collectives concurrently, the peers must issue the matching collectives in the same relative order.
 

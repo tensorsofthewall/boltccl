@@ -1,10 +1,10 @@
 #pragma once
 
-// Test/diagnostic accessors into a Communicator's runtime, private to libtbccl (NOT installed, not public API).
+// Test/diagnostic accessors into a Communicator's runtime, private to libboltccl (NOT installed, not public API).
 
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/communicator.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/transport.hpp>
 
 #include <atomic>
 #include <functional>
@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 namespace verbs
@@ -56,7 +56,7 @@ void run_n2_all_reduce_pipeline(
     TensorCommWorker &worker, Transport &transport, bool root, AsyncMemoryBackend &recv_base, AsyncMemoryBackend &send_base, std::size_t total_bytes, std::size_t chunk_bytes,
     std::size_t element_size, const std::function<void(std::size_t byte_offset, std::size_t elements)> &reduce_chunk, const char *what,
     const std::function<void(const std::string &)> &fatal);
-// The chunk size the pipeline would use (0 = the sequential schedule applies); `setting` is TBCCL_ALLREDUCE_PIPELINE_BYTES.
+// The chunk size the pipeline would use (0 = the sequential schedule applies); `setting` is BOLTCCL_ALLREDUCE_PIPELINE_BYTES.
 std::size_t n2_pipeline_chunk_bytes(std::size_t setting, std::size_t total_bytes, std::size_t count, DataType datatype);
 
 // Test hook: the next `count` exchanges fail to admit their second (receive) transfer, as if allocation failed, after the send has been admitted.
@@ -67,4 +67,4 @@ inline std::atomic<int> g_n2_exchange_fail_after_admission{0};
 // Test hook: the n-th (1-based) chunk admission of the pipelined all_reduce root fails as if allocation failed (0 = off).
 inline std::atomic<int> g_n2_pipeline_fail_admission{0};
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

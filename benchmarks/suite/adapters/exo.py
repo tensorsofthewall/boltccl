@@ -1,12 +1,12 @@
-"""Integration of Exo pipeline-parallel inference (MlxTbccl through exo-tbccl, MlxRing as the application-level baseline) into the benchmark suite.
+"""Integration of Exo pipeline-parallel inference (MlxBoltccl through exo-boltccl, MlxRing as the application-level baseline) into the benchmark suite.
 
-The suite never imports Exo, MLX or exo-tbccl. One workload point is one cluster lifecycle: the adapter starts one Exo node per host (rank r = the r-th configured host; Exo elects the
+The suite never imports Exo, MLX or exo-boltccl. One workload point is one cluster lifecycle: the adapter starts one Exo node per host (rank r = the r-th configured host; Exo elects the
 master and chooses the pipeline stage order itself, so the stage assignment is read back, never assumed), one passive sampler per host and a client that waits for the nodes, places one
-instance with Exo's normal placement, checks what was placed, waits for the runners, runs the phases and deletes the instance (the exo-tbccl provider's ``client.py``). The runner owns every process:
+instance with Exo's normal placement, checks what was placed, waits for the runners, runs the phases and deletes the instance (the exo-boltccl provider's ``client.py``). The runner owns every process:
 argument arrays only, a lease/heartbeat on remote hosts, bounded termination of everything started, no name matching. Every node gets a unique ``EXO_ZENOH_NAMESPACE`` (the sampler
-selects Exo's processes by it), an isolated ``EXO_HOME``, ``EXO_OFFLINE=true`` and no optional exo-tbccl fast path.
+selects Exo's processes by it), an isolated ``EXO_HOME``, ``EXO_OFFLINE=true`` and no optional exo-boltccl fast path.
 
-The client prints ``TBCCL_EXO_BENCH`` summaries, the raw evidence (``TBCCL_EXO_RAW`` per request timeline, ``TBCCL_EXO_STATE`` per cluster-state capture) and the adapter parses only those
+The client prints ``BOLTCCL_EXO_BENCH`` summaries, the raw evidence (``BOLTCCL_EXO_RAW`` per request timeline, ``BOLTCCL_EXO_STATE`` per cluster-state capture) and the adapter parses only those
 contracts. Application-level results use their own throughput kinds (``inference_*``) and an ``extra.inference`` block; they are never filed as transfer throughput and never compared with
 the direct two-host driver or with vLLM.
 """
@@ -22,20 +22,20 @@ from .base import BenchmarkAdapter, Capabilities, Group, Invocation, ParseError,
 from .core import PERCENTILE_LINEAR
 from .vllm import VllmPipeline, _lines, _read, _summary
 
-PREFIXES = {"bench": "TBCCL_EXO_BENCH", "raw": "TBCCL_EXO_RAW", "state": "TBCCL_EXO_STATE", "sample": "TBCCL_EXO_SAMPLE", "reference": "TBCCL_EXO_REFERENCE"}
-BACKENDS = ("MlxRing", "MlxTbccl")
+PREFIXES = {"bench": "BOLTCCL_EXO_BENCH", "raw": "BOLTCCL_EXO_RAW", "state": "BOLTCCL_EXO_STATE", "sample": "BOLTCCL_EXO_SAMPLE", "reference": "BOLTCCL_EXO_REFERENCE"}
+BACKENDS = ("MlxRing", "MlxBoltccl")
 STAGE_DEVICES = ("cuda", "metal", "host")
 PAIRINGS = {("cuda", "metal"), ("metal", "cuda")}
-SUPPORTED_EXO_TBCCL = "0.3.0"
+SUPPORTED_EXO_BOLTCCL = "0.3.0"
 PHASE_KINDS = {"warmup", "rounds", "continuous", "reference", "check", "cancel", "recreate"}
-FORBIDDEN_FASTPATH_ENV = ("EXO_TBCCL_RECV", "EXO_TBCCL_ASYNC_SEND", "EXO_TBCCL_ACTIVITY_MODE", "EXO_TBCCL_MANAGED", "EXO_TBCCL_ACTIVITY_THREAD")
+FORBIDDEN_FASTPATH_ENV = ("EXO_BOLTCCL_RECV", "EXO_BOLTCCL_ASYNC_SEND", "EXO_BOLTCCL_ACTIVITY_MODE", "EXO_BOLTCCL_MANAGED", "EXO_BOLTCCL_ACTIVITY_THREAD")
 EXO_PORTS = (52413, 52414, 52415)
 
 SCENARIOS = {
     "exo_correctness": ("exo_correctness", ("gates",), "greedy token streams against a single-device reference, repeated requests, instance recreation, cancellation"),
     "exo_latency": ("exo_latency", ("single_request",), "one request at a time: TTFT, TPOT, ITL, E2E"),
     "exo_throughput": ("exo_throughput", ("closed_loop",), "output-token and request throughput at a fixed closed-loop concurrency"),
-    "exo_transport_ab": ("exo_transport_ab", ("ab",), "MlxRing against MlxTbccl with the same model, placement and workload, interleaved"),
+    "exo_transport_ab": ("exo_transport_ab", ("ab",), "MlxRing against MlxBoltccl with the same model, placement and workload, interleaved"),
     "exo_stage_profile": ("exo_stage_profile", ("trace",), "per-stage diagnostic timing and resource cost (traced runs are never mixed with the throughput campaign)"),
     "exo_large_model": ("exo_large_model", ("large",), "a model that needs the combined device memory"),
     "exo_lifecycle": ("exo_lifecycle", ("startup",), "cluster start, placement, model load, first request, instance deletion and shutdown"),
@@ -53,10 +53,10 @@ class ExoPipeline(BenchmarkAdapter):
     def __init__(self, name):
         category, operations, description = SCENARIOS[name]
         self.caps = Capabilities(
-            name=name, category=category, description=f"Exo {description} (exo-tbccl {SUPPORTED_EXO_TBCCL}, exo-fork tbccl-integration-v2)", executable="exo", operations=operations,
+            name=name, category=category, description=f"Exo {description} (exo-boltccl {SUPPORTED_EXO_BOLTCCL}, exo-fork tbccl-integration-v2)", executable="exo", operations=operations,
             memory_backends=STAGE_DEVICES, min_ranks=1, max_ranks=2, executable_in_build=False, supports_warmup=False, supports_iterations=False, verification={op: "native" for op in operations},
             source_files=("<provider>/client.py", "<provider>/sampler.py", "benchmarks/suite/stream/exo_metrics.py", "benchmarks/suite/stream/exo_validation.py"),
-            notes="Framework benchmark, not a native TBCCL benchmark. payload_bytes is a placeholder (1): the workload is defined by options.prompts and options.phases. Ranks are hosts (one Exo "
+            notes="Framework benchmark, not a native BoltCCL benchmark. payload_bytes is a placeholder (1): the workload is defined by options.prompts and options.phases. Ranks are hosts (one Exo "
                   "node each); Exo chooses the stage order, and the placement that happened is recorded. Needs per-host executables: exo, exo_python, exo_bench_dir (and exo_lan_address on a "
                   "remote host so the client can read that node's own view).")
 
@@ -92,7 +92,7 @@ class ExoPipeline(BenchmarkAdapter):
         env = {**(o.get("env") or {}), **(o.get("server_env") or {})}
         enabled = sorted(k for k in env if k in FORBIDDEN_FASTPATH_ENV and o.get("tier") != "fastpath")
         if enabled:
-            errors.append(f"{enabled} are optional exo-tbccl fast paths and stay off in the baseline; set options.tier to 'fastpath' for a separate experimental tier")
+            errors.append(f"{enabled} are optional exo-boltccl fast paths and stay off in the baseline; set options.tier to 'fastpath' for a separate experimental tier")
         return errors
 
     def check_point(self, point, ctx):
@@ -103,9 +103,9 @@ class ExoPipeline(BenchmarkAdapter):
             return f"stage assignment {devices} is not a validated Exo pairing (validated: CUDA with Metal in either order)"
         if point.rank_count == 2 and point.ranks[0]["host"] == point.ranks[1]["host"]:
             return "the two Exo nodes must run on two different hosts"
-        if point.rank_count == 1 and o.get("backend") == "MlxTbccl":
+        if point.rank_count == 1 and o.get("backend") == "MlxBoltccl":
             point.skip_state = "unsupported"
-            return "MlxTbccl needs a two-node pipeline"
+            return "MlxBoltccl needs a two-node pipeline"
         if point.rank_count == 1 and o.get("backend") != "MlxRing":
             return "a single-node reference uses the MlxRing instance type (min_nodes 1)"
         return None
@@ -113,7 +113,7 @@ class ExoPipeline(BenchmarkAdapter):
     def estimate_bytes(self, point):
         """None on purpose. The runner would use an estimate as a floor for its data-interface check, but the traffic of a pipeline is not predictable from the workload: Exo stops at the end-of-sequence
         token before the configured limit, reuses a cached prompt prefix, and its own discovery and control traffic shares the link. The data path is proven by the adapter instead: the unique
-        namespace's processes must hold TCP connections between the two link addresses, a TBCCL run must report its communicators on both nodes, and the placement must use the link addresses."""
+        namespace's processes must hold TCP connections between the two link addresses, a BoltCCL run must report its communicators on both nodes, and the placement must use the link addresses."""
         return None
 
     def data_direction(self, point):
@@ -147,7 +147,7 @@ class ExoPipeline(BenchmarkAdapter):
             env["OVERRIDE_MEMORY_MB"] = str(override)
         if o.get("trace"):
             work = self._opt(ctx, "exo_work_dir", spec["host"], "/tmp")
-            env.update({"EXO_TBCCL_TRACE": "1", "TBCCL_B6_TRACE_DIR": f"{work}/trace-{point.point_id}", "PYTHONPATH": str(Path(self._tool(ctx, "exo_bench_dir", spec["host"])) / "trace_hook")})
+            env.update({"EXO_BOLTCCL_TRACE": "1", "BOLTCCL_B6_TRACE_DIR": f"{work}/trace-{point.point_id}", "PYTHONPATH": str(Path(self._tool(ctx, "exo_bench_dir", spec["host"])) / "trace_hook")})
         env.update({str(k): str(v) for k, v in {**(o.get("env") or {}), **(o.get("server_env") or {})}.items()})
         return env
 
@@ -287,22 +287,22 @@ class ExoPipeline(BenchmarkAdapter):
             raise ParseError(f"the nodes disagree on the cluster state: {ready['agreement_problems']}")
         ev = {"backend": backend, "layout": layout, "node_ids": ready.get("node_ids"), "hosts": {}, "findings": []}
         for host, text in logs.items():
-            tbccl_ready = re.findall(r"rank (\d+)/(\d+) TBCCL communicator ready", text)
+            boltccl_ready = re.findall(r"rank (\d+)/(\d+) BoltCCL communicator ready", text)
             ring_done = re.findall(r"Rank (\d+) mlx distributed initialization complete", text)
             groups = re.findall(r"Group size: (\d+), group rank: (\d+)", text)
-            ev["hosts"][host] = {"tbccl_communicator_ready": [{"rank": int(r), "world": int(w)} for r, w in tbccl_ready], "ring_initialized": [int(r) for r in ring_done],
+            ev["hosts"][host] = {"boltccl_communicator_ready": [{"rank": int(r), "world": int(w)} for r, w in boltccl_ready], "ring_initialized": [int(r) for r in ring_done],
                                  "mlx_group": [{"size": int(s), "rank": int(r)} for s, r in groups]}
         if point.rank_count == 2:
-            if backend == "MlxTbccl":
+            if backend == "MlxBoltccl":
                 for host, e in ev["hosts"].items():
-                    if not e["tbccl_communicator_ready"]:
-                        raise ParseError(f"transport not proven: no 'TBCCL communicator ready' line in the log of {host}")
+                    if not e["boltccl_communicator_ready"]:
+                        raise ParseError(f"transport not proven: no 'BoltCCL communicator ready' line in the log of {host}")
                     if e["ring_initialized"]:
                         raise ParseError(f"transport fallback: {host} also initialised an MLX ring group")
             else:
                 for host, e in ev["hosts"].items():
-                    if e["tbccl_communicator_ready"]:
-                        raise ParseError(f"unexpected backend: {host} initialised a TBCCL communicator in a MlxRing run")
+                    if e["boltccl_communicator_ready"]:
+                        raise ParseError(f"unexpected backend: {host} initialised a BoltCCL communicator in a MlxRing run")
             masters = validation.masters_by_node({n: logs.get(h, "") for n, h in self._node_hosts(point, ready).items()})
             problems = validation.check_masters(masters)
             if problems:
@@ -313,7 +313,7 @@ class ExoPipeline(BenchmarkAdapter):
             for host, s in ev["samples"].items():
                 if s["samples"] == 0:
                     raise ParseError(f"no sampler data from {host}: the data path cannot be verified")
-                if backend == "MlxTbccl" and s["max_link_connections"] < 1:
+                if backend == "MlxBoltccl" and s["max_link_connections"] < 1:
                     raise ParseError(f"transport not proven: no TCP connection between the two link addresses seen from the Exo processes on {host}")
         return ev
 
@@ -388,7 +388,7 @@ class ExoPipeline(BenchmarkAdapter):
         extra = {"inference": {"primary": primary, "phases": {n: b for n, b in phases.items()}, "transport_evidence": evidence, "raw_files": raw["files"],
                                "placement": layout, "load_s": ready.get("load_s"), "runner_timeline": ready.get("runner_timeline"),
                                "request_accounting_problems": accounting[:20]}}
-        warnings = ["client-observed latencies include the HTTP/SSE path on the API host; they are not native TBCCL transfer latencies",
+        warnings = ["client-observed latencies include the HTTP/SSE path on the API host; they are not native BoltCCL transfer latencies",
                     "Exo exposes no token ids: tokens are counted from the stream's token events and cross-checked against the reported usage"]
         warnings += [f"request accounting: {p}" for p in accounting[:5]]
         gated = [n for n, b in phases.items() if b.get("check") or b.get("cancel")]
@@ -398,4 +398,4 @@ class ExoPipeline(BenchmarkAdapter):
                       configuration_extra={"inference": {"model_id": point.options["model_id"], "backend": point.options["backend"], "pipeline": point.rank_count == 2,
                                                          "stage_layers": [s["n_layers"] for s in layout["stages"]], "stage_hosts": [s.get("host") for s in layout["stages"]], "primary": primary,
                                                          "variant": point.options.get("variant", "default"), "tier": point.options.get("tier", "baseline"),
-                                                         "fast_path_env": {k: str(v) for k, v in {**(point.options.get("env") or {}), **(point.options.get("server_env") or {})}.items() if k.startswith("EXO_TBCCL_")}}})
+                                                         "fast_path_env": {k: str(v) for k, v in {**(point.options.get("env") or {}), **(point.options.get("server_env") or {})}.items() if k.startswith("EXO_BOLTCCL_")}}})

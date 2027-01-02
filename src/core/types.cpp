@@ -1,8 +1,8 @@
-#include <tbccl/types.hpp>
+#include <boltccl/types.hpp>
 
 #include <stdexcept>
 
-namespace tbccl
+namespace boltccl
 {
 
 std::string memory_kind_name(MemoryKind kind)
@@ -35,4 +35,4 @@ std::string error_code_name(ErrorCode code)
     throw std::runtime_error("error_code_name: unrecognized ErrorCode");
 }
 
-} // namespace tbccl
+} // namespace boltccl

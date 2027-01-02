@@ -35,30 +35,30 @@ class HostBuffer final : public Buffer
 {
 public:
     explicit HostBuffer(std::size_t capacity) : data_(capacity) {}
-    tbccl::BufferView view(std::size_t bytes) override { return {tbccl::MemoryKind::Host, data_.data(), bytes, 0}; }
-    tbccl::ExecutionContext context() override { return {}; }
-    void fill(tbccl::DataType type, std::size_t count, unsigned seed, unsigned mod, unsigned) override
+    boltccl::BufferView view(std::size_t bytes) override { return {boltccl::MemoryKind::Host, data_.data(), bytes, 0}; }
+    boltccl::ExecutionContext context() override { return {}; }
+    void fill(boltccl::DataType type, std::size_t count, unsigned seed, unsigned mod, unsigned) override
     {
         switch (type)
         {
-        case tbccl::DataType::UInt8: fill_host<std::uint8_t>(data_.data(), count, seed, mod); break;
-        case tbccl::DataType::Int32: fill_host<std::int32_t>(data_.data(), count, seed, mod); break;
-        case tbccl::DataType::Float32: fill_host<float>(data_.data(), count, seed, mod); break;
+        case boltccl::DataType::UInt8: fill_host<std::uint8_t>(data_.data(), count, seed, mod); break;
+        case boltccl::DataType::Int32: fill_host<std::int32_t>(data_.data(), count, seed, mod); break;
+        case boltccl::DataType::Float32: fill_host<float>(data_.data(), count, seed, mod); break;
 #ifdef __FLT16_MANT_DIG__
-        case tbccl::DataType::Float16: fill_host<_Float16>(data_.data(), count, seed, mod); break;
+        case boltccl::DataType::Float16: fill_host<_Float16>(data_.data(), count, seed, mod); break;
 #endif
         default: throw std::runtime_error("host buffer: datatype not generated here");
         }
     }
-    std::size_t mismatches(tbccl::DataType type, std::size_t count, unsigned seed, int second, unsigned mod) override
+    std::size_t mismatches(boltccl::DataType type, std::size_t count, unsigned seed, int second, unsigned mod) override
     {
         switch (type)
         {
-        case tbccl::DataType::UInt8: return count_host<std::uint8_t>(data_.data(), count, seed, second, mod);
-        case tbccl::DataType::Int32: return count_host<std::int32_t>(data_.data(), count, seed, second, mod);
-        case tbccl::DataType::Float32: return count_host<float>(data_.data(), count, seed, second, mod);
+        case boltccl::DataType::UInt8: return count_host<std::uint8_t>(data_.data(), count, seed, second, mod);
+        case boltccl::DataType::Int32: return count_host<std::int32_t>(data_.data(), count, seed, second, mod);
+        case boltccl::DataType::Float32: return count_host<float>(data_.data(), count, seed, second, mod);
 #ifdef __FLT16_MANT_DIG__
-        case tbccl::DataType::Float16: return count_host<_Float16>(data_.data(), count, seed, second, mod);
+        case boltccl::DataType::Float16: return count_host<_Float16>(data_.data(), count, seed, second, mod);
 #endif
         default: throw std::runtime_error("host buffer: datatype not checked here");
         }

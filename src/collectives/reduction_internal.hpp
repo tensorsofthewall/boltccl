@@ -3,7 +3,7 @@
 // Internal (non-installed) typed element-wise reduction kernel, shared
 // by every algorithm variant of reduce()/reduce_scatter()/all_reduce()
 // that needs to combine two buffers of the same DataType with a
-// ReduceOp. Not part of the public tbccl:: surface.
+// ReduceOp. Not part of the public boltccl:: surface.
 
 #include <algorithm>
 #include <cstddef>
@@ -11,11 +11,11 @@
 #include <stdexcept>
 #include <type_traits>
 
-#include <tbccl/reduction.hpp>
+#include <boltccl/reduction.hpp>
 
 #include "low_precision.hpp"
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 // Compile-time tag carrying the element type of a DataType, passed to the visitor's generic lambda.
@@ -152,4 +152,4 @@ void apply_reduction(T *dst, const T *src, std::size_t count, ReduceOp op)
     }
 }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

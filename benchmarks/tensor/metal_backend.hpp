@@ -3,13 +3,13 @@
 // Declared separately from metal_backend.mm's implementation so that
 // tensor_backend.cpp (plain C++, never Objective-C++) can see this
 // factory without including any Metal/Foundation type. Only included
-// when TBCCL_ENABLE_METAL is defined (Apple platforms only).
+// when BOLTCCL_ENABLE_METAL is defined (Apple platforms only).
 
 #include "tensor_backend.hpp"
 
 #include <memory>
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
 // `kind` must be BackendKind::MetalShared or
@@ -18,4 +18,4 @@ namespace tbccl_bench::tensor
 // returns nil), or if shader compilation/pipeline creation fails.
 std::unique_ptr<TensorBackend> make_metal_backend(BackendKind kind);
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

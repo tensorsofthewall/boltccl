@@ -7,7 +7,7 @@ interval are both simple enough to implement directly rather than adding
 a dependency for this one tool.
 
 Every function here takes plain lists of per-iteration latency samples in
-microseconds (as produced by parsing a TBCCL_DIAGNOSTIC transfer_trace,
+microseconds (as produced by parsing a BOLTCCL_DIAGNOSTIC transfer_trace,
 the same shape analyze_tb4_trace.py's other modes already consume) and
 plain event counts -- it never re-derives them from raw trace files
 itself, keeping this module focused on the statistics.

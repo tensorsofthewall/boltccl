@@ -13,7 +13,7 @@ The rules below apply to every benchmark the suite drives. The full developer ve
 
 ## What a result records
 
-Each result states its payload size and what it means, the memory kinds on each rank, the topology and interconnect label, the transport, the direction and data source, the timing method, the completion semantics, the warm-up and iteration counts, the host hardware, the build identity (commit, executable hashes, build type), the TBCCL, C ABI and wire versions of every host and, for framework benchmarks, the provider and framework versions. Anything the suite could not determine is recorded as unavailable, not guessed.
+Each result states its payload size and what it means, the memory kinds on each rank, the topology and interconnect label, the transport, the direction and data source, the timing method, the completion semantics, the warm-up and iteration counts, the host hardware, the build identity (commit, executable hashes, build type), the BoltCCL, C ABI and wire versions of every host and, for framework benchmarks, the provider and framework versions. Anything the suite could not determine is recorded as unavailable, not guessed.
 
 ## What may be compared
 

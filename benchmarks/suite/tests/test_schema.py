@@ -65,7 +65,7 @@ class Validation(unittest.TestCase):
 
     def test_version_check(self):
         with self.assertRaises(schema.SchemaError):
-            schema.check_schema_version({"schema_version": "tbccl-bench-result/9"})
+            schema.check_schema_version({"schema_version": "boltccl-bench-result/9"})
 
     def test_builtin_validator_agrees_with_jsonschema_when_installed(self):
         try:

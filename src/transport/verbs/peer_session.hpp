@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 
 // What a communicator holds of its native transport: the link its two data transports run on, which of the link's channels are
@@ -70,4 +70,4 @@ private:
     bool reclaimable_ = false;
 };
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

@@ -1,14 +1,14 @@
-#include <tbccl/error.hpp>
-#include <tbccl/peer_capabilities.hpp>
+#include <boltccl/error.hpp>
+#include <boltccl/peer_capabilities.hpp>
 
-#include <tbccl/transport.hpp>
+#include <boltccl/transport.hpp>
 
 #include <algorithm>
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
 
-namespace tbccl
+namespace boltccl
 {
 
 std::string os_kind_name(OsKind kind)
@@ -91,7 +91,7 @@ PeerCapabilities local_capabilities()
 
     // Deliberately CUDA/Metal-unaware, matching the rest of this
     // library (see benchmarks/tensor/tensor_backend.hpp's own
-    // docstring: the core tbccl library has no CUDA/Metal awareness).
+    // docstring: the core boltccl library has no CUDA/Metal awareness).
     // A caller that has compiled in a GPU tensor backend (currently
     // only benchmarks/tensor_transfer_bench.cpp) extends this result
     // with the extra backends/async capabilities its own build
@@ -367,4 +367,4 @@ NegotiationResult negotiate(
     return result;
 }
 
-} // namespace tbccl
+} // namespace boltccl

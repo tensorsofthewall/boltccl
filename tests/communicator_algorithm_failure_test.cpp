@@ -2,7 +2,7 @@
 // running must take the communicator down as a unit: every healthy rank leaves the blocked operation with an error, no Work becomes terminal while a transport thread can
 // still touch its buffer (the buffers are freed right after the Work: ASan/TSan would flag any later access), and teardown is bounded.
 
-#include <tbccl/error.hpp>
+#include <boltccl/error.hpp>
 #include "mesh_fork_support.hpp"
 #include "collective_topology.hpp"
 
@@ -12,10 +12,10 @@
 #include <random>
 
 using namespace mesh_test;
-using tbccl::BufferView;
-using tbccl::DataType;
-using tbccl::MemoryKind;
-using tbccl::ReduceOp;
+using boltccl::BufferView;
+using boltccl::DataType;
+using boltccl::MemoryKind;
+using boltccl::ReduceOp;
 
 namespace
 {
@@ -29,7 +29,7 @@ namespace
         ~ForceEnv() { unsetenv(var.c_str()); }
     };
 
-    void expect_failed(tbccl::Work &w, const std::string &label)
+    void expect_failed(boltccl::Work &w, const std::string &label)
     {
         const auto t0 = Clock::now();
         w.wait();
@@ -48,9 +48,9 @@ namespace
 
     void test_ring_all_reduce_rank_dies(int delay_ms, const char *phase)
     {
-        ForceEnv env("TBCCL_ALLREDUCE_ALGORITHM", "ring");
+        ForceEnv env("BOLTCCL_ALLREDUCE_ALGORITHM", "ring");
         const std::size_t world = 4, bytes = std::size_t{256} << 20;
-        const auto status = run_forked(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        const auto status = run_forked(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<float> data(bytes / 4, static_cast<float>(rank));
             if (rank == 2) die_after(delay_ms);
             // Repeat the all_reduce until the death is noticed: a fast machine can finish one 256 MiB ring before the victim dies.
@@ -79,11 +79,11 @@ namespace
     void test_tree_rank_dies(const char *collective, std::size_t victim)
     {
         const std::size_t world = 8, bytes = std::size_t{256} << 20;
-        ForceEnv env(std::string(collective) == "broadcast" ? "TBCCL_BROADCAST_ALGORITHM" : "TBCCL_ALLREDUCE_ALGORITHM", "tree");
-        const auto status = run_forked(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        ForceEnv env(std::string(collective) == "broadcast" ? "BOLTCCL_BROADCAST_ALGORITHM" : "BOLTCCL_ALLREDUCE_ALGORITHM", "tree");
+        const auto status = run_forked(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<float> data(bytes / 4, static_cast<float>(rank));
             if (rank == victim) die_after(4);
-            std::optional<tbccl::Work> posted;
+            std::optional<boltccl::Work> posted;
             try
             {
                 posted.emplace(std::string(collective) == "broadcast" ? comm.broadcast(view(data.data(), bytes), 0)
@@ -95,12 +95,12 @@ namespace
                 expect(rank != victim && comm.failed(), std::string("unexpected submission failure: ") + e.what());
                 return;
             }
-            tbccl::Work &w = *posted;
+            boltccl::Work &w = *posted;
             if (rank == victim) { w.wait(); return; }
             const bool broadcast = std::string(collective) == "broadcast";
             // Ranks upstream of the dead node may legitimately finish a broadcast (the root has no reason to fail once its sends are delivered); the dead node's descendants
             // cannot, and EVERY healthy rank's communicator must become terminal (the Abort frame reaches it whether or not its own Work was affected).
-            const bool downstream = broadcast && tbccl::detail::tree_parent(rank, 0, world) == victim;
+            const bool downstream = broadcast && boltccl::detail::tree_parent(rank, 0, world) == victim;
             if (!broadcast || downstream) expect_failed(w, std::string("tree ") + collective);
             else w.wait();
             const auto t0 = Clock::now();
@@ -113,9 +113,9 @@ namespace
 
     void test_dissemination_rank_dies()
     {
-        ForceEnv env("TBCCL_BARRIER_ALGORITHM", "dissemination");
+        ForceEnv env("BOLTCCL_BARRIER_ALGORITHM", "dissemination");
         const std::size_t world = 5;
-        const auto status = run_forked(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        const auto status = run_forked(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             if (rank == 3) die_after(80);
             const auto t0 = Clock::now();
             for (;;)
@@ -126,9 +126,9 @@ namespace
                     w.wait();
                     if (w.has_error()) break; // the death was noticed
                 }
-                catch (const tbccl::Error &e) // submission on an already-aborted communicator: the death was noticed before this call
+                catch (const boltccl::Error &e) // submission on an already-aborted communicator: the death was noticed before this call
                 {
-                    expect(e.code() == tbccl::ErrorCode::Aborted, std::string("unexpected submission failure: ") + e.what());
+                    expect(e.code() == boltccl::ErrorCode::Aborted, std::string("unexpected submission failure: ") + e.what());
                     break;
                 }
                 if (rank != 3 && since(t0) > 20) throw std::runtime_error("the barrier loop was never interrupted"); // rank 3 just keeps looping until it is killed
@@ -140,14 +140,14 @@ namespace
     }
 
     // Explicit abort while a ring / tree / ring-all_gather operation is active (threads, so ASan/TSan watch the buffers): every Work fails, no later access to the freed buffers.
-    void test_abort_during(const char *label, const char *variable, const char *algorithm, const std::function<tbccl::Work(tbccl::Communicator &, std::size_t rank, std::vector<std::uint8_t> &, std::vector<std::vector<std::uint8_t>> &)> &start)
+    void test_abort_during(const char *label, const char *variable, const char *algorithm, const std::function<boltccl::Work(boltccl::Communicator &, std::size_t rank, std::vector<std::uint8_t> &, std::vector<std::vector<std::uint8_t>> &)> &start)
     {
         ForceEnv env(variable, algorithm);
         for (std::size_t world : {std::size_t{3}, std::size_t{4}, std::size_t{5}})
         {
             const auto t0 = Clock::now();
             Latch allocated(world);
-            run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+            run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
                 {
                     std::vector<std::uint8_t> buf(std::size_t{96} << 20, static_cast<std::uint8_t>(rank));
                     std::vector<std::vector<std::uint8_t>> extra;
@@ -174,25 +174,25 @@ namespace
                         }
                     }
                     expect(failed, "rank " + std::to_string(rank) + ": the Work must fail");
-                    // buf and extra are destroyed here: TBCCL must not touch them any more
+                    // buf and extra are destroyed here: BoltCCL must not touch them any more
                 }
                 expect(comm.aborted(), "terminal");
             });
             expect(since(t0) < 20, "bounded");
         }
-        std::cout << "[PASS] explicit abort during " << label << " (world_size 3, 4, 5): every Work fails, bounded, buffers released while TBCCL is quiescent\n";
+        std::cout << "[PASS] explicit abort during " << label << " (world_size 3, 4, 5): every Work fails, bounded, buffers released while BoltCCL is quiescent\n";
     }
 
     void test_repeated_abort_destroy_loop()
     {
-        ForceEnv env("TBCCL_ALLREDUCE_ALGORITHM", "ring");
+        ForceEnv env("BOLTCCL_ALLREDUCE_ALGORITHM", "ring");
         std::mt19937 gen(5);
         for (int i = 0; i < 20; ++i)
         {
             auto results = bootstrap(healthy_slots(4), std::chrono::seconds(10));
             for (auto &r : results) expect(r.comm != nullptr, "bootstrap: " + r.error);
             std::vector<std::vector<float>> data(4, std::vector<float>(std::size_t{8} << 20, 1.0f));
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             for (std::size_t r = 0; r < 4; ++r)
                 works.push_back(results[r].comm->all_reduce(view(data[r].data(), data[r].size() * 4), view(data[r].data(), data[r].size() * 4), data[r].size(), DataType::Float32, ReduceOp::Sum));
             std::this_thread::sleep_for(std::chrono::microseconds(gen() % 4000));
@@ -219,16 +219,16 @@ int main()
         test_tree_rank_dies("all_reduce", 4);
         test_dissemination_rank_dies();
         const std::size_t kLarge = std::size_t{96} << 20;
-        test_abort_during("a ring all_reduce", "TBCCL_ALLREDUCE_ALGORITHM", "ring", [&](tbccl::Communicator &c, std::size_t, std::vector<std::uint8_t> &buf, std::vector<std::vector<std::uint8_t>> &) {
+        test_abort_during("a ring all_reduce", "BOLTCCL_ALLREDUCE_ALGORITHM", "ring", [&](boltccl::Communicator &c, std::size_t, std::vector<std::uint8_t> &buf, std::vector<std::vector<std::uint8_t>> &) {
             return c.all_reduce(view(buf.data(), kLarge), view(buf.data(), kLarge), kLarge, DataType::UInt8, ReduceOp::Sum);
         });
-        test_abort_during("a tree all_reduce", "TBCCL_ALLREDUCE_ALGORITHM", "tree", [&](tbccl::Communicator &c, std::size_t, std::vector<std::uint8_t> &buf, std::vector<std::vector<std::uint8_t>> &) {
+        test_abort_during("a tree all_reduce", "BOLTCCL_ALLREDUCE_ALGORITHM", "tree", [&](boltccl::Communicator &c, std::size_t, std::vector<std::uint8_t> &buf, std::vector<std::vector<std::uint8_t>> &) {
             return c.all_reduce(view(buf.data(), kLarge), view(buf.data(), kLarge), kLarge, DataType::UInt8, ReduceOp::Sum);
         });
-        test_abort_during("a tree broadcast", "TBCCL_BROADCAST_ALGORITHM", "tree", [&](tbccl::Communicator &c, std::size_t, std::vector<std::uint8_t> &buf, std::vector<std::vector<std::uint8_t>> &) {
+        test_abort_during("a tree broadcast", "BOLTCCL_BROADCAST_ALGORITHM", "tree", [&](boltccl::Communicator &c, std::size_t, std::vector<std::uint8_t> &buf, std::vector<std::vector<std::uint8_t>> &) {
             return c.broadcast(view(buf.data(), kLarge), 0);
         });
-        test_abort_during("a ring all_gather", "TBCCL_ALLGATHER_ALGORITHM", "ring", [&](tbccl::Communicator &c, std::size_t rank, std::vector<std::uint8_t> &buf, std::vector<std::vector<std::uint8_t>> &extra) {
+        test_abort_during("a ring all_gather", "BOLTCCL_ALLGATHER_ALGORITHM", "ring", [&](boltccl::Communicator &c, std::size_t rank, std::vector<std::uint8_t> &buf, std::vector<std::vector<std::uint8_t>> &extra) {
             (void)rank;
             extra.assign(c.world_size(), std::vector<std::uint8_t>(std::size_t{24} << 20));
             std::vector<BufferView> outs;

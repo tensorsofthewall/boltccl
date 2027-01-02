@@ -1,6 +1,6 @@
 #pragma once
 
-// VerbsLink wire format ("link protocol" version 1). It is versioned independently of the TBCCL wire protocol (4), the C ABI (1) and the
+// VerbsLink wire format ("link protocol" version 1). It is versioned independently of the BoltCCL wire protocol (4), the C ABI (2) and the
 // native bootstrap record. Big endian, never a struct on the wire. One UC SEND = 32-byte header + at most (slot - 32) payload bytes.
 //
 // The slot size S is agreed at bootstrap. At S = 4096 (default) a SEND is exactly header + payload. Above that, every SEND has length S
@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 
 constexpr std::uint32_t kLinkMagic = 0x5442564cu;
@@ -82,4 +82,4 @@ void encode_link_header(const LinkHeader &h, std::uint8_t *out, std::uint8_t ver
 bool decode_link_header(const std::uint8_t *in, std::size_t bytes, LinkHeader &out, std::string &why,
                         std::size_t slot_bytes = kLinkSlotBytes, std::uint8_t version = kLinkVersion);
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

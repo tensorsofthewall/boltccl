@@ -1,13 +1,13 @@
 #pragma once
 
 // A view of [offset, offset + size) of another AsyncMemoryBackend, so a ring step can move one chunk of a provider's buffer through the unchanged transfer engine
-// (staged or direct). Private to libtbccl.
+// (staged or direct). Private to libboltccl.
 
-#include <tbccl/async_transfer.hpp>
+#include <boltccl/async_transfer.hpp>
 
 #include <cstddef>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 class SubRangeBackend final : public AsyncMemoryBackend
@@ -30,4 +30,4 @@ private:
     std::size_t size_;
 };
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

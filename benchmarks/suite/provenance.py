@@ -16,7 +16,7 @@ from .remote import agent, session
 
 STATUSES = ("stamped", "declared", "unverified")
 # What a build is made from. benchmarks/suite (this tooling) is not an input of any executable.
-BUILD_INPUTS = ["src", "include", "cmake", "CMakeLists.txt", "benchmarks", ":(exclude)benchmarks/suite", "tools/tbccl_info.cpp"]
+BUILD_INPUTS = ["src", "include", "cmake", "CMakeLists.txt", "benchmarks", ":(exclude)benchmarks/suite", "tools/boltccl_info.cpp"]
 
 
 
@@ -52,7 +52,7 @@ def stamp_build(build_dir, repo_root, executables=None):
         raise ValueError(f"{repo_root} is not a git checkout; cannot record a commit")
     names = list(executables or [])
     if not names:
-        names = sorted({a.caps.executable for a in __import__("benchmarks.suite.adapters", fromlist=["REGISTRY"]).REGISTRY.values()} | {"tbccl-info"})
+        names = sorted({a.caps.executable for a in __import__("benchmarks.suite.adapters", fromlist=["REGISTRY"]).REGISTRY.values()} | {"boltccl-info"})
     present = [n for n in names if (build_dir / n).is_file()]
     exes = {n: agent.sha256_file(str(build_dir / n)) for n in present}
     if not exes:
@@ -60,7 +60,7 @@ def stamp_build(build_dir, repo_root, executables=None):
     home = agent.cmake_cache_info(str(build_dir))["home_directory"]
     exe_mtime = min(os.path.getmtime(build_dir / n) for n in present)
     inputs_dirty, newer = build_input_state(repo_root, exe_mtime)
-    stamp = {"schema": "tbccl-build-provenance/2", "created_utc": schema.utc_now(), "repository_commit": git["commit"], "repository_dirty": git["dirty"], "branch": git["branch"],
+    stamp = {"schema": "boltccl-build-provenance/2", "created_utc": schema.utc_now(), "repository_commit": git["commit"], "repository_dirty": git["dirty"], "branch": git["branch"],
              "build_inputs_dirty": inputs_dirty, "build_inputs_newer_than_executables": newer[:10], "build_inputs_newer_count": len(newer),
              "cmake_source_dir_matches_repository": (Path(home).resolve() == repo_root) if home else None, "source_dir_name": repo_root.name, "executables": exes}
     path = build_dir / agent.STAMP_NAME
@@ -84,10 +84,10 @@ def stamp_problems(stamp):
 def assess(name, entry, declared=None, controller_head=None):
     """Provenance of one executable on one host from a probe entry. Never upgrades 'unverified' by guessing."""
     cmake = entry.get("cmake") or {}
-    tb = entry.get("tbccl") or {}
+    tb = entry.get("boltccl") or {}
     out = {"executable": name, "executable_sha256": entry.get("sha256"), "build_type": cmake.get("build_type"), "generator": cmake.get("generator"),
            "compiler": cmake.get("compiler_version") or cmake.get("compiler"), "cuda_enabled": cmake.get("cuda_enabled"), "metal_enabled": cmake.get("metal_enabled"),
-           "cuda_compiler_version": cmake.get("cuda_compiler_version"), "tbccl_package_version": tb.get("package_version"), "c_abi": tb.get("c_abi"),
+           "cuda_compiler_version": cmake.get("cuda_compiler_version"), "boltccl_package_version": tb.get("package_version"), "c_abi": tb.get("c_abi"),
            "wire_protocol": tb.get("wire_protocol"), "providers": tb.get("providers"), "status": "unverified", "source": None, "build_commit": None, "build_dirty": None,
            "matches_controller_head": None, "reason": None}
     if not entry.get("found"):
@@ -137,9 +137,9 @@ def collect(config, ctx, host_ids, executables, interface_of=None, controller_he
 
 
 def consistency(per_host, policy):
-    """Problems between hosts of one run. A different TBCCL package, C ABI or wire protocol on two hosts is never acceptable when require_same_version is set."""
+    """Problems between hosts of one run. A different BoltCCL package, C ABI or wire protocol on two hosts is never acceptable when require_same_version is set."""
     problems = []
-    keys = ("tbccl_package_version", "c_abi", "wire_protocol")
+    keys = ("boltccl_package_version", "c_abi", "wire_protocol")
     seen = {}
     for host_id, info in per_host.items():
         for name, e in (info.get("executables") or {}).items():

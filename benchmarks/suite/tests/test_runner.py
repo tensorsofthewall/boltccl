@@ -89,13 +89,13 @@ class ExecuteGroup(SuiteTestCase):
         self.go(group("import time; time.sleep(60)", "import sys; sys.exit(1)"))
         self.assertIsNone(bystander.poll())
 
-    def test_environment_is_scrubbed_of_tbccl_variables(self):
-        os.environ["TBCCL_ALGORITHM"] = "ring"
-        self.addCleanup(os.environ.pop, "TBCCL_ALGORITHM", None)
+    def test_environment_is_scrubbed_of_boltccl_variables(self):
+        os.environ["BOLTCCL_ALGORITHM"] = "ring"
+        self.addCleanup(os.environ.pop, "BOLTCCL_ALGORITHM", None)
         env = run.child_env({"CUSTOM": "1"})
-        self.assertNotIn("TBCCL_ALGORITHM", env)
+        self.assertNotIn("BOLTCCL_ALGORITHM", env)
         self.assertEqual(env["CUSTOM"], "1")
-        self.assertIn("TBCCL_ALGORITHM", run.stripped_env_names())
+        self.assertIn("BOLTCCL_ALGORITHM", run.stripped_env_names())
 
 
 def can_allocate(port):

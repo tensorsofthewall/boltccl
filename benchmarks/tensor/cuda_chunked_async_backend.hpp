@@ -5,13 +5,13 @@
 // (matching cuda_backend.hpp's own convention) so non-CUDA
 // translation units never see a CUDA type..
 
-#include <tbccl/async_transfer.hpp>
+#include <boltccl/async_transfer.hpp>
 
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
 // One instance owns its own device source/destination buffers (NOT
@@ -24,7 +24,7 @@ namespace tbccl_bench::tensor
 // TransferRequest to get real chunk-level pipelining, matching the
 // plan's depth1 (chunk_hint == total_bytes, effectively one chunk) vs
 // depthN sweep.
-class CudaChunkedAsyncBackend final : public tbccl::AsyncMemoryBackend
+class CudaChunkedAsyncBackend final : public boltccl::AsyncMemoryBackend
 {
 public:
     // Throws std::runtime_error if no CUDA device is available.
@@ -67,8 +67,8 @@ public:
     // TensorCommWorker's staging thread (never the enqueuing caller's
     // thread), so blocking inside these is explicitly permitted by
     // the documented contract.
-    void stage_source_chunk(const tbccl::Chunk &chunk, void *staging) override;
-    void commit_destination_chunk(const tbccl::Chunk &chunk, const void *staging) override;
+    void stage_source_chunk(const boltccl::Chunk &chunk, void *staging) override;
+    void commit_destination_chunk(const boltccl::Chunk &chunk, const void *staging) override;
 
     // Diagnostic-only: counts of pinned-buffer allocations and CUDA
     // stream creations over this instance's lifetime. Expected to
@@ -85,7 +85,7 @@ public:
     // compute step (if ever added) could read the destination buffer.
     // Not used by TensorCommWorker or any generic code --
     // AsyncMemoryBackend's interface never exposes a raw device
-    // pointer (generic TBCCL understands ready/ not-ready, never CUDA
+    // pointer (generic BoltCCL understands ready/ not-ready, never CUDA
     // types).
     void *source_device_ptr() noexcept;
     void *destination_device_ptr() noexcept;
@@ -96,4 +96,4 @@ private:
     std::size_t capacity_ = 0;
 };
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

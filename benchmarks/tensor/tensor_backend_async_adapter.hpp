@@ -3,7 +3,7 @@
 // the async tensor-transfer work Commit 4: adapts the existing CUDA tensor-benchmark TensorBackend
 // (host/cuda-pageable/cuda-pinned/metal-shared/metal-private-staged,
 // tensor_backend.hpp) to the AsyncMemoryBackend interface
-// (tbccl/async_transfer.hpp), so CUDA/Metal tensors can move through
+// (boltccl/async_transfer.hpp), so CUDA/Metal tensors can move through
 // TensorCommWorker without the core library ever seeing a CUDA/Metal
 // type -- exactly the boundary tensor_backend.hpp's own docstring
 // already established.
@@ -24,7 +24,7 @@
 // not chunk-by-chunk) -- a real limitation, stated plainly rather than
 // implied away.
 
-#include <tbccl/async_transfer.hpp>
+#include <boltccl/async_transfer.hpp>
 
 #include "tensor_backend.hpp"
 
@@ -33,10 +33,10 @@
 #include <mutex>
 #include <stdexcept>
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
-class TensorBackendAsyncAdapter final : public tbccl::AsyncMemoryBackend
+class TensorBackendAsyncAdapter final : public boltccl::AsyncMemoryBackend
 {
 public:
     // `backend` must outlive this adapter. For the Send direction,
@@ -62,7 +62,7 @@ public:
         committed_chunk_count_ = 0;
     }
 
-    void stage_source_chunk(const tbccl::Chunk &chunk, void *staging) override
+    void stage_source_chunk(const boltccl::Chunk &chunk, void *staging) override
     {
         {
             std::lock_guard<std::mutex> lock(stage_mutex_);
@@ -80,7 +80,7 @@ public:
         std::memcpy(staging, source + chunk.offset, chunk.size);
     }
 
-    void commit_destination_chunk(const tbccl::Chunk &chunk, const void *staging) override
+    void commit_destination_chunk(const boltccl::Chunk &chunk, const void *staging) override
     {
         auto *destination = static_cast<std::uint8_t *>(backend_.destination_staging_data());
         std::memcpy(destination + chunk.offset, staging, chunk.size);
@@ -115,4 +115,4 @@ private:
     std::atomic<std::size_t> committed_chunk_count_{0};
 };
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

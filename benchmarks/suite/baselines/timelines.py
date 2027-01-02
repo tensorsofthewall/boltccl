@@ -1,4 +1,4 @@
-"""Per-request metrics from the suite's per-request timeline files (schema tbccl-exo-request/1 and tbccl-vllm-request/1), recomputed from the raw event times.
+"""Per-request metrics from the suite's per-request timeline files (schema boltccl-exo-request/1 and boltccl-vllm-request/1), recomputed from the raw event times.
 
 Definitions (client side, one monotonic clock per request): TTFT = first token event - submission; E2E = last token event - submission; ITL = gaps between consecutive
 token events; TPOT = (last event - first event) / (generated tokens - 1), undefined (None, never zero) for outputs of one token. Only requests with status 'ok' count;

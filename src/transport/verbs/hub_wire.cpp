@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace tbccl::detail::verbs
+namespace boltccl::detail::verbs
 {
 namespace
 {
@@ -68,4 +68,4 @@ bool decode_hub_record(const std::uint8_t *in, HubRecord &out, std::string &why)
     return true;
 }
 
-} // namespace tbccl::detail::verbs
+} // namespace boltccl::detail::verbs

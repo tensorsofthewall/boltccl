@@ -5,9 +5,9 @@
 // loopback connections via TcpTransport -- no GPU involved (host
 // path first, validates the substrate itself).
 
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/tcp.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/tcp.hpp>
+#include <boltccl/transport.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -49,7 +49,7 @@ namespace
     // stage_source_chunk/commit_destination_chunk are synchronous
     // memcpys -- the explicit allowance ("host backend can complete
     // readiness immediately").
-    class VectorAsyncBackend : public tbccl::AsyncMemoryBackend
+    class VectorAsyncBackend : public boltccl::AsyncMemoryBackend
     {
     public:
         explicit VectorAsyncBackend(std::vector<std::uint8_t> &buffer)
@@ -57,12 +57,12 @@ namespace
         {
         }
 
-        void stage_source_chunk(const tbccl::Chunk &chunk, void *staging) override
+        void stage_source_chunk(const boltccl::Chunk &chunk, void *staging) override
         {
             std::memcpy(staging, buffer_.data() + chunk.offset, chunk.size);
         }
 
-        void commit_destination_chunk(const tbccl::Chunk &chunk, const void *staging) override
+        void commit_destination_chunk(const boltccl::Chunk &chunk, const void *staging) override
         {
             std::memcpy(buffer_.data() + chunk.offset, staging, chunk.size);
         }
@@ -81,14 +81,14 @@ namespace
 
     // A backend whose stage/commit calls always throw, for error-
     // propagation tests.
-    class FailingAsyncBackend : public tbccl::AsyncMemoryBackend
+    class FailingAsyncBackend : public boltccl::AsyncMemoryBackend
     {
     public:
-        void stage_source_chunk(const tbccl::Chunk &, void *) override
+        void stage_source_chunk(const boltccl::Chunk &, void *) override
         {
             throw std::runtime_error("synthetic source staging failure");
         }
-        void commit_destination_chunk(const tbccl::Chunk &, const void *) override
+        void commit_destination_chunk(const boltccl::Chunk &, const void *) override
         {
             throw std::runtime_error("synthetic destination commit failure");
         }
@@ -100,7 +100,7 @@ namespace
 
     void test_chunk_plan_cases()
     {
-        using tbccl::plan_chunks;
+        using boltccl::plan_chunks;
 
         expect(plan_chunks(0, 100).empty(), "zero bytes should plan to zero chunks");
 
@@ -171,7 +171,7 @@ namespace
 
     void test_staging_pool_basic_lifecycle()
     {
-        tbccl::StagingPool pool(64, 2);
+        boltccl::StagingPool pool(64, 2);
 
         expect(pool.depth() == 2, "pool depth should match constructor argument");
         expect(pool.slot_bytes() == 64, "pool slot_bytes should match constructor argument");
@@ -194,7 +194,7 @@ namespace
     // exercised across two threads (race-safe).
     void test_staging_pool_acquire_blocks_until_release()
     {
-        tbccl::StagingPool pool(16, 1);
+        boltccl::StagingPool pool(16, 1);
 
         const std::size_t first = pool.acquire();
 
@@ -225,12 +225,12 @@ namespace
 
     struct Endpoint
     {
-        std::unique_ptr<tbccl::Transport> transport;
-        tbccl::TensorCommWorker worker;
+        std::unique_ptr<boltccl::Transport> transport;
+        boltccl::TensorCommWorker worker;
 
-        explicit Endpoint(std::unique_ptr<tbccl::Connection> connection,
+        explicit Endpoint(std::unique_ptr<boltccl::Connection> connection,
                            std::size_t pipeline_depth = 2)
-            : transport(std::make_unique<tbccl::TcpTransport>(std::move(connection))),
+            : transport(std::make_unique<boltccl::TcpTransport>(std::move(connection))),
               worker(pipeline_depth, /*queue_depth=*/4)
         {
         }
@@ -246,7 +246,7 @@ namespace
         std::size_t chunk_hint,
         std::size_t pipeline_depth)
     {
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         std::vector<std::uint8_t> source(bytes);
         for (std::size_t i = 0; i < bytes; ++i)
@@ -264,9 +264,9 @@ namespace
             {
                 Endpoint server(listener->accept(), pipeline_depth);
 
-                tbccl::TransferRequest request;
+                boltccl::TransferRequest request;
                 request.transfer_id = transfer_id;
-                request.direction = tbccl::TransferDirection::Recv;
+                request.direction = boltccl::TransferDirection::Recv;
                 request.backend = &dest_backend;
                 request.transport = server.transport.get();
                 request.total_bytes = bytes;
@@ -277,11 +277,11 @@ namespace
                 receiver_ok = !work.has_error();
             });
 
-        Endpoint client(tbccl::tcp_connect("127.0.0.1", port, {}), pipeline_depth);
+        Endpoint client(boltccl::tcp_connect("127.0.0.1", port, {}), pipeline_depth);
 
-        tbccl::TransferRequest request;
+        boltccl::TransferRequest request;
         request.transfer_id = transfer_id;
-        request.direction = tbccl::TransferDirection::Send;
+        request.direction = boltccl::TransferDirection::Send;
         request.backend = &source_backend;
         request.transport = client.transport.get();
         request.total_bytes = bytes;
@@ -355,7 +355,7 @@ namespace
     void test_multiple_outstanding_transfers_ordered_wire_any_order_wait()
     {
         const std::uint16_t port = kBasePort + 100;
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         constexpr std::size_t kBytes = 4096;
         std::vector<std::vector<std::uint8_t>> sources(3), destinations(3);
@@ -386,12 +386,12 @@ namespace
                 // order even though the *caller* can wait on the
                 // resulting TransferWork handles in any order it likes
                 // (that is what this test actually varies).
-                std::vector<tbccl::TransferWork> works;
+                std::vector<boltccl::TransferWork> works;
                 for (int i = 0; i < 3; ++i)
                 {
-                    tbccl::TransferRequest request;
+                    boltccl::TransferRequest request;
                     request.transfer_id = static_cast<std::uint64_t>(i);
-                    request.direction = tbccl::TransferDirection::Recv;
+                    request.direction = boltccl::TransferDirection::Recv;
                     request.backend = dest_backends[static_cast<std::size_t>(i)].get();
                     request.transport = server.transport.get();
                     request.total_bytes = kBytes;
@@ -414,14 +414,14 @@ namespace
                 }
             });
 
-        Endpoint client(tbccl::tcp_connect("127.0.0.1", port, {}), 2);
+        Endpoint client(boltccl::tcp_connect("127.0.0.1", port, {}), 2);
 
-        std::vector<tbccl::TransferWork> works;
+        std::vector<boltccl::TransferWork> works;
         for (int i = 0; i < 3; ++i)
         {
-            tbccl::TransferRequest request;
+            boltccl::TransferRequest request;
             request.transfer_id = static_cast<std::uint64_t>(i);
-            request.direction = tbccl::TransferDirection::Send;
+            request.direction = boltccl::TransferDirection::Send;
             request.backend = source_backends[static_cast<std::size_t>(i)].get();
             request.transport = client.transport.get();
             request.total_bytes = kBytes;
@@ -457,7 +457,7 @@ namespace
     void test_source_backend_error_propagates_to_work()
     {
         const std::uint16_t port = kBasePort + 200;
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         FailingAsyncBackend failing_backend;
 
@@ -487,11 +487,11 @@ namespace
             // this thread joins the receiver below -- the sender fails
             // before sending anything, so nothing else would ever wake
             // that recv().
-            Endpoint client(tbccl::tcp_connect("127.0.0.1", port, {}), 2);
+            Endpoint client(boltccl::tcp_connect("127.0.0.1", port, {}), 2);
 
-            tbccl::TransferRequest request;
+            boltccl::TransferRequest request;
             request.transfer_id = 42;
-            request.direction = tbccl::TransferDirection::Send;
+            request.direction = boltccl::TransferDirection::Send;
             request.backend = &failing_backend;
             request.transport = client.transport.get();
             request.total_bytes = 1024;
@@ -521,7 +521,7 @@ namespace
     void test_enqueue_backpressure_blocks_when_queue_full()
     {
         const std::uint16_t port = kBasePort + 300;
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         std::vector<std::uint8_t> destination(64, 0);
         VectorAsyncBackend dest_backend(destination);
@@ -548,12 +548,12 @@ namespace
         std::vector<std::uint8_t> source(64, 7);
         VectorAsyncBackend source_backend(source);
 
-        Endpoint client(tbccl::tcp_connect("127.0.0.1", port, {}),
+        Endpoint client(boltccl::tcp_connect("127.0.0.1", port, {}),
                          /*pipeline_depth=*/1);
         // queue_depth defaults to 4 in Endpoint's constructor.
 
-        tbccl::TransferRequest request;
-        request.direction = tbccl::TransferDirection::Send;
+        boltccl::TransferRequest request;
+        request.direction = boltccl::TransferDirection::Send;
         request.backend = &source_backend;
         request.transport = client.transport.get();
         request.total_bytes = 64;
@@ -562,7 +562,7 @@ namespace
         // Enqueue more than queue_depth (4) quickly; this must not
         // throw, allocate unbounded memory, or spin -- it simply
         // blocks until the worker drains enough of the backlog.
-        std::vector<tbccl::TransferWork> works;
+        std::vector<boltccl::TransferWork> works;
         for (int i = 0; i < 4; ++i)
         {
             works.push_back(client.worker.enqueue(request));
@@ -588,7 +588,7 @@ namespace
     {
         for (int i = 0; i < 5; ++i)
         {
-            tbccl::TensorCommWorker worker(2, 4);
+            boltccl::TensorCommWorker worker(2, 4);
             (void)worker;
         }
 
@@ -598,7 +598,7 @@ namespace
     void test_worker_stats_reflect_submitted_completed_failed()
     {
         const std::uint16_t port = kBasePort + 400;
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         std::vector<std::uint8_t> destination(64, 0);
         VectorAsyncBackend dest_backend(destination);
@@ -614,10 +614,10 @@ namespace
         std::vector<std::uint8_t> source(64, 3);
         VectorAsyncBackend source_backend(source);
 
-        Endpoint client(tbccl::tcp_connect("127.0.0.1", port, {}), 2);
+        Endpoint client(boltccl::tcp_connect("127.0.0.1", port, {}), 2);
 
-        tbccl::TransferRequest request;
-        request.direction = tbccl::TransferDirection::Send;
+        boltccl::TransferRequest request;
+        request.direction = boltccl::TransferDirection::Send;
         request.backend = &source_backend;
         request.transport = client.transport.get();
         request.total_bytes = 64;
@@ -648,7 +648,7 @@ namespace
     // being overwritten AFTER the previous round's
     // TransferWork::wait() has returned -- proves the direct path
     // (which hands the caller's own buffer straight to
-    // Transport::send/recv, no TBCCL-owned copy) never reads/writes
+    // Transport::send/recv, no BoltCCL-owned copy) never reads/writes
     // stale content and never needs a hidden defensive copy to stay
     // correct.
     void test_direct_path_buffer_reused_only_after_wait()
@@ -657,7 +657,7 @@ namespace
         constexpr std::size_t kBytes = 65536;
         constexpr int kRounds = 3;
 
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         std::vector<std::uint8_t> destination(kBytes, 0);
         VectorAsyncBackend dest_backend(destination);
@@ -669,9 +669,9 @@ namespace
                 Endpoint server(listener->accept(), 2);
                 for (int round = 0; round < kRounds; ++round)
                 {
-                    tbccl::TransferRequest request;
+                    boltccl::TransferRequest request;
                     request.transfer_id = static_cast<std::uint64_t>(round);
-                    request.direction = tbccl::TransferDirection::Recv;
+                    request.direction = boltccl::TransferDirection::Recv;
                     request.backend = &dest_backend;
                     request.transport = server.transport.get();
                     request.total_bytes = kBytes;
@@ -693,7 +693,7 @@ namespace
 
         std::vector<std::uint8_t> source(kBytes, 0);
         VectorAsyncBackend source_backend(source);
-        Endpoint client(tbccl::tcp_connect("127.0.0.1", port, {}), 2);
+        Endpoint client(boltccl::tcp_connect("127.0.0.1", port, {}), 2);
 
         for (int round = 0; round < kRounds; ++round)
         {
@@ -702,9 +702,9 @@ namespace
             // while a transfer referencing this buffer is outstanding.
             std::fill(source.begin(), source.end(), pattern_byte(static_cast<std::uint64_t>(round), 0));
 
-            tbccl::TransferRequest request;
+            boltccl::TransferRequest request;
             request.transfer_id = static_cast<std::uint64_t>(round);
-            request.direction = tbccl::TransferDirection::Send;
+            request.direction = boltccl::TransferDirection::Send;
             request.backend = &source_backend;
             request.transport = client.transport.get();
             request.total_bytes = kBytes;

@@ -1,4 +1,4 @@
-// Paced model of the send-ahead overlap mechanism (TBCCL_ALLREDUCE_SEND_AHEAD) on the pipelined all_reduce root. This proves that the mechanism removes the staging time from the send
+// Paced model of the send-ahead overlap mechanism (BOLTCCL_ALLREDUCE_SEND_AHEAD) on the pipelined all_reduce root. This proves that the mechanism removes the staging time from the send
 // lane when the staging cost, the network pace and a communicator-wide lock are in the proportions the hardware profile reports; it says NOTHING about native speed (all delays are
 // synthetic, nothing here touches a device or a link).
 //
@@ -17,9 +17,9 @@
 
 #include "communicator_debug.hpp"
 
-#include <tbccl/async_transfer.hpp>
-#include <tbccl/error.hpp>
-#include <tbccl/transport.hpp>
+#include <boltccl/async_transfer.hpp>
+#include <boltccl/error.hpp>
+#include <boltccl/transport.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -37,9 +37,9 @@
 #include <vector>
 
 #if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
-#define TBCCL_PACED_SANITIZED 1
+#define BOLTCCL_PACED_SANITIZED 1
 #else
-#define TBCCL_PACED_SANITIZED 0
+#define BOLTCCL_PACED_SANITIZED 0
 #endif
 
 namespace
@@ -91,16 +91,16 @@ struct Pinned
     }
 };
 
-class Staged final : public tbccl::AsyncMemoryBackend
+class Staged final : public boltccl::AsyncMemoryBackend
 {
 public:
     Staged(std::vector<std::uint8_t> &buffer, Pinned &pinned, Clock::duration stage, Clock::duration commit) : buffer_(buffer), pinned_(pinned), stage_(stage), commit_(commit) {}
-    void stage_source_chunk(const tbccl::Chunk &chunk, void *staging) override
+    void stage_source_chunk(const boltccl::Chunk &chunk, void *staging) override
     {
         pinned_.hold(stage_);
         std::memcpy(staging, buffer_.data() + chunk.offset, chunk.size);
     }
-    void commit_destination_chunk(const tbccl::Chunk &chunk, const void *staging) override
+    void commit_destination_chunk(const boltccl::Chunk &chunk, const void *staging) override
     {
         pinned_.hold(commit_);
         std::memcpy(buffer_.data() + chunk.offset, staging, chunk.size);
@@ -112,7 +112,7 @@ private:
     Clock::duration stage_, commit_;
 };
 
-class PacedTransport final : public tbccl::Transport
+class PacedTransport final : public boltccl::Transport
 {
 public:
     void send(const void *data, std::size_t bytes) override
@@ -134,7 +134,7 @@ public:
         for (std::size_t j = 0; j < bytes; ++j) p[j] = pat(7, at + j);
         received_ += bytes;
     }
-    tbccl::TransportCapabilities capabilities() const noexcept override { return {}; }
+    boltccl::TransportCapabilities capabilities() const noexcept override { return {}; }
     std::string peer_name() const override { return "paced"; }
     double lane_us_per_chunk() const { return std::chrono::duration<double, std::micro>(last_send_end_ - *first_send_).count() / static_cast<double>(kChunks); }
     std::vector<std::uint8_t> sent_;
@@ -158,9 +158,9 @@ Outcome run_once(Clock::duration stage_delay, Clock::duration commit_delay)
     Pinned pinned;
     Staged scratch_backend(scratch, pinned, stage_delay, commit_delay), primary_backend(primary, pinned, stage_delay, commit_delay);
     PacedTransport transport;
-    tbccl::TensorCommWorker worker(2, tbccl::TensorCommWorker::kUnboundedAdmission, /*duplex=*/true);
+    boltccl::TensorCommWorker worker(2, boltccl::TensorCommWorker::kUnboundedAdmission, /*duplex=*/true);
     const auto t0 = Clock::now();
-    tbccl::detail::run_n2_all_reduce_pipeline(
+    boltccl::detail::run_n2_all_reduce_pipeline(
         worker, transport, true, scratch_backend, primary_backend, kBytes, kChunk, kElem,
         [&](std::size_t off, std::size_t elements) {
             pace_until(Clock::now() + kReduce);
@@ -192,12 +192,12 @@ Outcome run_once(Clock::duration stage_delay, Clock::duration commit_delay)
 
 int child(const std::string &mode)
 {
-    ::setenv("TBCCL_ALLREDUCE_RECV_AHEAD", "1", 1);
+    ::setenv("BOLTCCL_ALLREDUCE_RECV_AHEAD", "1", 1);
     // "base": send-ahead on with no staging and commit cost at all: what the harness itself (worker hand-offs, memcpy, timer) adds to the 1.2 ms send; the staging is hidden when "on" is as
     // close to it as the hand-off allows.
-    ::setenv("TBCCL_ALLREDUCE_SEND_AHEAD", mode == "off" ? "0" : "1", 1);
+    ::setenv("BOLTCCL_ALLREDUCE_SEND_AHEAD", mode == "off" ? "0" : "1", 1);
     const bool free_copies = mode == "base";
-    ::setenv("TBCCL_ALLREDUCE_TIMING", "1", 1); // the effective mode is printed by the library; the parent reads it
+    ::setenv("BOLTCCL_ALLREDUCE_TIMING", "1", 1); // the effective mode is printed by the library; the parent reads it
     std::vector<double> lanes, totals, waits;
     int contended = 0;
     for (int i = 0; i < kWarmup + kRuns; ++i)
@@ -232,7 +232,7 @@ double read_lane(const std::string &command, const std::string &mode, std::strin
             line_out = line;
             std::sscanf(line.c_str() + line.find("lane_us_per_chunk_median=") + 25, "%lf", &lane);
         }
-        if (line.find("[tbccl_allreduce_timing]") != std::string::npos) timing_modes = line;
+        if (line.find("[boltccl_allreduce_timing]") != std::string::npos) timing_modes = line;
     }
     const int rc = ::pclose(p);
     if (rc != 0) die("the " + mode + " child failed, rc " + std::to_string(rc));
@@ -260,13 +260,13 @@ int main(int argc, char **argv)
     std::printf("%s%s%s", off_line.c_str(), on_line.c_str(), base_line.c_str());
     std::printf("send-lane time per chunk: off %.1f us, on %.1f us (saved %.1f us), harness floor with free copies %.1f us; model: %.0f us send + %.0f us staging + %.0f us commit per chunk\n", off, on, off - on, base,
                 std::chrono::duration<double, std::micro>(kSend).count(), std::chrono::duration<double, std::micro>(kStage).count(), std::chrono::duration<double, std::micro>(kCommit).count());
-#if TBCCL_PACED_SANITIZED
+#if BOLTCCL_PACED_SANITIZED
     std::printf("sanitizer build: timing checks skipped\n");
 #else
     // A virtualized CI runner appears to wake a sleeping thread only about every 10 ms (the macOS 15 hosted runner measured 10.1 and 10.3 ms per chunk; a hosted Linux runner and a real Mac measure about 1.4 ms): the workflow sets this there and the timing checks run on the Linux runner and on real hardware.
-    if (std::getenv("TBCCL_SKIP_TIMING_CHECKS") != nullptr)
+    if (std::getenv("BOLTCCL_SKIP_TIMING_CHECKS") != nullptr)
     {
-        std::printf("timing checks skipped (TBCCL_SKIP_TIMING_CHECKS)\n");
+        std::printf("timing checks skipped (BOLTCCL_SKIP_TIMING_CHECKS)\n");
         std::printf("send_ahead_paced_test passed\n");
         return 0;
     }

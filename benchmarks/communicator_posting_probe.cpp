@@ -2,7 +2,7 @@
 // without a grouped-call API? Two ranks each post K sends of `bytes` bytes to the other BEFORE posting any receive, then K receives, then wait for everything (the classic
 // Isend...Irecv pattern that deadlocks when a post blocks). Prints one line: completed or "BLOCKED" (a watchdog fires). Usage: communicator_posting_probe <K> <bytes> [world]
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include <chrono>
 #include <cstdio>
@@ -12,7 +12,7 @@
 #include <thread>
 #include <vector>
 
-using namespace tbccl;
+using namespace boltccl;
 
 int main(int argc, char **argv)
 {

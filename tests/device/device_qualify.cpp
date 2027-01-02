@@ -2,8 +2,8 @@
 //
 //   device_qualify --rank R --host H --port P --memory cuda|metal|host --peer-memory cuda|metal|host --scenarios p2p,duplex,allreduce,gather_bcast
 //
-// H is rank 0's address (rank 0 listens on P and P+1). Device, GID index and transport come from TBCCL_VERBS_DEVICE, TBCCL_VERBS_GID_INDEX
-// and TBCCL_TRANSPORT, which must be "native" (--allow-tcp rehearses without a device). Last line: RESULT PASS or RESULT FAIL.
+// H is rank 0's address (rank 0 listens on P and P+1). Device, GID index and transport come from BOLTCCL_VERBS_DEVICE, BOLTCCL_VERBS_GID_INDEX
+// and BOLTCCL_TRANSPORT, which must be "native" (--allow-tcp rehearses without a device). Last line: RESULT PASS or RESULT FAIL.
 
 #include "device_scenarios.hpp"
 
@@ -12,7 +12,7 @@
 #include "../../src/transport/verbs/native_config.hpp"
 
 #ifdef DEVQ_CUDA
-#include <tbccl/cuda_support.hpp>
+#include <boltccl/cuda_support.hpp>
 #endif
 
 #include <atomic>
@@ -21,8 +21,8 @@
 #include <thread>
 #include <unistd.h>
 
-using namespace tbccl::detail::verbs;
-using tbccl::DataType;
+using namespace boltccl::detail::verbs;
+using boltccl::DataType;
 
 int main(int argc, char **argv)
 {
@@ -77,26 +77,26 @@ int main(int argc, char **argv)
     try
     {
 #ifdef DEVQ_CUDA
-        tbccl::register_cuda_support();
+        boltccl::register_cuda_support();
 #endif
         NativeSetup setup = native_setup_from_environment();
         const bool native = setup.mode == TransportMode::Native;
         if (!native && !allow_tcp)
         {
-            std::fprintf(stderr, "set TBCCL_TRANSPORT=native\n");
+            std::fprintf(stderr, "set BOLTCCL_TRANSPORT=native\n");
             return 2;
         }
-        tbccl::CommunicatorOptions o;
+        boltccl::CommunicatorOptions o;
         o.rank = static_cast<std::size_t>(rank);
         o.bootstrap_timeout = std::chrono::milliseconds(60000);
         const auto p = static_cast<std::uint16_t>(port);
         o.rank_directory.entries = {{0, {host, p}, {host, static_cast<std::uint16_t>(p + 1)}},
             {1, {host, static_cast<std::uint16_t>(p + 2)}, {host, static_cast<std::uint16_t>(p + 3)}}};
         g_native_setup_override = &setup;
-        std::unique_ptr<tbccl::Communicator> com = tbccl::Communicator::create(o);
+        std::unique_ptr<boltccl::Communicator> com = boltccl::Communicator::create(o);
         g_native_setup_override = nullptr;
 
-        const bool linked = tbccl::detail::debug_native_link(*com, rank == 0 ? 1 : 0) != nullptr;
+        const bool linked = boltccl::detail::debug_native_link(*com, rank == 0 ? 1 : 0) != nullptr;
         std::printf("SELECTED rank=%d transport=%s memory=%s peer-memory=%s\n", rank, linked ? "native" : "tcp", opt.memory.c_str(), peer_memory.c_str());
         devq::Run r{*com, rank, opt};
         r.check(linked == native, "transport selection");
@@ -140,8 +140,8 @@ int main(int argc, char **argv)
             r.check(!com->failed(), "communicator healthy at the end: " + com->abort_reason());
         }
 #ifdef DEVQ_CUDA
-        tbccl::CudaStagingStats s;
-        if (tbccl::cuda_staging_stats(*com, s))
+        boltccl::CudaStagingStats s;
+        if (boltccl::cuda_staging_stats(*com, s))
             std::printf("MEMORY rank=%d cuda pinned_peak=%llu pinned_allocs=%llu device_scratch=%llu\n", rank, static_cast<unsigned long long>(s.pinned_peak_capacity),
                 static_cast<unsigned long long>(s.pinned_alloc_count), static_cast<unsigned long long>(s.device_scratch_capacity));
 #endif

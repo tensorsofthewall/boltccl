@@ -58,9 +58,9 @@ class TensorStaging(BenchmarkAdapter):
     OPS = {"staging_d2h": ("d2h", "device_to_host_staging_time"), "staging_h2d": ("h2d", "host_to_device_staging_time")}
     caps = Capabilities(
         name="tensor_staging", category="memory_backend", description="Local device staging only (single process, no network): device-to-host and host-to-device staging time",
-        executable="tbccl_tensor_transfer_bench", operations=tuple(OPS), memory_backends=STAGING_BACKENDS, min_ranks=1, max_ranks=1,
+        executable="boltccl_tensor_transfer_bench", operations=tuple(OPS), memory_backends=STAGING_BACKENDS, min_ranks=1, max_ranks=1,
         verification={"staging_d2h": "native", "staging_h2d": "native"}, source_files=("benchmarks/tensor_transfer_bench.cpp",),
-        notes="tbccl_tensor_transfer_bench --mode staging-only. One process prints a d2h row and an h2d row per size; this adapter keeps one of them per point. Allocation is outside the timed region.")
+        notes="boltccl_tensor_transfer_bench --mode staging-only. One process prints a d2h row and an h2d row per size; this adapter keeps one of them per point. Allocation is outside the timed region.")
 
     def data_direction(self, point):
         return {"mode": "local", "source_rank": None}
@@ -74,7 +74,7 @@ class TensorStaging(BenchmarkAdapter):
     def describe(self, point):
         stage, _ = self.OPS[point.operation]
         what = "device memory to the host staging buffer" if stage == "d2h" else "the host staging buffer to device memory"
-        return {"payload_semantics": f"bytes staged from {what} inside one process; no network traffic", "backend": "tbccl-tensor-backend",
+        return {"payload_semantics": f"bytes staged from {what} inside one process; no network traffic", "backend": "boltccl-tensor-backend",
                 "timing_method": "steady_clock around one stage_" + ("device_to_host" if stage == "d2h" else "host_to_device") + "() call per iteration; allocation, source generation and verification are outside the timer; "
                                  "percentiles by linear interpolation",
                 "completion_semantics": "the backend's staging call has returned (a device backend synchronizes inside that call; it is the backend's own definition of complete)"}
@@ -112,7 +112,7 @@ class TensorStaging(BenchmarkAdapter):
 class AsyncTransfer(BenchmarkAdapter):
     caps = Capabilities(
         name="async_transfer", category="p2p", description="Chunked asynchronous tensor transfer: submission (enqueue) time and ACK-confirmed completion time",
-        executable="tbccl_async_transfer_bench", operations=("transfer",), memory_backends=ASYNC_BACKENDS, min_ranks=2, max_ranks=2, source_selectable=True,
+        executable="boltccl_async_transfer_bench", operations=("transfer",), memory_backends=ASYNC_BACKENDS, min_ranks=2, max_ranks=2, source_selectable=True,
         verification={"transfer": "native"}, source_files=("benchmarks/async_transfer_bench.cpp",),
         notes="Options: chunk_bytes (0 = one chunk), depth (pipeline depth), metal_async_path (adapter|direct, metal-shared only), verify. The source prints enqueue median and completion statistics with raw completion samples.")
 
@@ -129,7 +129,7 @@ class AsyncTransfer(BenchmarkAdapter):
         return _check_providers(point, ctx)
 
     def describe(self, point):
-        return {"payload_semantics": "tensor bytes moved from the source rank's backend to the destination rank's backend in chunks over the async worker", "backend": "tbccl-async-substrate",
+        return {"payload_semantics": "tensor bytes moved from the source rank's backend to the destination rank's backend in chunks over the async worker", "backend": "boltccl-async-substrate",
                 "timing_method": "enqueue time = time for TensorCommWorker::enqueue() to return; completion time = enqueue start until the destination's 1-byte ACK is received by the source "
                                  "(the work's wait() plus the ACK round trip); source generation is outside both; percentiles by the tool's own method; raw completion samples kept",
                 "completion_semantics": "the destination has committed the tensor and its ACK has been observed by the source; enqueue time is submission only and does not mean the transfer finished"}
@@ -185,7 +185,7 @@ def _hidden(sender):
 class AsyncOverlap(BenchmarkAdapter):
     caps = Capabilities(
         name="async_overlap", category="overlap", description="CPU compute / communication overlap (a CPU hash loop on the sender stands in for compute; not GPU compute)",
-        executable="tbccl_async_overlap_bench", operations=("overlap",), min_ranks=2, max_ranks=2, source_selectable=True, supports_warmup=False, supports_iterations=False,
+        executable="boltccl_async_overlap_bench", operations=("overlap",), min_ranks=2, max_ranks=2, source_selectable=True, supports_warmup=False, supports_iterations=False,
         verification={}, source_files=("benchmarks/async_overlap_bench.cpp",),
         notes="Host memory only. One run measures compute-only, comm-only, serial and overlapped totals once each (no warmup, no repetition inside the tool, no data verification). Options: bucket_count, compute_rounds.")
 
@@ -202,7 +202,7 @@ class AsyncOverlap(BenchmarkAdapter):
         return [] if (workload.get("options") or {}).get("compute_rounds") else ["async_overlap needs options.compute_rounds (the CPU work per bucket)"]
 
     def describe(self, point):
-        return {"payload_semantics": "bytes per bucket; bucket_count buckets are produced by CPU hashing on the sender and sent over the async worker", "backend": "tbccl-async-substrate",
+        return {"payload_semantics": "bytes per bucket; bucket_count buckets are produced by CPU hashing on the sender and sent over the async worker", "backend": "boltccl-async-substrate",
                 "timing_method": "four single-shot phases timed with steady_clock on the sender: compute only, communication only, compute then communicate (serial), compute with communication enqueued per bucket (overlap)",
                 "completion_semantics": "every bucket's work() has completed on this rank; with a host buffer that proves the local kernel accepted the bytes, not that the peer consumed them"}
 
@@ -236,8 +236,8 @@ class AsyncOverlap(BenchmarkAdapter):
 class CudaOverlap(BenchmarkAdapter):
     SCHEDULES = {"serial": "serial", "overlap": "overlap", "compute_only": "compute-only", "comm_only": "comm-only"}
     caps = Capabilities(
-        name="cuda_overlap", category="overlap", description="CUDA kernel compute / TBCCL communication overlap on the CUDA sender, receiver host or Metal-shared (one schedule per run)",
-        executable="tbccl_cuda_overlap_bench", operations=tuple(SCHEDULES), memory_backends=("cuda-chunked", "host", "metal-shared"), min_ranks=2, max_ranks=2, source_selectable=True,
+        name="cuda_overlap", category="overlap", description="CUDA kernel compute / BoltCCL communication overlap on the CUDA sender, receiver host or Metal-shared (one schedule per run)",
+        executable="boltccl_cuda_overlap_bench", operations=tuple(SCHEDULES), memory_backends=("cuda-chunked", "host", "metal-shared"), min_ranks=2, max_ranks=2, source_selectable=True,
         verification={"serial": "native", "overlap": "native", "comm_only": "native"}, source_files=("benchmarks/cuda_overlap_bench.cpp",),
         notes="The source rank must be the CUDA rank (memory_backend cuda-chunked); the other rank is host or metal-shared and does no compute. Options: compute_rounds (required; pick it once with the tool's --calibrate), bucket_count, chunk_bytes, depth. "
               "Overlap is derived afterwards from the four schedules' medians, never from submission timestamps.")
@@ -266,7 +266,7 @@ class CudaOverlap(BenchmarkAdapter):
         return _check_providers(point, ctx)
 
     def describe(self, point):
-        return {"payload_semantics": "bytes per bucket; bucket_count buckets are computed by a CUDA kernel on the sender and sent with the chunked async CUDA staging to the receiver", "backend": "tbccl-async-substrate",
+        return {"payload_semantics": "bytes per bucket; bucket_count buckets are computed by a CUDA kernel on the sender and sent with the chunked async CUDA staging to the receiver", "backend": "boltccl-async-substrate",
                 "timing_method": f"schedule '{self.SCHEDULES[point.operation]}': steady_clock total per iteration on the sender, from the first bucket's compute start to the last transfer's completion; "
                                  "each bucket's compute stream is synchronized before its transfer is enqueued; the tool prints median, p95, enqueue median and max",
                 "completion_semantics": "all kernels have finished and every transfer's work() has completed on the sender (no destination ACK in this tool)"}
@@ -308,8 +308,8 @@ class CudaOverlap(BenchmarkAdapter):
 class HeteroAllReduce(BenchmarkAdapter):
     caps = Capabilities(
         name="hetero_allreduce", category="collective", description="Heterogeneous N=2 SUM float32 all-reduce: legacy synchronous reduce+broadcast versus the async tensor substrate",
-        executable="tbccl_hetero_allreduce_bench", operations=("all_reduce",), algorithms=("sync", "async"), memory_backends=("host", "cuda", "metal-shared"), min_ranks=2, max_ranks=2,
-        verification={"all_reduce": "native"}, source_files=("benchmarks/tbccl_hetero_allreduce_bench.cpp",),
+        executable="boltccl_hetero_allreduce_bench", operations=("all_reduce",), algorithms=("sync", "async"), memory_backends=("host", "cuda", "metal-shared"), min_ranks=2, max_ranks=2,
+        verification={"all_reduce": "native"}, source_files=("benchmarks/boltccl_hetero_allreduce_bench.cpp",),
         notes="Each rank has its own backend. 'cuda' means pinned staging for sync and CudaChunkedAsyncBackend device memory for async; sync fills its staging buffer on the host and stages host-to-device after the broadcast, "
               "so the two algorithms differ in more than the substrate. Options: chunk_bytes, root, metal_async_path. Not comparable with the legacy World all_reduce of collective_bench.")
 
@@ -323,7 +323,7 @@ class HeteroAllReduce(BenchmarkAdapter):
 
     def describe(self, point):
         return {"payload_semantics": "total Float32 tensor bytes per rank (bytes/4 elements); SUM, root 0",
-                "backend": "tbccl-legacy-world" if point.algorithm == "sync" else "tbccl-async-substrate",
+                "backend": "boltccl-legacy-world" if point.algorithm == "sync" else "boltccl-async-substrate",
                 "timing_method": "steady_clock around one all-reduce per iteration on each rank (sync: reduce + broadcast + host-to-device stage; async: n2_all_reduce_tensor); local input fill is outside the timer; "
                                  "the record's value is the slower rank's median; per-rank statistics are kept",
                 "completion_semantics": "this rank's all-reduce call returned with the result in its backend; ranks are not synchronized to a common clock"}

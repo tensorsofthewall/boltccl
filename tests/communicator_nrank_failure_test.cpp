@@ -6,7 +6,7 @@
 
 #include "mesh_fork_support.hpp"
 
-#include <tbccl/tcp.hpp>
+#include <boltccl/tcp.hpp>
 
 #include <csignal>
 #include <optional>
@@ -16,10 +16,10 @@
 #include <unistd.h>
 
 using namespace mesh_test;
-using tbccl::BufferView;
-using tbccl::DataType;
-using tbccl::MemoryKind;
-using tbccl::ReduceOp;
+using boltccl::BufferView;
+using boltccl::DataType;
+using boltccl::MemoryKind;
+using boltccl::ReduceOp;
 using Clock = std::chrono::steady_clock;
 
 namespace
@@ -33,7 +33,7 @@ namespace
     double since(Clock::time_point t) { return std::chrono::duration<double>(Clock::now() - t).count(); }
 
     // Waits for `w` and requires it to have failed, within the bound.
-    void expect_failed(tbccl::Work &w, const std::string &label)
+    void expect_failed(boltccl::Work &w, const std::string &label)
     {
         const auto t0 = Clock::now();
         w.wait();
@@ -41,7 +41,7 @@ namespace
         expect(since(t0) < std::chrono::duration<double>(kBound).count(), label + ": left the blocked operation too slowly");
     }
 
-    void expect_terminal(tbccl::Communicator &c, const std::string &label)
+    void expect_terminal(boltccl::Communicator &c, const std::string &label)
     {
         expect(c.aborted() && c.failed(), label + ": communicator is terminal");
         bool threw = false;
@@ -58,7 +58,7 @@ namespace
 
     void test_rank_dies_during_barrier()
     {
-        const auto status = run_forked(kWorld, [](std::size_t rank, tbccl::Communicator &comm) {
+        const auto status = run_forked(kWorld, [](std::size_t rank, boltccl::Communicator &comm) {
             if (rank == 2)
             {
                 std::this_thread::sleep_for(std::chrono::milliseconds(300));
@@ -77,7 +77,7 @@ namespace
 
     void test_rank_dies_during_all_reduce()
     {
-        const auto status = run_forked(kWorld, [](std::size_t rank, tbccl::Communicator &comm) {
+        const auto status = run_forked(kWorld, [](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::int32_t> data(16u << 20, static_cast<std::int32_t>(rank)); // 64 MiB
             if (rank == 2)
             {
@@ -97,7 +97,7 @@ namespace
     void test_rank_silent_during_p2p_ring()
     {
         const std::size_t bytes = 64u << 20;
-        const auto status = run_forked(kWorld, [bytes](std::size_t rank, tbccl::Communicator &comm) {
+        const auto status = run_forked(kWorld, [bytes](std::size_t rank, boltccl::Communicator &comm) {
             const std::size_t next = (rank + 1) % kWorld, prev = (rank + kWorld - 1) % kWorld;
             if (rank == 2)
             {
@@ -118,7 +118,7 @@ namespace
             }
             // Rank 1 (its send goes to the silent rank 2) and rank 3 (its recv comes from it) cannot finish by themselves.
             const auto t0 = Clock::now();
-            tbccl::Work &blocked = rank == 1 ? s : r;
+            boltccl::Work &blocked = rank == 1 ? s : r;
             expect_failed(blocked, rank == 1 ? "send to silent rank 2" : "recv from silent rank 2");
             s.wait();
             r.wait(); // nothing may stay running against the buffers
@@ -135,9 +135,9 @@ namespace
     void test_explicit_abort_with_several_works_outstanding()
     {
         const auto t_start = Clock::now();
-        run_world(kWorld, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(kWorld, [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::uint8_t> a(1 << 20), b(1 << 20), c(1 << 20);
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             if (rank == 1)
             {
                 works.push_back(comm.recv(view(a.data(), a.size()), a.size(), DataType::UInt8, 0));
@@ -175,7 +175,7 @@ namespace
         auto results = bootstrap(healthy_slots(kWorld), std::chrono::seconds(10));
         for (auto &r : results) expect(r.comm != nullptr, "bootstrap: " + r.error);
         std::vector<std::uint8_t> buf(1 << 20);
-        std::vector<tbccl::Work> works;
+        std::vector<boltccl::Work> works;
         works.push_back(results[1].comm->recv(view(buf.data(), buf.size()), buf.size(), DataType::UInt8, 0));
         works.push_back(results[1].comm->barrier());
         results[1].comm.reset(); // destroyed while busy: aborts, does not wait for peers that will never come
@@ -205,12 +205,12 @@ namespace
         std::cout << "[PASS] a clean destruction (Goodbye) does not abort the remaining ranks\n";
     }
 
-    // Regression (found by torch-tbccl's N=2 all_gather test): a rank whose Work just completed and which destroys its communicator at once must NOT be
+    // Regression (found by torch-boltccl's N=2 all_gather test): a rank whose Work just completed and which destroys its communicator at once must NOT be
     // treated as "destroyed with outstanding operations" (that sends Abort to the peers, who may still be receiving its last bytes). Every rank rotates
     // through being the early finisher, for every collective, at world_size 2, 3 and 4.
     void test_early_finisher_never_aborts_a_peer()
     {
-        const int reps = std::getenv("TBCCL_TEST_REPS") ? std::atoi(std::getenv("TBCCL_TEST_REPS")) : 60; // sanitizer runs use fewer
+        const int reps = std::getenv("BOLTCCL_TEST_REPS") ? std::atoi(std::getenv("BOLTCCL_TEST_REPS")) : 60; // sanitizer runs use fewer
         for (std::size_t world : {std::size_t{2}, std::size_t{3}, std::size_t{4}})
         {
             for (int kind = 0; kind < 3; ++kind)
@@ -232,7 +232,7 @@ namespace
                                     std::vector<std::uint8_t> buf(bytes, static_cast<std::uint8_t>(r)), out(bytes);
                                     std::vector<std::vector<std::uint8_t>> gathered(world, std::vector<std::uint8_t>(bytes));
                                     auto &comm = *results[r].comm;
-                                    std::optional<tbccl::Work> wo;
+                                    std::optional<boltccl::Work> wo;
                                     if (kind == 0)
                                     {
                                         wo.emplace(comm.broadcast(view(buf.data(), bytes), 0));
@@ -300,7 +300,7 @@ namespace
 int main()
 {
     std::thread([] {
-        static const char *w = std::getenv("TBCCL_TEST_WATCHDOG_S"); // sanitizer runs are several times slower
+        static const char *w = std::getenv("BOLTCCL_TEST_WATCHDOG_S"); // sanitizer runs are several times slower
         std::this_thread::sleep_for(std::chrono::seconds(w ? std::atoi(w) : 300));
         std::cerr << "[FAIL] watchdog: a failure test hung\n";
         std::_Exit(2);

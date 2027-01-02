@@ -7,7 +7,7 @@
 
 #include "communicator_debug.hpp"
 
-#include <tbccl/error.hpp>
+#include <boltccl/error.hpp>
 
 #include <cstdio>
 #include <cstdlib>
@@ -17,11 +17,11 @@
 #include <numeric>
 
 using namespace mesh_test;
-using tbccl::BufferView;
-using tbccl::DataType;
-using tbccl::MemoryKind;
-using tbccl::ReduceOp;
-using tbccl::detail::debug_set_progress_paused;
+using boltccl::BufferView;
+using boltccl::DataType;
+using boltccl::MemoryKind;
+using boltccl::ReduceOp;
+using boltccl::detail::debug_set_progress_paused;
 
 namespace
 {
@@ -41,7 +41,7 @@ namespace
         return -1;
     }
 
-    void wait_all(std::vector<tbccl::Work> &works, const std::string &what)
+    void wait_all(std::vector<boltccl::Work> &works, const std::string &what)
     {
         for (std::size_t i = 0; i < works.size(); ++i)
         {
@@ -100,9 +100,9 @@ namespace
     {
         Watchdog dog(120, label);
         Latch posted(2);
-        run_world(2, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(2, [&](std::size_t rank, boltccl::Communicator &comm) {
             std::vector<std::vector<std::uint8_t>> bufs(count, std::vector<std::uint8_t>(bytes));
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             if (rank == 1) debug_set_progress_paused(comm, true); // the peer is deliberately kept out of transport progress
             if (rank == 0) debug_set_progress_paused(comm, true);
             if (rank == 0)
@@ -137,11 +137,11 @@ namespace
     {
         Watchdog dog(180, label);
         Latch posted(2);
-        run_world(2, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(2, [&](std::size_t rank, boltccl::Communicator &comm) {
             const std::size_t peer = 1 - rank;
             std::vector<std::vector<std::uint8_t>> out(count, std::vector<std::uint8_t>(bytes)), in(count, std::vector<std::uint8_t>(bytes, 0));
             if (gated) debug_set_progress_paused(comm, true);
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             for (std::size_t i = 0; i < count; ++i)
             {
                 fill(out[i].data(), bytes, static_cast<unsigned>(i * 2 + rank));
@@ -164,7 +164,7 @@ namespace
         Watchdog dog(180, "n4 patterns");
         constexpr std::size_t kWorld = 4, kRounds = 150, kBytes = 4096;
         Latch posted(kWorld);
-        run_world(kWorld, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(kWorld, [&](std::size_t rank, boltccl::Communicator &comm) {
             const std::size_t next = (rank + 1) % kWorld, prev = (rank + kWorld - 1) % kWorld, across = (rank + 2) % kWorld;
             struct Op { bool send; std::size_t peer; std::vector<std::uint8_t> buf; unsigned seed; };
             std::vector<Op> ops;
@@ -179,7 +179,7 @@ namespace
                 if (i % 5 == 0) ops.push_back({rank < across, across, std::vector<std::uint8_t>(kBytes), static_cast<unsigned>(1000 + i)});
             }
             if (gated) debug_set_progress_paused(comm, true);
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             for (auto &op : ops)
             {
                 if (op.send)
@@ -205,10 +205,10 @@ namespace
     {
         Watchdog dog(120, "fairness");
         Latch posted(3), neighbour_done(3); // rank 1 stays stalled until the healthy exchange is done
-        run_world(3, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(3, [&](std::size_t rank, boltccl::Communicator &comm) {
             constexpr std::size_t kStalled = 150, kBytes = 1 << 20, kSmall = 4096;
             std::vector<std::vector<std::uint8_t>> bufs;
-            std::vector<tbccl::Work> to_stalled, normal;
+            std::vector<boltccl::Work> to_stalled, normal;
             if (rank == 1) debug_set_progress_paused(comm, true); // rank 1 is the stalled peer
             if (rank == 0)
             {
@@ -255,11 +255,11 @@ namespace
     {
         Watchdog dog(120, "queued collectives");
         Latch posted(world);
-        run_world(world, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(world, [&](std::size_t rank, boltccl::Communicator &comm) {
             constexpr std::size_t kRounds = 12;
             debug_set_progress_paused(comm, true); // data lanes are gated: the collectives cannot move payload yet, only be admitted
             std::vector<std::vector<float>> reduce(kRounds, std::vector<float>(1000)), bcast(kRounds, std::vector<float>(500));
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             for (std::size_t i = 0; i < kRounds; ++i)
             {
                 std::fill(reduce[i].begin(), reduce[i].end(), static_cast<float>(rank + 1 + i));
@@ -296,7 +296,7 @@ namespace
             constexpr std::size_t kOps = 400, kBytes = 1 << 20;
             std::vector<std::vector<std::uint8_t>> bufs(kOps, std::vector<std::uint8_t>(kBytes, 9));
             if (gated) debug_set_progress_paused(comm, true);
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             for (std::size_t i = 0; i < kOps; ++i)
             {
                 if (i % 2 == 0) works.push_back(comm.send(view(bufs[i]), kBytes, DataType::UInt8, 1));
@@ -314,7 +314,7 @@ namespace
                     ++failed;
                     // Ungated, the first send is already running when abort() is called; the peer can react to the abort broadcast and close its sockets before the local transfer
 // is interrupted, and that operation then ends with the transport error. Operations that never started (all of them when gated) must carry the Aborted code.
-                    expect(w.error_code() == tbccl::ErrorCode::Aborted || (!gated && w.error_code() == tbccl::ErrorCode::TransportError), "a failed operation carries the Aborted code");
+                    expect(w.error_code() == boltccl::ErrorCode::Aborted || (!gated && w.error_code() == boltccl::ErrorCode::TransportError), "a failed operation carries the Aborted code");
                 }
                 else expect(!gated, "with progress gated no operation can have completed before the abort"); // ungated: small early sends may already have been delivered
             }
@@ -340,7 +340,7 @@ namespace
             expect(results[0].comm && results[1].comm, "bootstrap");
             constexpr std::size_t kOps = 300, kBytes = 1 << 20;
             std::vector<std::vector<std::uint8_t>> bufs(kOps, std::vector<std::uint8_t>(kBytes, 3));
-            std::vector<tbccl::Work> works;
+            std::vector<boltccl::Work> works;
             debug_set_progress_paused(*results[0].comm, true);
             for (std::size_t i = 0; i < kOps; ++i) works.push_back(results[0].comm->send(view(bufs[i]), kBytes, DataType::UInt8, 1));
             const auto t0 = Clock::now();
@@ -365,20 +365,20 @@ namespace
     {
         Watchdog dog(60, "early work destruction");
         Latch done(2);
-        run_world(2, [&](std::size_t rank, tbccl::Communicator &comm) {
+        run_world(2, [&](std::size_t rank, boltccl::Communicator &comm) {
             constexpr std::size_t kBytes = 1 << 20;
             std::vector<std::uint8_t> buf(kBytes, 0);
             if (rank == 0)
             {
                 fill(buf.data(), kBytes, 77);
                 {
-                    tbccl::Work w = comm.send(view(buf), kBytes, DataType::UInt8, 1);
+                    boltccl::Work w = comm.send(view(buf), kBytes, DataType::UInt8, 1);
                 } // the handle is gone; the send continues, and `buf` must stay valid and unmodified until the peer has it
             }
             else
             {
                 {
-                    tbccl::Work w = comm.recv(view(buf), kBytes, DataType::UInt8, 0);
+                    boltccl::Work w = comm.recv(view(buf), kBytes, DataType::UInt8, 0);
                 }
             }
             // The only way to know the operation finished without a handle: a later operation on the same FIFO lane, or the peer's confirmation.

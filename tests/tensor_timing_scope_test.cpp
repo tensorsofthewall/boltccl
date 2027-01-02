@@ -5,8 +5,8 @@
 // encapsulated -- it is CLI-tool internal, not part of any library
 // surface), so it cannot be unit-tested by linking. The CLI itself is
 // the testable surface: this file spawns the actual compiled
-// tbccl_tensor_transfer_bench binary (its path injected via the
-// TBCCL_TENSOR_BENCH_PATH compile definition, a standard CMake/CTest
+// boltccl_tensor_transfer_bench binary (its path injected via the
+// BOLTCCL_TENSOR_BENCH_PATH compile definition, a standard CMake/CTest
 // "test one executable from another" pattern) as two local loopback
 // processes and inspects its observable behavior -- exit codes and
 // CSV output -- exactly as a user of the CLI would.
@@ -20,8 +20,8 @@
 // tensor_transfer_bench.cpp itself already being POSIX-only
 // (<arpa/inet.h>).
 
-#ifndef TBCCL_TENSOR_BENCH_PATH
-#error "TBCCL_TENSOR_BENCH_PATH must be defined (see CMakeLists.txt)"
+#ifndef BOLTCCL_TENSOR_BENCH_PATH
+#error "BOLTCCL_TENSOR_BENCH_PATH must be defined (see CMakeLists.txt)"
 #endif
 
 #include <fcntl.h>
@@ -89,7 +89,7 @@ namespace
             }
 
             std::vector<char *> argv;
-            argv.push_back(const_cast<char *>(TBCCL_TENSOR_BENCH_PATH));
+            argv.push_back(const_cast<char *>(BOLTCCL_TENSOR_BENCH_PATH));
 
             for (const auto &argument : args)
             {
@@ -98,7 +98,7 @@ namespace
 
             argv.push_back(nullptr);
 
-            execv(TBCCL_TENSOR_BENCH_PATH, argv.data());
+            execv(BOLTCCL_TENSOR_BENCH_PATH, argv.data());
 
             // execv only returns on failure.
             _exit(127);
@@ -176,10 +176,10 @@ namespace
         int iterations)
     {
         const std::string stdout0 =
-            "/tmp/tbccl_timing_scope_test_" + std::to_string(getpid()) + "_" +
+            "/tmp/boltccl_timing_scope_test_" + std::to_string(getpid()) + "_" +
             std::to_string(base_port) + "_r0.csv";
         const std::string stdout1 =
-            "/tmp/tbccl_timing_scope_test_" + std::to_string(getpid()) + "_" +
+            "/tmp/boltccl_timing_scope_test_" + std::to_string(getpid()) + "_" +
             std::to_string(base_port) + "_r1.csv";
 
         const std::string peers =
@@ -288,7 +288,7 @@ namespace
     void test_invalid_timing_scope_rejected()
     {
         const std::string stdout_path =
-            "/tmp/tbccl_timing_scope_test_" + std::to_string(getpid()) + "_invalid.csv";
+            "/tmp/boltccl_timing_scope_test_" + std::to_string(getpid()) + "_invalid.csv";
 
         const ChildProcess child = spawn(
             {"--mode", "end-to-end", "--rank", "0", "--peers",

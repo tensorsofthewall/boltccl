@@ -7,7 +7,7 @@ A **provider** is a directory of framework-specific benchmark workloads that liv
 | native | this repository | built in | the executables built from this repository |
 | `torch-boltccl` | the torch-boltccl repository | `benchmarks/provider/` | PyTorch collectives, point-to-point, asynchronous work, DDP |
 | `vllm-boltccl` | the vllm-boltccl repository | `benchmarks/provider/` | vLLM pipeline inference |
-| `exo-boltccl` | the exo-boltccl repository | `benchmarks/provider/` | Exo pipeline inference, `MlxRing` and `MlxTbccl` |
+| `exo-boltccl` | the exo-boltccl repository | `benchmarks/provider/` | Exo pipeline inference, `MlxRing` and `MlxBoltccl` |
 
 Adapter providers do not depend on each other and are tested in their own environments. Only this contract is shared.
 
@@ -16,7 +16,7 @@ Adapter providers do not depend on each other and are tested in their own enviro
 | Version | Says | Value now |
 |---|---|---|
 | **Provider protocol** | how the runner talks to a provider | `1` (`providers.PROTOCOL_VERSION`; the runner speaks `[1]`) |
-| **Result schema** | how a measurement record is represented | `tbccl-bench-result/1` (unchanged; provenance is added as an optional field) |
+| **Result schema** | how a measurement record is represented | `boltccl-bench-result/1` (unchanged; provenance is added as an optional field) |
 | **Methodology** | what a workload times and how | recorded in each record's `timing_method` and `completion_semantics` |
 
 A protocol bump never changes a record, and a methodology change never needs a protocol bump. None of them is the BoltCCL package version, the C ABI or the wire protocol, which this feature does not touch. A provider names the result schema versions it can produce (`supported_result_schema_versions`); the runner accepts a provider only if one of them is a version it reads.
@@ -29,7 +29,7 @@ Protocol 1 has two operations that the provider implements and one that the runn
 
 **`provider.py validate FILE`** reads a JSON workload configuration and prints `{"ok": bool, "errors": [...]}` (exit 0 if ok, 1 otherwise). The runner calls it in the preflight (not in a dry run): for every distinct planned workload of the provider it writes the configuration as a file **on each host that will run it** (through the helper for a remote host) and runs `validate` with the provider's own interpreter. A rejected configuration fails the preflight with the provider's reasons and nothing is launched; a provider that does not implement `validate` (usage exit 2) only produces a warning. The configuration holds the keys of the provider's `benchmark_configuration_schema` (workload, backend, payload bytes, warm-up, iterations, device pairing, model settings, tier and activity policy where they apply); it never changes a result or a measurement.
 
-**Execution** is not a new interface. The runner builds the per-rank commands of a workload (the provider's scripts, run with the provider's interpreter), starts them under its own supervision and parses only the structured result lines they print (for example `TBCCL_TORCH_BENCH {json}`). The scripts take their configuration from arguments, a spec file or environment variables; they write machine-readable results as prefixed JSON lines on stdout (and raw evidence files into the directory the runner names), diagnostics on stderr, and they report no measurement after a correctness failure.
+**Execution** is not a new interface. The runner builds the per-rank commands of a workload (the provider's scripts, run with the provider's interpreter), starts them under its own supervision and parses only the structured result lines they print (for example `BOLTCCL_TORCH_BENCH {json}`). The scripts take their configuration from arguments, a spec file or environment variables; they write machine-readable results as prefixed JSON lines on stdout (and raw evidence files into the directory the runner names), diagnostics on stderr, and they report no measurement after a correctness failure.
 
 ## The description
 
@@ -43,11 +43,11 @@ Protocol 1 has two operations that the provider implements and one that the runn
   "supported_memory_kinds": ["host", "cuda", "mps"],
   "supported_device_pairings": ["cpu-cpu", "cpu-cuda", "cpu-mps", "cuda-mps"],
   "required_framework_versions": {"python": ">=3.13,<3.14", "torch": ">=2.13,<2.14"},
-  "required_runtime_capabilities": ["torch.distributed process group 'tbccl'"],
+  "required_runtime_capabilities": ["torch.distributed process group 'boltccl'"],
   "optional_dependencies": ["psutil"],
   "required_model_configuration": {"required": false},
   "benchmark_configuration_schema": {"type": "object", "required": ["workload"], "properties": {}},
-  "supported_result_schema_versions": ["tbccl-bench-result/1"],
+  "supported_result_schema_versions": ["boltccl-bench-result/1"],
   "entry_points": {"communication": "comm_bench.py", "ddp": "ddp_bench.py"},
   "entry_point_sha256": {"communication": "<sha256>", "ddp": "<sha256>"},
   "availability": {"status": "available", "reasons": [], "detected": {"torch": "2.13.0"}}
@@ -71,8 +71,8 @@ A provider is **explicitly configured per host**; nothing is searched for on `PA
 hosts:
   host-a:
     executables:
-      torch_python: <PATH_TO_PYTHON_WITH_TORCH_TBCCL>
-      torch_bench_dir: <PATH_TO_TORCH_TBCCL_CHECKOUT>/benchmarks/provider
+      torch_python: <PATH_TO_PYTHON_WITH_TORCH_BOLTCCL>
+      torch_bench_dir: <PATH_TO_TORCH_BOLTCCL_CHECKOUT>/benchmarks/provider
 ```
 
 The keys are `<name>_python` and `<name>_bench_dir` for `torch`, `vllm` and `exo`. The provider runs with its own interpreter, so each provider can live in its own virtual environment; do not put all frameworks into one environment.
@@ -87,7 +87,7 @@ A host that configures no `<name>_bench_dir` cannot plan that framework's worklo
 
 * The runner owns process lifecycle, remote ownership, leases and heartbeats, timeouts, cancellation, cleanup, health checks and the evidence of failed runs. A provider describes what to launch; it does not start detached processes of its own.
 * Provider code is executable code. Only a provider you configured is run; a description cannot add commands, and its entry points are relative to the provider directory. Review a provider before you configure it, as you would any script you run.
-* `describe` runs with the working directory set to the provider directory, no shell, no standard input, and the same environment as other children minus every `TBCCL_*` variable.
+* `describe` runs with the working directory set to the provider directory, no shell, no standard input, and the same environment as other children minus every `BOLTCCL_*` variable.
 * Result and log exports are sanitised by the runner's existing redaction; nothing is uploaded anywhere.
 
 ## Writing a provider

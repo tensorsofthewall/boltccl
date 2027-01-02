@@ -5,14 +5,14 @@
 //   native_qualify run --rank R --host H --port P --scenarios a,b,... [--seconds S] [--victim R] [--cycles N] [--expect-hop H]
 //       H is rank 0's address (rank 0 listens on P and P+1). Scenarios: barrier p2p split coll mixed idle loss-idle loss-busy abort.
 //
-// Device, GID index and transport come from TBCCL_VERBS_DEVICE, TBCCL_VERBS_GID_INDEX and TBCCL_TRANSPORT; `run` requires
-// TBCCL_TRANSPORT=native (--allow-tcp exists to rehearse the command line without a device). Last line: RESULT PASS or RESULT FAIL.
+// Device, GID index and transport come from BOLTCCL_VERBS_DEVICE, BOLTCCL_VERBS_GID_INDEX and BOLTCCL_TRANSPORT; `run` requires
+// BOLTCCL_TRANSPORT=native (--allow-tcp exists to rehearse the command line without a device). Last line: RESULT PASS or RESULT FAIL.
 
 #include "qual_scenarios.hpp"
 
 #include "../../src/transport/verbs/native_config.hpp"
 
-#include <tbccl/error.hpp>
+#include <boltccl/error.hpp>
 
 #include <atomic>
 #include <cstdlib>
@@ -20,7 +20,7 @@
 #include <mutex>
 #include <unistd.h>
 
-using namespace tbccl::detail::verbs;
+using namespace boltccl::detail::verbs;
 
 namespace
 {
@@ -118,7 +118,7 @@ int probe(const Args &a, const NativeSetup &setup)
 
 int run_once(const Args &a, const NativeSetup &setup, const std::vector<std::string> &scenarios, int cycle)
 {
-    tbccl::CommunicatorOptions o;
+    boltccl::CommunicatorOptions o;
     o.rank = static_cast<std::size_t>(a.rank);
     o.bootstrap_timeout = std::chrono::milliseconds(60000);
     const auto p = static_cast<std::uint16_t>(a.port);
@@ -126,14 +126,14 @@ int run_once(const Args &a, const NativeSetup &setup, const std::vector<std::str
     o.rank_directory.entries = {{0, {a.host, p}, {a.host, static_cast<std::uint16_t>(p + 1)}},
         {1, {a.host, static_cast<std::uint16_t>(p + 2)}, {a.host, static_cast<std::uint16_t>(p + 3)}}};
     g_native_setup_override = &setup;
-    std::unique_ptr<tbccl::Communicator> com = tbccl::Communicator::create(o);
+    std::unique_ptr<boltccl::Communicator> com = boltccl::Communicator::create(o);
     g_native_setup_override = nullptr;
 
     qual::Run r{*com, a.rank, a.opt};
-    const bool native = tbccl::detail::debug_native_link(*com, r.peer()) != nullptr;
+    const bool native = boltccl::detail::debug_native_link(*com, r.peer()) != nullptr;
     std::printf("SELECTED rank=%d cycle=%d transport=%s\n", a.rank, cycle, native ? "native" : "tcp");
     r.check(native == a.opt.native, "transport selection");
-    r.check((com->capabilities().negotiation().transport == tbccl::TransportKind::Rdma) == a.opt.native, "negotiated transport");
+    r.check((com->capabilities().negotiation().transport == boltccl::TransportKind::Rdma) == a.opt.native, "negotiated transport");
     qual::print_link(r); // before any operation: the receives are already posted
 
     std::atomic<bool> finished{false};
@@ -244,7 +244,7 @@ int main(int argc, char **argv)
             a.opt.native = setup.mode == TransportMode::Native;
             if (!a.opt.native && !a.allow_tcp)
             {
-                std::fprintf(stderr, "set TBCCL_TRANSPORT=native\n");
+                std::fprintf(stderr, "set BOLTCCL_TRANSPORT=native\n");
                 return 2;
             }
             if (setup.factory) setup.factory = std::make_shared<ReportingFactory>(setup.factory);

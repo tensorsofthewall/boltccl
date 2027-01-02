@@ -3,7 +3,7 @@
 #include <mutex>
 #include <utility>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
     RingExecutor::RingExecutor()
@@ -97,7 +97,7 @@ namespace tbccl::detail
                 job_ = nullptr;
                 ++stats_.completed_jobs;
 
-#if defined(TBCCL_ENABLE_RING_TRACE)
+#if defined(BOLTCCL_ENABLE_RING_TRACE)
                 // Move this job's worker-side events (T1/T2/T3 and any
                 // sender-side stage events, all recorded on this
                 // thread) into the shared, mutex-protected snapshot so
@@ -120,7 +120,7 @@ namespace tbccl::detail
         return stats_;
     }
 
-#if defined(TBCCL_ENABLE_RING_TRACE)
+#if defined(BOLTCCL_ENABLE_RING_TRACE)
     std::vector<RingTraceEvent> RingExecutor::drain_worker_trace()
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -150,4 +150,4 @@ namespace tbccl::detail
         return world.ring_executor_->stats();
     }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

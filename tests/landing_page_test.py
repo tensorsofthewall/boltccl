@@ -1,6 +1,6 @@
 """The documentation landing page keeps its structure, its ecosystem navigation and its claims.
 
-Static checks of docs/index.md, docs/_static/custom.css and docs/conf.py; no build, no network. The same file is used by all four TBCCL repositories.
+Static checks of docs/index.md, docs/_static/custom.css and docs/conf.py; no build, no network. The same file is used by all four BoltCCL repositories.
 """
 import re
 import unittest
@@ -90,7 +90,7 @@ class EcosystemNavigation(unittest.TestCase):
 
     def test_every_project_is_linked_with_docs_and_source_somewhere(self):
         if SITE != "boltccl":
-            self.skipTest("the card overview lives on the TBCCL site")
+            self.skipTest("the card overview lives on the BoltCCL site")
         for site in SITES:
             self.assertIn(GITHUB.format(site), INDEX)
             if site != "boltccl":
@@ -104,7 +104,7 @@ class Claims(unittest.TestCase):
         for m in re.finditer(r"\bR?DMA\b", INDEX):
             before, after = INDEX[max(0, m.start() - 45):m.start()], INDEX[m.end():m.end() + 30]
             in_unsupported = unsupported >= 0 and unsupported < m.start() < (end if end > 0 else len(INDEX))
-            ok = re.search(r"\b(not|no|never|neither)\b[^.]*$", before, re.I) or re.search(r"does not|cannot", after) or in_unsupported or re.search(r"experimental", INDEX[max(0, m.start() - 200):m.end() + 200], re.I)  # 0.8.0: the experimental native transport is described, with its limits
+            ok = re.search(r"\b(not|no|never|neither)\b[^.]*$", before, re.I) or re.search(r"does not|cannot", after) or in_unsupported or re.search(r"experimental", INDEX[max(0, m.start() - 200):m.end() + 200], re.I)  # 0.9.0: the experimental native transport is described, with its limits
             self.assertTrue(ok, f"RDMA or DMA mentioned without a negation: ...{before}{m.group(0)}{after}")
 
     def test_validated_is_separated_from_unsupported(self):
@@ -152,7 +152,7 @@ class Styles(unittest.TestCase):
         self.assertNotRegex(rules, r"\brgba?\(")
 
     def test_accent_tokens_exist_for_all_projects(self):
-        for key in ("tbccl", "torch", "vllm", "exo"):
+        for key in ("boltccl", "torch", "vllm", "exo"):
             self.assertIn(f'"{key}":', CONF.split("_ECO")[1].split("\n")[0])
         self.assertIn("tb-on-accent", CONF)
 

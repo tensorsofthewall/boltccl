@@ -1,6 +1,6 @@
 # Standard sweep over the core benchmarks on loopback with explicit repetition settings. NOT run automatically; it is long.
 # 2, 3 and 4 ranks on one machine: use it to compare builds, not to claim speed (see docs/development/benchmark-methodology.md).
-schema: tbccl-bench-config/1
+schema: boltccl-bench-config/1
 name: core-loopback
 description: Standard payload sweep, core benchmarks, loopback
 defaults:

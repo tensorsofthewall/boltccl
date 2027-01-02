@@ -1,4 +1,4 @@
-"""JSON files: iperf3 output, tools/benchmark_allreduce.py ('tbccl-benchmark/1') and a suite result record or list."""
+"""JSON files: iperf3 output, tools/benchmark_allreduce.py ('boltccl-benchmark/1') and a suite result record or list."""
 from __future__ import annotations
 
 import json
@@ -15,7 +15,7 @@ def import_file(path: Path, skip_bad_rows=False) -> ImportResult:
         data = json.loads(path.read_text())
     except ValueError as error:
         raise ImportFailure(f"{path.name}: malformed JSON ({error})") from error
-    if isinstance(data, dict) and data.get("schema") == "tbccl-benchmark/1":
+    if isinstance(data, dict) and data.get("schema") == "boltccl-benchmark/1":
         return _allreduce_report(path, data)
     if isinstance(data, dict) and "start" in data and "end" in data and "version" in (data.get("start") or {}):
         return _iperf3(path, data)
@@ -23,7 +23,7 @@ def import_file(path: Path, skip_bad_rows=False) -> ImportResult:
         from .jsonl_importer import _own
         items = data if isinstance(data, list) else [data]
         return _own(path, list(enumerate(items, start=1)))
-    raise ImportFailure(f"{path.name}: unrecognised JSON; supported: iperf3 output, 'tbccl-benchmark/1' reports, suite result records")
+    raise ImportFailure(f"{path.name}: unrecognised JSON; supported: iperf3 output, 'boltccl-benchmark/1' reports, suite result records")
 
 
 def _require(obj, keys, where):
@@ -52,14 +52,14 @@ def _allreduce_report(path, data):
         settings = data["settings"]
         world = int(env.get("world_size", 2))
         benchmark = {"name": "allreduce_harness", "adapter": None, "category": "collective", "operation": "all_reduce", "provenance": "imported", "import_source": path.name,
-                     "backend": f"torch.distributed:{backend}", "source_repository": "tbccl"}
+                     "backend": f"torch.distributed:{backend}", "source_repository": "boltccl"}
         configuration = {"payload_bytes": int(result["bytes"]), "payload_semantics": "float32 tensor bytes per rank (torch.distributed all_reduce)", "datatype": settings.get("dtype"),
                          "reduce_op": "sum", "rank_count": world, "rank_order": [], "warmup": settings.get("warmup"), "iterations": settings.get("iters"),
                          "repetitions": int(result["repeats"]), "repetition_index": 0, "timeout_s": None,
                          "timing_method": "mean seconds per all_reduce over a timed loop of `iters` calls; statistics are over `repeats` loops (not per-call samples)",
                          "completion_semantics": "barrier after the loop; rank 0 view"}
         environment = unknown_environment(("host",) * world)
-        environment["framework_versions"] = {k: str(v) for k, v in env.items() if k in ("torch", "torch_tbccl", "libtbccl", "python")}
+        environment["framework_versions"] = {k: str(v) for k, v in env.items() if k in ("torch", "torch_boltccl", "libboltccl", "python")}
         environment["multi_host"] = not env.get("master_addr_is_loopback", True)
         environment["topology"] = {"kind": "loopback" if env.get("master_addr_is_loopback") else "unknown", "interconnect": "loopback" if env.get("master_addr_is_loopback") else "unknown",
                                    "physical": not env.get("master_addr_is_loopback", True)}
@@ -70,7 +70,7 @@ def _allreduce_report(path, data):
         records.append(record)
     if not records:
         raise ImportFailure(f"{path.name}: the report has no results")
-    return ImportResult(records, "tbccl-benchmark/1", [])
+    return ImportResult(records, "boltccl-benchmark/1", [])
 
 
 def _iperf3(path, data):

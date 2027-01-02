@@ -1,5 +1,5 @@
 // Correctness tests for benchmarks/tensor/metal_backend.mm. Only
-// built/run when TBCCL_ENABLE_METAL is on (see CMakeLists.txt, Apple
+// built/run when BOLTCCL_ENABLE_METAL is on (see CMakeLists.txt, Apple
 // platforms only) and only meaningful with a Metal device actually
 // available at runtime -- make_backend() throws a clear, distinct
 // error otherwise (, requirement 10), which main() below
@@ -15,8 +15,8 @@
 
 #include "test_utils.hpp"
 
-#include <tbccl/tcp_world.hpp>
-#include <tbccl/world.hpp>
+#include <boltccl/tcp_world.hpp>
+#include <boltccl/world.hpp>
 
 #include <cstdint>
 #include <cstring>
@@ -30,16 +30,16 @@
 namespace
 {
 
-    using tbccl_bench::tensor::AllocationStats;
-    using tbccl_bench::tensor::BackendKind;
-    using tbccl_bench::tensor::make_backend;
-    using tbccl_bench::tensor::TensorBackend;
+    using boltccl_bench::tensor::AllocationStats;
+    using boltccl_bench::tensor::BackendKind;
+    using boltccl_bench::tensor::make_backend;
+    using boltccl_bench::tensor::TensorBackend;
 
-    using tbccl_test::expect;
-    using tbccl_test::join_and_check;
-    using tbccl_test::make_local_peers;
-    using tbccl_test::make_options;
-    using tbccl_test::run_rank;
+    using boltccl_test::expect;
+    using boltccl_test::join_and_check;
+    using boltccl_test::make_local_peers;
+    using boltccl_test::make_options;
+    using boltccl_test::run_rank;
 
     constexpr std::uint16_t kSharedRepeatedBase = 32200;
     constexpr std::uint16_t kPrivateRepeatedBase = 32210;
@@ -59,7 +59,7 @@ namespace
         expect(
             backend->verify_source(0x1u),
             "GPU-initialized source should verify (kind=" +
-                tbccl_bench::tensor::backend_kind_name(kind) + ")");
+                boltccl_bench::tensor::backend_kind_name(kind) + ")");
 
         expect(
             !backend->verify_source(0x2u),
@@ -67,7 +67,7 @@ namespace
 
         std::cout
             << "[PASS] test_gpu_generated_source("
-            << tbccl_bench::tensor::backend_kind_name(kind) << ")\n";
+            << boltccl_bench::tensor::backend_kind_name(kind) << ")\n";
     }
 
     // -----------------------------------------------------------------------------
@@ -117,7 +117,7 @@ namespace
 
         std::cout
             << "[PASS] test_local_staging_roundtrip("
-            << tbccl_bench::tensor::backend_kind_name(kind) << ")\n";
+            << boltccl_bench::tensor::backend_kind_name(kind) << ")\n";
     }
 
     // -----------------------------------------------------------------------------
@@ -145,7 +145,7 @@ namespace
 
         std::cout
             << "[PASS] test_allocation_reuse("
-            << tbccl_bench::tensor::backend_kind_name(kind) << ")\n";
+            << boltccl_bench::tensor::backend_kind_name(kind) << ")\n";
     }
 
     // -----------------------------------------------------------------------------
@@ -166,7 +166,7 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(0, peers),
-            [kind](tbccl::World &world)
+            [kind](boltccl::World &world)
             {
                 auto backend = make_backend(kind);
                 backend->allocate(kBytes);
@@ -185,7 +185,7 @@ namespace
         threads.emplace_back(
             run_rank,
             make_options(1, peers),
-            [kind](tbccl::World &world)
+            [kind](boltccl::World &world)
             {
                 auto backend = make_backend(kind);
                 backend->allocate(kBytes);
@@ -215,7 +215,7 @@ namespace
 
         std::cout
             << "[PASS] test_repeated_transfer_over_world("
-            << tbccl_bench::tensor::backend_kind_name(kind) << ", "
+            << boltccl_bench::tensor::backend_kind_name(kind) << ", "
             << kIterations << " iterations)\n";
     }
 
@@ -231,7 +231,7 @@ namespace
 
 int main()
 {
-    if (!tbccl_bench::tensor::backend_kind_available(BackendKind::MetalShared))
+    if (!boltccl_bench::tensor::backend_kind_available(BackendKind::MetalShared))
     {
         std::cout << "[SKIP] tensor_metal_test: Metal backend not compiled in\n";
         return 0;

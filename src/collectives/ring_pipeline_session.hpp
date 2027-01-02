@@ -4,7 +4,7 @@
 // tracking shared by every pipelined ring collective
 // (all_gather_pipelined.cpp / reduce_scatter_pipelined.cpp /
 // all_reduce_pipelined.cpp, the last via composing the first two).
-// Not part of the public tbccl:: surface.
+// Not part of the public boltccl:: surface.
 //
 // This is deliberately separate from RingSession (ring_executor.hpp),
 // which tracks completion at ring-*step* granularity — one flag per
@@ -22,7 +22,7 @@
 #include <string>
 #include <vector>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 // Overflow-safe ceiling division: the number of chunk_bytes-sized
@@ -154,4 +154,4 @@ private:
     bool failed_ = false;
 };
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

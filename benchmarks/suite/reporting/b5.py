@@ -1,4 +1,4 @@
-"""Campaign report data for B5 (vLLM pipeline-parallel inference over vllm-tbccl): tables (CSV) and static figures from the runs (tiers) of a campaign.
+"""Campaign report data for B5 (vLLM pipeline-parallel inference over vllm-boltccl): tables (CSV) and static figures from the runs (tiers) of a campaign.
 
     python3 -m benchmarks.suite.reporting.b5 RESULTS_DIR CAMPAIGN [--out DIR] [--exclude TEXT]
 
@@ -95,7 +95,7 @@ def dist_row(records):
 
 
 def backend_rows(runs):
-    """The stage-boundary ping-pong points: one row per repetition and size (round trips of the tensor dict through vllm-tbccl, measured on rank 0)."""
+    """The stage-boundary ping-pong points: one row per repetition and size (round trips of the tensor dict through vllm-boltccl, measured on rank 0)."""
     out = []
     for tier, run_dir, manifest, records in runs:
         for r in records:
@@ -260,7 +260,7 @@ def trace_rows(runs):
                             groups[("hook", e["kind"], step_class(e) if e["kind"] == "step" else "all")].append(((e["done_ns"] - e["entry_ns"]) / 1e6, e.get("bytes")))
                     else:
                         for e in json.loads(path.read_text()):
-                            groups[("tbccl", e["op"], "all")].append(((e["done_ns"] - e["entry_ns"]) / 1e6, e.get("bytes")))
+                            groups[("boltccl", e["op"], "all")].append(((e["done_ns"] - e["entry_ns"]) / 1e6, e.get("bytes")))
                 for (source, event, cls), vals in sorted(groups.items()):
                     d = metrics.summarize([v[0] for v in vals])
                     b = [v[1] for v in vals if v[1]]
@@ -284,7 +284,7 @@ def decomposition_rows(runs, traces):
             tpot = [metrics.derive(x)["tpot_s"] for x in recs if metrics.derive(x)["tpot_s"] is not None]
             row = {"tier": tier, "record": r["record_id"], "config": config_label(r), "api_host": api_host_os(r), "client_tpot_p50_ms": pystats.median(tpot) * 1e3 if tpot else None, "client_tpot_n": len(tpot)}
             for t in traces:
-                if t["record"] != r["record_id"] or t["event"] == "step_execute":  # vllm-tbccl's step_execute counts empty scheduler polls too; the hook's classified steps are used instead
+                if t["record"] != r["record_id"] or t["event"] == "step_execute":  # vllm-boltccl's step_execute counts empty scheduler polls too; the hook's classified steps are used instead
                     continue
                 key = f"stage{t['stage']}_{t['device']}_{t['event']}" + (f"_{t['step_class']}" if t["step_class"] != "all" else "")
                 row[key + "_p50_ms"] = t["dur_p50_ms"]
@@ -391,7 +391,7 @@ def sampler_series(runs, tier_prefix):
                 path = rep_dir(run_dir, r) / Path(x["stdout"]).name
                 rows = []
                 for line in path.read_text(errors="replace").splitlines() if path.exists() else []:
-                    if line.startswith("TBCCL_VLLM_SAMPLE ") and '"gpu"' in line:
+                    if line.startswith("BOLTCCL_VLLM_SAMPLE ") and '"gpu"' in line:
                         e = json.loads(line.split(" ", 1)[1])
                         g = e.get("gpu") or {}
                         try:

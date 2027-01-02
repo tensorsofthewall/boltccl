@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Analyze bounded TBCCL transfer traces and correlate Linux kernel events.
+"""Analyze bounded BoltCCL transfer traces and correlate Linux kernel events.
 
 Application and journal timestamps are compared only on Linux, within one boot.
 Durations are calculated only from timestamps recorded by one process. Absolute
@@ -15,7 +15,7 @@ import statistics
 
 import tb4_health_snapshot as health
 
-PREFIX = 'TBCCL_DIAGNOSTIC '
+PREFIX = 'BOLTCCL_DIAGNOSTIC '
 BDF = re.compile(r'[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]')
 
 
@@ -296,7 +296,7 @@ def historical_incidents(root):
 
 
 def parse_diagnostic_file(path):
-    """Reads one rank's --trace stderr output (TBCCL_DIAGNOSTIC line(s))."""
+    """Reads one rank's --trace stderr output (BOLTCCL_DIAGNOSTIC line(s))."""
     events = diagnostics(path)
     batches = [e for e in events if e.get('kind') == 'transfer_trace']
     if not batches:
@@ -862,7 +862,7 @@ def parse_receive_path_trace(trace_text, device='thunderbolt0'):
     sk_data_ready carries no per-device field at all; it is included
     unfiltered here and attributed to a specific iteration only by the
     caller's time-window correlation (receive_path_events_in_window), never
-    claimed to belong uniquely to TBCCL without that correlation."""
+    claimed to belong uniquely to BoltCCL without that correlation."""
     events = []
     for line in (trace_text or '').splitlines():
         if not line or line.startswith('#'):
@@ -925,7 +925,7 @@ def irq_cadence_gaps(events, event_kind='irq_handler_entry'):
     capture: this driver's irq_handler_entry (and the softirq/napi/skb
     events that follow each one within a few microseconds) fires in a
     tight, continuous ~60-90us cadence throughout the run, REGARDLESS of
-    whether a given cycle carries real TBCCL TCP payload -- i.e. this is
+    whether a given cycle carries real BoltCCL TCP payload -- i.e. this is
     the thunderbolt-net driver's own RX ring polling substrate, not a
     per-TCP-segment signal. A slow iteration's window reliably overlaps a
     single anomalous ~1ms gap in this cadence (9/9 events in the live
@@ -1417,7 +1417,7 @@ def main():
                             '--include-receive-events '
                             '--include-thunderbolt-events)')
     parser.add_argument('--application-trace', type=Path,
-                        help='a rank stderr file containing a TBCCL_DIAGNOSTIC '
+                        help='a rank stderr file containing a BOLTCCL_DIAGNOSTIC '
                              'transfer_trace line (--correlate/--sender-boundary mode)')
     parser.add_argument('--mac-application-trace', type=Path,
                         help='--sender-boundary mode: the Mac source rank\'s '

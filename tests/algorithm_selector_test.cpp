@@ -1,5 +1,5 @@
-#include <tbccl/collectives.hpp>
-#include <tbccl/tcp_world.hpp>
+#include <boltccl/collectives.hpp>
+#include <boltccl/tcp_world.hpp>
 
 #include "algorithm_selector.hpp"
 #include "test_utils.hpp"
@@ -15,12 +15,12 @@
 #include <utility>
 #include <vector>
 
-using tbccl_test::deterministic_buffer;
-using tbccl_test::expect;
-using tbccl_test::join_and_check;
-using tbccl_test::make_local_peers;
-using tbccl_test::make_options;
-using tbccl_test::run_rank;
+using boltccl_test::deterministic_buffer;
+using boltccl_test::expect;
+using boltccl_test::join_and_check;
+using boltccl_test::make_local_peers;
+using boltccl_test::make_options;
+using boltccl_test::run_rank;
 
 namespace
 {
@@ -152,23 +152,23 @@ namespace
     };
 
     void expect_decision(
-        tbccl::detail::AlgorithmDecision decision,
-        tbccl::detail::CollectiveAlgorithm expected_algorithm,
-        tbccl::detail::SelectionReason expected_reason,
+        boltccl::detail::AlgorithmDecision decision,
+        boltccl::detail::CollectiveAlgorithm expected_algorithm,
+        boltccl::detail::SelectionReason expected_reason,
         const std::string &context)
     {
         expect(
             decision.algorithm == expected_algorithm,
             context + ": expected algorithm " +
-                tbccl::detail::algorithm_name(expected_algorithm) +
-                ", got " + tbccl::detail::algorithm_name(decision.algorithm));
+                boltccl::detail::algorithm_name(expected_algorithm) +
+                ", got " + boltccl::detail::algorithm_name(decision.algorithm));
 
         expect(
             decision.reason == expected_reason,
             context + ": expected reason " +
-                tbccl::detail::selection_reason_name(expected_reason) +
+                boltccl::detail::selection_reason_name(expected_reason) +
                 ", got " +
-                tbccl::detail::selection_reason_name(decision.reason));
+                boltccl::detail::selection_reason_name(decision.reason));
     }
 
     // -------------------------------------------------------------------
@@ -177,10 +177,10 @@ namespace
 
     void test_algorithm_and_reason_names()
     {
-        using tbccl::detail::algorithm_name;
-        using tbccl::detail::CollectiveAlgorithm;
-        using tbccl::detail::selection_reason_name;
-        using tbccl::detail::SelectionReason;
+        using boltccl::detail::algorithm_name;
+        using boltccl::detail::CollectiveAlgorithm;
+        using boltccl::detail::selection_reason_name;
+        using boltccl::detail::SelectionReason;
 
         expect(
             std::string(algorithm_name(CollectiveAlgorithm::Reference)) ==
@@ -225,9 +225,9 @@ namespace
 
     void test_mode_reference_always_reference()
     {
-        using tbccl::detail::AlgorithmMode;
-        using tbccl::detail::CollectiveAlgorithm;
-        using tbccl::detail::SelectionReason;
+        using boltccl::detail::AlgorithmMode;
+        using boltccl::detail::CollectiveAlgorithm;
+        using boltccl::detail::SelectionReason;
 
         for (std::size_t world_size : {1, 2, 3, 4, 5, 8, 16})
         {
@@ -236,7 +236,7 @@ namespace
                   std::size_t{16777216}, std::size_t{67108864}})
             {
                 expect_decision(
-                    tbccl::detail::select_all_gather_algorithm(
+                    boltccl::detail::select_all_gather_algorithm(
                         world_size, bytes, AlgorithmMode::Reference),
                     CollectiveAlgorithm::Reference,
                     SelectionReason::ForcedReference,
@@ -245,7 +245,7 @@ namespace
                         " bytes=" + std::to_string(bytes));
 
                 expect_decision(
-                    tbccl::detail::select_reduce_scatter_algorithm(
+                    boltccl::detail::select_reduce_scatter_algorithm(
                         world_size, bytes, AlgorithmMode::Reference),
                     CollectiveAlgorithm::Reference,
                     SelectionReason::ForcedReference,
@@ -254,7 +254,7 @@ namespace
                         " bytes=" + std::to_string(bytes));
 
                 expect_decision(
-                    tbccl::detail::select_all_reduce_algorithm(
+                    boltccl::detail::select_all_reduce_algorithm(
                         world_size, bytes, world_size,
                         AlgorithmMode::Reference),
                     CollectiveAlgorithm::Reference,
@@ -270,9 +270,9 @@ namespace
 
     void test_mode_ring_always_ring()
     {
-        using tbccl::detail::AlgorithmMode;
-        using tbccl::detail::CollectiveAlgorithm;
-        using tbccl::detail::SelectionReason;
+        using boltccl::detail::AlgorithmMode;
+        using boltccl::detail::CollectiveAlgorithm;
+        using boltccl::detail::SelectionReason;
 
         for (std::size_t world_size : {1, 2, 3, 4, 5, 8, 16})
         {
@@ -280,14 +280,14 @@ namespace
                  {std::size_t{0}, std::size_t{1}, std::size_t{1048576}})
             {
                 expect_decision(
-                    tbccl::detail::select_all_gather_algorithm(
+                    boltccl::detail::select_all_gather_algorithm(
                         world_size, bytes, AlgorithmMode::Ring),
                     CollectiveAlgorithm::Ring, SelectionReason::ForcedRing,
                     "all_gather Ring mode world_size=" +
                         std::to_string(world_size));
 
                 expect_decision(
-                    tbccl::detail::select_reduce_scatter_algorithm(
+                    boltccl::detail::select_reduce_scatter_algorithm(
                         world_size, bytes, AlgorithmMode::Ring),
                     CollectiveAlgorithm::Ring, SelectionReason::ForcedRing,
                     "reduce_scatter Ring mode world_size=" +
@@ -301,13 +301,13 @@ namespace
         // detail::all_reduce_ring() is what surfaces the divisibility
         // error; see test_forced_ring_all_reduce_nondivisible_rejects().
         expect_decision(
-            tbccl::detail::select_all_reduce_algorithm(
+            boltccl::detail::select_all_reduce_algorithm(
                 4, 1048576, 257, AlgorithmMode::Ring),
             CollectiveAlgorithm::Ring, SelectionReason::ForcedRing,
             "all_reduce Ring mode, non-divisible count");
 
         expect_decision(
-            tbccl::detail::select_all_reduce_algorithm(
+            boltccl::detail::select_all_reduce_algorithm(
                 4, 1048576, 256, AlgorithmMode::Ring),
             CollectiveAlgorithm::Ring, SelectionReason::ForcedRing,
             "all_reduce Ring mode, divisible count");
@@ -317,9 +317,9 @@ namespace
 
     void test_all_gather_threshold_boundaries()
     {
-        using tbccl::detail::AlgorithmMode;
-        using tbccl::detail::CollectiveAlgorithm;
-        using tbccl::detail::SelectionReason;
+        using boltccl::detail::AlgorithmMode;
+        using boltccl::detail::CollectiveAlgorithm;
+        using boltccl::detail::SelectionReason;
 
         struct Case
         {
@@ -332,7 +332,7 @@ namespace
               Case{8, 32ull * 1024}})
         {
             expect_decision(
-                tbccl::detail::select_all_gather_algorithm(
+                boltccl::detail::select_all_gather_algorithm(
                     c.world_size, c.threshold - 1, AlgorithmMode::Auto),
                 CollectiveAlgorithm::Reference,
                 SelectionReason::AutoBelowThreshold,
@@ -340,13 +340,13 @@ namespace
                     std::to_string(c.world_size));
 
             expect_decision(
-                tbccl::detail::select_all_gather_algorithm(
+                boltccl::detail::select_all_gather_algorithm(
                     c.world_size, c.threshold, AlgorithmMode::Auto),
                 CollectiveAlgorithm::Ring, SelectionReason::AutoRingThreshold,
                 "all_gather at threshold N=" + std::to_string(c.world_size));
 
             expect_decision(
-                tbccl::detail::select_all_gather_algorithm(
+                boltccl::detail::select_all_gather_algorithm(
                     c.world_size, c.threshold + 1, AlgorithmMode::Auto),
                 CollectiveAlgorithm::Ring, SelectionReason::AutoRingThreshold,
                 "all_gather above threshold N=" +
@@ -358,9 +358,9 @@ namespace
 
     void test_reduce_scatter_threshold_boundaries()
     {
-        using tbccl::detail::AlgorithmMode;
-        using tbccl::detail::CollectiveAlgorithm;
-        using tbccl::detail::SelectionReason;
+        using boltccl::detail::AlgorithmMode;
+        using boltccl::detail::CollectiveAlgorithm;
+        using boltccl::detail::SelectionReason;
 
         struct Case
         {
@@ -373,7 +373,7 @@ namespace
               Case{4, 64ull * 1024}, Case{8, 32ull * 1024}})
         {
             expect_decision(
-                tbccl::detail::select_reduce_scatter_algorithm(
+                boltccl::detail::select_reduce_scatter_algorithm(
                     c.world_size, c.threshold - 1, AlgorithmMode::Auto),
                 CollectiveAlgorithm::Reference,
                 SelectionReason::AutoBelowThreshold,
@@ -381,14 +381,14 @@ namespace
                     std::to_string(c.world_size));
 
             expect_decision(
-                tbccl::detail::select_reduce_scatter_algorithm(
+                boltccl::detail::select_reduce_scatter_algorithm(
                     c.world_size, c.threshold, AlgorithmMode::Auto),
                 CollectiveAlgorithm::Ring, SelectionReason::AutoRingThreshold,
                 "reduce_scatter at threshold N=" +
                     std::to_string(c.world_size));
 
             expect_decision(
-                tbccl::detail::select_reduce_scatter_algorithm(
+                boltccl::detail::select_reduce_scatter_algorithm(
                     c.world_size, c.threshold + 1, AlgorithmMode::Auto),
                 CollectiveAlgorithm::Ring, SelectionReason::AutoRingThreshold,
                 "reduce_scatter above threshold N=" +
@@ -400,9 +400,9 @@ namespace
 
     void test_all_reduce_threshold_boundaries()
     {
-        using tbccl::detail::AlgorithmMode;
-        using tbccl::detail::CollectiveAlgorithm;
-        using tbccl::detail::SelectionReason;
+        using boltccl::detail::AlgorithmMode;
+        using boltccl::detail::CollectiveAlgorithm;
+        using boltccl::detail::SelectionReason;
 
         struct Case
         {
@@ -415,7 +415,7 @@ namespace
              {Case{4, 2ull * 1024 * 1024, 400}, Case{8, 512ull * 1024, 800}})
         {
             expect_decision(
-                tbccl::detail::select_all_reduce_algorithm(
+                boltccl::detail::select_all_reduce_algorithm(
                     c.world_size, c.threshold - 1, c.divisible_count,
                     AlgorithmMode::Auto),
                 CollectiveAlgorithm::Reference,
@@ -424,14 +424,14 @@ namespace
                     std::to_string(c.world_size));
 
             expect_decision(
-                tbccl::detail::select_all_reduce_algorithm(
+                boltccl::detail::select_all_reduce_algorithm(
                     c.world_size, c.threshold, c.divisible_count,
                     AlgorithmMode::Auto),
                 CollectiveAlgorithm::Ring, SelectionReason::AutoRingThreshold,
                 "all_reduce at threshold N=" + std::to_string(c.world_size));
 
             expect_decision(
-                tbccl::detail::select_all_reduce_algorithm(
+                boltccl::detail::select_all_reduce_algorithm(
                     c.world_size, c.threshold + 1, c.divisible_count,
                     AlgorithmMode::Auto),
                 CollectiveAlgorithm::Ring, SelectionReason::AutoRingThreshold,
@@ -444,9 +444,9 @@ namespace
 
     void test_unmeasured_world_sizes()
     {
-        using tbccl::detail::AlgorithmMode;
-        using tbccl::detail::CollectiveAlgorithm;
-        using tbccl::detail::SelectionReason;
+        using boltccl::detail::AlgorithmMode;
+        using boltccl::detail::CollectiveAlgorithm;
+        using boltccl::detail::SelectionReason;
 
         const std::vector<std::size_t> sample_bytes = {
             0, 1024, 1ull << 30};
@@ -459,7 +459,7 @@ namespace
             for (std::size_t bytes : sample_bytes)
             {
                 expect_decision(
-                    tbccl::detail::select_all_gather_algorithm(
+                    boltccl::detail::select_all_gather_algorithm(
                         world_size, bytes, AlgorithmMode::Auto),
                     CollectiveAlgorithm::Reference,
                     SelectionReason::AutoUnmeasuredWorldSize,
@@ -472,7 +472,7 @@ namespace
             for (std::size_t bytes : sample_bytes)
             {
                 expect_decision(
-                    tbccl::detail::select_reduce_scatter_algorithm(
+                    boltccl::detail::select_reduce_scatter_algorithm(
                         world_size, bytes, AlgorithmMode::Auto),
                     CollectiveAlgorithm::Reference,
                     SelectionReason::AutoUnmeasuredWorldSize,
@@ -486,7 +486,7 @@ namespace
             for (std::size_t bytes : sample_bytes)
             {
                 expect_decision(
-                    tbccl::detail::select_all_reduce_algorithm(
+                    boltccl::detail::select_all_reduce_algorithm(
                         world_size, bytes, world_size, AlgorithmMode::Auto),
                     CollectiveAlgorithm::Reference,
                     SelectionReason::AutoUnmeasuredWorldSize,
@@ -499,21 +499,21 @@ namespace
 
     void test_all_reduce_auto_eligibility()
     {
-        using tbccl::detail::AlgorithmMode;
-        using tbccl::detail::CollectiveAlgorithm;
-        using tbccl::detail::SelectionReason;
+        using boltccl::detail::AlgorithmMode;
+        using boltccl::detail::CollectiveAlgorithm;
+        using boltccl::detail::SelectionReason;
 
         constexpr std::size_t kWorldSize = 4;
         constexpr std::size_t kTensorBytes = 4ull * 1024 * 1024;
 
         expect_decision(
-            tbccl::detail::select_all_reduce_algorithm(
+            boltccl::detail::select_all_reduce_algorithm(
                 kWorldSize, kTensorBytes, 1024, AlgorithmMode::Auto),
             CollectiveAlgorithm::Ring, SelectionReason::AutoRingThreshold,
             "all_reduce auto, above threshold, divisible count");
 
         expect_decision(
-            tbccl::detail::select_all_reduce_algorithm(
+            boltccl::detail::select_all_reduce_algorithm(
                 kWorldSize, kTensorBytes, 1025, AlgorithmMode::Auto),
             CollectiveAlgorithm::Reference,
             SelectionReason::AutoRingUnsupported,
@@ -528,8 +528,8 @@ namespace
 
     void test_parse_algorithm_mode_direct()
     {
-        using tbccl::detail::AlgorithmMode;
-        using tbccl::detail::parse_algorithm_mode;
+        using boltccl::detail::AlgorithmMode;
+        using boltccl::detail::parse_algorithm_mode;
 
         for (const char *literal : {"auto", "AUTO", "Auto", "aUtO"})
         {
@@ -568,7 +568,7 @@ namespace
 
             try
             {
-                parse_algorithm_mode("TBCCL_ALL_REDUCE_ALGORITHM", text);
+                parse_algorithm_mode("BOLTCCL_ALL_REDUCE_ALGORITHM", text);
             }
             catch (const std::exception &error)
             {
@@ -577,7 +577,7 @@ namespace
                 const std::string message = error.what();
 
                 expect(
-                    message.find("TBCCL_ALL_REDUCE_ALGORITHM") !=
+                    message.find("BOLTCCL_ALL_REDUCE_ALGORITHM") !=
                         std::string::npos,
                     "error message should name the variable: " + message);
                 expect(
@@ -596,14 +596,14 @@ namespace
 
     void test_resolve_algorithm_mode_unset()
     {
-        using tbccl::detail::AlgorithmMode;
-        using tbccl::detail::CollectiveKind;
-        using tbccl::detail::resolve_algorithm_mode;
+        using boltccl::detail::AlgorithmMode;
+        using boltccl::detail::CollectiveKind;
+        using boltccl::detail::resolve_algorithm_mode;
 
-        EnvUnset unset_global("TBCCL_ALGORITHM");
-        EnvUnset unset_ag("TBCCL_ALL_GATHER_ALGORITHM");
-        EnvUnset unset_rs("TBCCL_REDUCE_SCATTER_ALGORITHM");
-        EnvUnset unset_ar("TBCCL_ALL_REDUCE_ALGORITHM");
+        EnvUnset unset_global("BOLTCCL_ALGORITHM");
+        EnvUnset unset_ag("BOLTCCL_ALL_GATHER_ALGORITHM");
+        EnvUnset unset_rs("BOLTCCL_REDUCE_SCATTER_ALGORITHM");
+        EnvUnset unset_ar("BOLTCCL_ALL_REDUCE_ALGORITHM");
 
         expect(
             resolve_algorithm_mode(CollectiveKind::AllGather) ==
@@ -623,47 +623,47 @@ namespace
 
     void test_resolve_algorithm_mode_global()
     {
-        using tbccl::detail::AlgorithmMode;
-        using tbccl::detail::CollectiveKind;
-        using tbccl::detail::resolve_algorithm_mode;
+        using boltccl::detail::AlgorithmMode;
+        using boltccl::detail::CollectiveKind;
+        using boltccl::detail::resolve_algorithm_mode;
 
-        EnvUnset unset_ag("TBCCL_ALL_GATHER_ALGORITHM");
-        EnvUnset unset_rs("TBCCL_REDUCE_SCATTER_ALGORITHM");
-        EnvUnset unset_ar("TBCCL_ALL_REDUCE_ALGORITHM");
+        EnvUnset unset_ag("BOLTCCL_ALL_GATHER_ALGORITHM");
+        EnvUnset unset_rs("BOLTCCL_REDUCE_SCATTER_ALGORITHM");
+        EnvUnset unset_ar("BOLTCCL_ALL_REDUCE_ALGORITHM");
 
         {
-            EnvOverride global("TBCCL_ALGORITHM", "reference");
+            EnvOverride global("BOLTCCL_ALGORITHM", "reference");
 
             expect(
                 resolve_algorithm_mode(CollectiveKind::AllGather) ==
                     AlgorithmMode::Reference,
-                "TBCCL_ALGORITHM=reference -> AllGather Reference");
+                "BOLTCCL_ALGORITHM=reference -> AllGather Reference");
             expect(
                 resolve_algorithm_mode(CollectiveKind::ReduceScatter) ==
                     AlgorithmMode::Reference,
-                "TBCCL_ALGORITHM=reference -> ReduceScatter Reference");
+                "BOLTCCL_ALGORITHM=reference -> ReduceScatter Reference");
             expect(
                 resolve_algorithm_mode(CollectiveKind::AllReduce) ==
                     AlgorithmMode::Reference,
-                "TBCCL_ALGORITHM=reference -> AllReduce Reference");
+                "BOLTCCL_ALGORITHM=reference -> AllReduce Reference");
         }
 
         {
-            EnvOverride global("TBCCL_ALGORITHM", "RING");
+            EnvOverride global("BOLTCCL_ALGORITHM", "RING");
 
             expect(
                 resolve_algorithm_mode(CollectiveKind::AllGather) ==
                     AlgorithmMode::Ring,
-                "TBCCL_ALGORITHM=RING (uppercase) -> AllGather Ring");
+                "BOLTCCL_ALGORITHM=RING (uppercase) -> AllGather Ring");
         }
 
         {
-            EnvOverride global("TBCCL_ALGORITHM", "Auto");
+            EnvOverride global("BOLTCCL_ALGORITHM", "Auto");
 
             expect(
                 resolve_algorithm_mode(CollectiveKind::AllReduce) ==
                     AlgorithmMode::Auto,
-                "TBCCL_ALGORITHM=Auto -> AllReduce Auto");
+                "BOLTCCL_ALGORITHM=Auto -> AllReduce Auto");
         }
 
         std::cout << "[PASS] test_resolve_algorithm_mode_global\n";
@@ -671,15 +671,15 @@ namespace
 
     void test_resolve_algorithm_mode_invalid()
     {
-        using tbccl::detail::CollectiveKind;
-        using tbccl::detail::resolve_algorithm_mode;
+        using boltccl::detail::CollectiveKind;
+        using boltccl::detail::resolve_algorithm_mode;
 
-        EnvUnset unset_ag("TBCCL_ALL_GATHER_ALGORITHM");
-        EnvUnset unset_rs("TBCCL_REDUCE_SCATTER_ALGORITHM");
-        EnvUnset unset_ar("TBCCL_ALL_REDUCE_ALGORITHM");
+        EnvUnset unset_ag("BOLTCCL_ALL_GATHER_ALGORITHM");
+        EnvUnset unset_rs("BOLTCCL_REDUCE_SCATTER_ALGORITHM");
+        EnvUnset unset_ar("BOLTCCL_ALL_REDUCE_ALGORITHM");
 
         {
-            EnvOverride global("TBCCL_ALGORITHM", "tree");
+            EnvOverride global("BOLTCCL_ALGORITHM", "tree");
             bool threw = false;
 
             try
@@ -690,18 +690,18 @@ namespace
             {
                 threw = true;
                 expect(
-                    std::string(error.what()).find("TBCCL_ALGORITHM") !=
+                    std::string(error.what()).find("BOLTCCL_ALGORITHM") !=
                         std::string::npos,
-                    "invalid TBCCL_ALGORITHM error names itself");
+                    "invalid BOLTCCL_ALGORITHM error names itself");
             }
 
-            expect(threw, "invalid TBCCL_ALGORITHM should throw");
+            expect(threw, "invalid BOLTCCL_ALGORITHM should throw");
         }
 
         {
-            EnvUnset unset_global("TBCCL_ALGORITHM");
+            EnvUnset unset_global("BOLTCCL_ALGORITHM");
             EnvOverride per_collective(
-                "TBCCL_ALL_REDUCE_ALGORITHM", "bogus");
+                "BOLTCCL_ALL_REDUCE_ALGORITHM", "bogus");
             bool threw = false;
 
             try
@@ -713,13 +713,13 @@ namespace
                 threw = true;
                 expect(
                     std::string(error.what())
-                            .find("TBCCL_ALL_REDUCE_ALGORITHM") !=
+                            .find("BOLTCCL_ALL_REDUCE_ALGORITHM") !=
                         std::string::npos,
-                    "invalid TBCCL_ALL_REDUCE_ALGORITHM error names itself");
+                    "invalid BOLTCCL_ALL_REDUCE_ALGORITHM error names itself");
             }
 
             expect(
-                threw, "invalid TBCCL_ALL_REDUCE_ALGORITHM should throw");
+                threw, "invalid BOLTCCL_ALL_REDUCE_ALGORITHM should throw");
         }
 
         std::cout << "[PASS] test_resolve_algorithm_mode_invalid\n";
@@ -727,16 +727,16 @@ namespace
 
     void test_resolve_algorithm_mode_precedence()
     {
-        using tbccl::detail::AlgorithmMode;
-        using tbccl::detail::CollectiveKind;
-        using tbccl::detail::resolve_algorithm_mode;
+        using boltccl::detail::AlgorithmMode;
+        using boltccl::detail::CollectiveKind;
+        using boltccl::detail::resolve_algorithm_mode;
 
-        EnvUnset unset_rs("TBCCL_REDUCE_SCATTER_ALGORITHM");
-        EnvUnset unset_ar("TBCCL_ALL_REDUCE_ALGORITHM");
+        EnvUnset unset_rs("BOLTCCL_REDUCE_SCATTER_ALGORITHM");
+        EnvUnset unset_ar("BOLTCCL_ALL_REDUCE_ALGORITHM");
 
         {
-            EnvOverride global("TBCCL_ALGORITHM", "reference");
-            EnvOverride per_collective("TBCCL_ALL_GATHER_ALGORITHM", "ring");
+            EnvOverride global("BOLTCCL_ALGORITHM", "reference");
+            EnvOverride per_collective("BOLTCCL_ALL_GATHER_ALGORITHM", "ring");
 
             expect(
                 resolve_algorithm_mode(CollectiveKind::AllGather) ==
@@ -753,9 +753,9 @@ namespace
         }
 
         {
-            EnvOverride global("TBCCL_ALGORITHM", "ring");
+            EnvOverride global("BOLTCCL_ALGORITHM", "ring");
             EnvOverride per_collective(
-                "TBCCL_ALL_GATHER_ALGORITHM", "reference");
+                "BOLTCCL_ALL_GATHER_ALGORITHM", "reference");
 
             expect(
                 resolve_algorithm_mode(CollectiveKind::AllGather) ==
@@ -798,7 +798,7 @@ namespace
         {
             threads.emplace_back(
                 run_rank, make_options(rank, peers, 15000),
-                [rank, bytes_per_rank](tbccl::World &world)
+                [rank, bytes_per_rank](boltccl::World &world)
                 {
                     const std::size_t size2 = world.size();
                     const auto send = deterministic_buffer(
@@ -807,7 +807,7 @@ namespace
                     std::vector<std::uint8_t> recv(
                         size2 * bytes_per_rank, 0);
 
-                    tbccl::all_gather(
+                    boltccl::all_gather(
                         world, send.data(), recv.data(), bytes_per_rank);
 
                     for (std::size_t r = 0; r < size2; ++r)
@@ -842,7 +842,7 @@ namespace
         {
             threads.emplace_back(
                 run_rank, make_options(rank, peers, 15000),
-                [rank, recv_count](tbccl::World &world)
+                [rank, recv_count](boltccl::World &world)
                 {
                     const std::size_t size2 = world.size();
                     const std::size_t total_count = size2 * recv_count;
@@ -855,9 +855,9 @@ namespace
 
                     std::vector<std::int32_t> recv(recv_count, 0);
 
-                    tbccl::reduce_scatter(
+                    boltccl::reduce_scatter(
                         world, send.data(), recv.data(), recv_count,
-                        tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                        boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
 
                     const auto expected = static_cast<std::int32_t>(
                         size2 * (size2 + 1) / 2);
@@ -888,7 +888,7 @@ namespace
         {
             threads.emplace_back(
                 run_rank, make_options(rank, peers, 15000),
-                [rank, count](tbccl::World &world)
+                [rank, count](boltccl::World &world)
                 {
                     const std::size_t size2 = world.size();
 
@@ -901,9 +901,9 @@ namespace
 
                     std::vector<std::int32_t> recv(count, 0);
 
-                    tbccl::all_reduce(
+                    boltccl::all_reduce(
                         world, send.data(), recv.data(), count,
-                        tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                        boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
 
                     const auto expected = static_cast<std::int32_t>(
                         size2 * (size2 + 1) / 2);
@@ -925,8 +925,8 @@ namespace
 
     void test_public_all_gather_auto_ring()
     {
-        EnvUnset unset_global("TBCCL_ALGORITHM");
-        EnvUnset unset_ag("TBCCL_ALL_GATHER_ALGORITHM");
+        EnvUnset unset_global("BOLTCCL_ALGORITHM");
+        EnvUnset unset_ag("BOLTCCL_ALL_GATHER_ALGORITHM");
 
         // N=4, bytes_per_rank well above the v2 32 KiB threshold ->
         // Auto resolves Ring.
@@ -937,8 +937,8 @@ namespace
 
     void test_public_all_gather_auto_ring_n2()
     {
-        EnvUnset unset_global("TBCCL_ALGORITHM");
-        EnvUnset unset_ag("TBCCL_ALL_GATHER_ALGORITHM");
+        EnvUnset unset_global("BOLTCCL_ALGORITHM");
+        EnvUnset unset_ag("BOLTCCL_ALL_GATHER_ALGORITHM");
 
         // N=2 is a policy change (it was always Reference under
         // the earlier per-invocation-thread ring): Ring now resolves at
@@ -953,8 +953,8 @@ namespace
 
     void test_public_reduce_scatter_auto_ring()
     {
-        EnvUnset unset_global("TBCCL_ALGORITHM");
-        EnvUnset unset_rs("TBCCL_REDUCE_SCATTER_ALGORITHM");
+        EnvUnset unset_global("BOLTCCL_ALGORITHM");
+        EnvUnset unset_rs("BOLTCCL_REDUCE_SCATTER_ALGORITHM");
 
         // N=2, recv_count=131072 Int32 elements -> segment_bytes =
         // 524288 B, well above the v2 128 KiB threshold -> Auto
@@ -966,8 +966,8 @@ namespace
 
     void test_public_all_reduce_auto_ring()
     {
-        EnvUnset unset_global("TBCCL_ALGORITHM");
-        EnvUnset unset_ar("TBCCL_ALL_REDUCE_ALGORITHM");
+        EnvUnset unset_global("BOLTCCL_ALGORITHM");
+        EnvUnset unset_ar("BOLTCCL_ALL_REDUCE_ALGORITHM");
 
         // N=4, count=524292 Int32 elements -> tensor_bytes = 2097168 B
         // (just above the 2 MiB threshold) and divisible by 4 -> Auto
@@ -979,8 +979,8 @@ namespace
 
     void test_public_all_reduce_auto_ineligible_fallback()
     {
-        EnvUnset unset_global("TBCCL_ALGORITHM");
-        EnvUnset unset_ar("TBCCL_ALL_REDUCE_ALGORITHM");
+        EnvUnset unset_global("BOLTCCL_ALGORITHM");
+        EnvUnset unset_ar("BOLTCCL_ALL_REDUCE_ALGORITHM");
 
         // N=4, count=524293 Int32 elements -> tensor_bytes = 2097172 B,
         // still above the 2 MiB threshold, but NOT divisible by 4 ->
@@ -993,13 +993,13 @@ namespace
 
     void test_forced_reference_integration()
     {
-        EnvOverride global("TBCCL_ALGORITHM", "reference");
-        EnvUnset unset_ag("TBCCL_ALL_GATHER_ALGORITHM");
-        EnvUnset unset_rs("TBCCL_REDUCE_SCATTER_ALGORITHM");
-        EnvUnset unset_ar("TBCCL_ALL_REDUCE_ALGORITHM");
+        EnvOverride global("BOLTCCL_ALGORITHM", "reference");
+        EnvUnset unset_ag("BOLTCCL_ALL_GATHER_ALGORITHM");
+        EnvUnset unset_rs("BOLTCCL_REDUCE_SCATTER_ALGORITHM");
+        EnvUnset unset_ar("BOLTCCL_ALL_REDUCE_ALGORITHM");
 
         // Same inputs that resolve Ring under Auto in the tests above
-        // — TBCCL_ALGORITHM=reference must force Reference instead,
+        // — BOLTCCL_ALGORITHM=reference must force Reference instead,
         // and results must still be correct.
         run_all_gather_dispatch(kForcedRefAllGatherBase, 4, 1048576);
         run_reduce_scatter_dispatch(
@@ -1011,10 +1011,10 @@ namespace
 
     void test_forced_ring_integration()
     {
-        EnvOverride global("TBCCL_ALGORITHM", "ring");
-        EnvUnset unset_ag("TBCCL_ALL_GATHER_ALGORITHM");
-        EnvUnset unset_rs("TBCCL_REDUCE_SCATTER_ALGORITHM");
-        EnvUnset unset_ar("TBCCL_ALL_REDUCE_ALGORITHM");
+        EnvOverride global("BOLTCCL_ALGORITHM", "ring");
+        EnvUnset unset_ag("BOLTCCL_ALL_GATHER_ALGORITHM");
+        EnvUnset unset_rs("BOLTCCL_REDUCE_SCATTER_ALGORITHM");
+        EnvUnset unset_ar("BOLTCCL_ALL_REDUCE_ALGORITHM");
 
         // Small sizes that would resolve Reference under Auto —
         // forced Ring must still be selected and still produce correct
@@ -1028,7 +1028,7 @@ namespace
 
     void test_forced_ring_all_reduce_nondivisible_rejects()
     {
-        EnvOverride per_collective("TBCCL_ALL_REDUCE_ALGORITHM", "ring");
+        EnvOverride per_collective("BOLTCCL_ALL_REDUCE_ALGORITHM", "ring");
 
         constexpr std::size_t kSize = 3;
         constexpr std::size_t kCount = 10; // not divisible by 3
@@ -1042,7 +1042,7 @@ namespace
         {
             threads.emplace_back(
                 run_rank, make_options(rank, peers),
-                [](tbccl::World &world)
+                [](boltccl::World &world)
                 {
                     std::vector<std::int32_t> send(kCount, 1);
                     std::vector<std::int32_t> recv(kCount, 0);
@@ -1050,9 +1050,9 @@ namespace
 
                     try
                     {
-                        tbccl::all_reduce(
+                        boltccl::all_reduce(
                             world, send.data(), recv.data(), kCount,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
                     }
                     catch (const std::exception &error)
                     {
@@ -1071,7 +1071,7 @@ namespace
                     expect(
                         threw,
                         "public all_reduce() with "
-                        "TBCCL_ALL_REDUCE_ALGORITHM=ring should reject a "
+                        "BOLTCCL_ALL_REDUCE_ALGORITHM=ring should reject a "
                         "non-divisible count");
                 },
                 std::ref(errors[rank]));

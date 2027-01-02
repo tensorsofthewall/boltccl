@@ -22,7 +22,7 @@ import time
 
 import tb4_health_snapshot as health
 
-PREFIX = 'TBCCL_DIAGNOSTIC '
+PREFIX = 'BOLTCCL_DIAGNOSTIC '
 ROOT = Path(__file__).resolve().parents[1]
 SSH = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5',
        '-o', 'ServerAliveInterval=2', '-o', 'ServerAliveCountMax=3']
@@ -45,7 +45,7 @@ try:
     binary=Path(cfg['argv'][0])
     revision=subprocess.run(['git','-C',cfg['cwd'],'rev-parse','HEAD'],capture_output=True,text=True,timeout=5)
     diff=subprocess.run(['git','-C',cfg['cwd'],'diff','HEAD','--'],capture_output=True,timeout=5)
-    print('TBCCL_WORKER '+json.dumps({'hostname':platform.node(),'system':platform.system(),
+    print('BOLTCCL_WORKER '+json.dumps({'hostname':platform.node(),'system':platform.system(),
         'uname':list(platform.uname()),'git_commit':revision.stdout.strip(),
         'tracked_diff_sha256':hashlib.sha256(diff.stdout).hexdigest(),
         'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'command':cfg['argv']}),file=sys.stderr,flush=True)
@@ -64,7 +64,7 @@ try:
             heartbeat=time.monotonic()
     code=p.returncode
 except BaseException as error:
-    print('TBCCL_WORKER_ERROR '+str(error),file=sys.stderr,flush=True)
+    print('BOLTCCL_WORKER_ERROR '+str(error),file=sys.stderr,flush=True)
     code=124
 finally:
     if p is not None and p.poll() is None:
@@ -91,9 +91,9 @@ def integer_list(text, lower=0, upper=None):
 
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--linux-binary', default=str(ROOT / 'build-release/tbccl_tensor_transfer_bench'))
+    p.add_argument('--linux-binary', default=str(ROOT / 'build-release/boltccl_tensor_transfer_bench'))
     p.add_argument('--linux-root', default=str(ROOT))
-    p.add_argument('--mac-ssh', default='tbccl-mac')
+    p.add_argument('--mac-ssh', default='boltccl-mac')
     p.add_argument('--mac-root')
     p.add_argument('--mac-binary')
     p.add_argument('--mac-python', default='/usr/bin/python3')
@@ -564,8 +564,8 @@ def run(args):
                 meta['machines'] = []
                 for rank in range(len(outcome['exit_codes'])):
                     for line in (directory / f'rank{rank}.stderr').read_text().splitlines():
-                        if line.startswith('TBCCL_WORKER '):
-                            meta['machines'].append(json.loads(line[len('TBCCL_WORKER '):]))
+                        if line.startswith('BOLTCCL_WORKER '):
+                            meta['machines'].append(json.loads(line[len('BOLTCCL_WORKER '):]))
                 if not outcome['success']:
                     raise RuntimeError(outcome['error'])
                 result = parse_result(directory, config, args.loopback)

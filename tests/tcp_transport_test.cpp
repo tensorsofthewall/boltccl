@@ -1,4 +1,4 @@
-#include <tbccl/tcp.hpp>
+#include <boltccl/tcp.hpp>
 
 #include <chrono>
 #include <cstdint>
@@ -27,7 +27,7 @@ namespace
     {
         const std::uint16_t port = kBasePort;
 
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         std::vector<std::uint8_t> sent(64);
 
@@ -49,7 +49,7 @@ namespace
                 connection->send(buffer.data(), buffer.size());
             });
 
-        auto client = tbccl::tcp_connect("127.0.0.1", port, {});
+        auto client = boltccl::tcp_connect("127.0.0.1", port, {});
 
         client->send(sent.data(), sent.size());
 
@@ -70,7 +70,7 @@ namespace
         const std::uint16_t port = kBasePort + 1;
         constexpr std::size_t kSize = 1ULL * 1024 * 1024;
 
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         std::vector<std::uint8_t> sent(kSize);
 
@@ -92,7 +92,7 @@ namespace
                 connection->send(buffer.data(), buffer.size());
             });
 
-        auto client = tbccl::tcp_connect("127.0.0.1", port, {});
+        auto client = boltccl::tcp_connect("127.0.0.1", port, {});
 
         client->send(sent.data(), sent.size());
 
@@ -112,7 +112,7 @@ namespace
     {
         const std::uint16_t port = kBasePort + 2;
 
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         std::thread server(
             [&]()
@@ -134,7 +134,7 @@ namespace
 
         for (std::uint8_t round = 0; round < 2; ++round)
         {
-            auto client = tbccl::tcp_connect("127.0.0.1", port, {});
+            auto client = boltccl::tcp_connect("127.0.0.1", port, {});
 
             client->send(&round, sizeof(round));
 
@@ -157,7 +157,7 @@ namespace
     {
         const std::uint16_t port = kBasePort + 3;
 
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         std::thread server(
             [&]()
@@ -167,7 +167,7 @@ namespace
                 (void)connection;
             });
 
-        auto client = tbccl::tcp_connect("127.0.0.1", port, {});
+        auto client = boltccl::tcp_connect("127.0.0.1", port, {});
 
         server.join();
 
@@ -193,7 +193,7 @@ namespace
     {
         const std::uint16_t port = kBasePort + 4;
 
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         const auto start = std::chrono::steady_clock::now();
 
@@ -216,7 +216,7 @@ namespace
     {
         const std::uint16_t port = kBasePort + 5;
 
-        auto listener = tbccl::tcp_listen("127.0.0.1", port, {});
+        auto listener = boltccl::tcp_listen("127.0.0.1", port, {});
 
         std::thread server(
             [&]()
@@ -237,7 +237,7 @@ namespace
         // so this also exercises the "connection arrives mid-wait" path.
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
-        auto client = tbccl::tcp_connect("127.0.0.1", port, {});
+        auto client = boltccl::tcp_connect("127.0.0.1", port, {});
 
         std::uint8_t sent = 0x7A;
         client->send(&sent, sizeof(sent));

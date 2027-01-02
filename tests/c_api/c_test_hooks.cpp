@@ -3,7 +3,7 @@
 #include "c_internal.hpp"
 #include "communicator_debug.hpp"
 
-extern "C" void tbccl_test_pause_progress(tbcclComm_t comm, int paused)
+extern "C" void boltccl_test_pause_progress(boltcclComm_t comm, int paused)
 {
-    tbccl::detail::debug_set_progress_paused(*comm->comm, paused != 0);
+    boltccl::detail::debug_set_progress_paused(*comm->comm, paused != 0);
 }

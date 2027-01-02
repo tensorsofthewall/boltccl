@@ -30,12 +30,12 @@ VERSION = "0.2.0"
 
 def make_wheel(directory, version=VERSION, corrupt=False):
     plat = PLAT[1]
-    name = f"torch_tbccl-{version}-{PY}-{PY}-{plat}.whl"
-    di = f"torch_tbccl-{version}.dist-info"
+    name = f"torch_boltccl-{version}-{PY}-{PY}-{plat}.whl"
+    di = f"torch_boltccl-{version}.dist-info"
     files = {
-        "torch_tbccl/__init__.py": b"",
-        "torch_tbccl/info.py": b"import json\nprint(json.dumps({'package': '%s', 'fake': True}))\n" % version.encode(),
-        f"{di}/METADATA": f"Metadata-Version: 2.1\nName: torch-tbccl\nVersion: {version}\n".encode(),
+        "torch_boltccl/__init__.py": b"",
+        "torch_boltccl/info.py": b"import json\nprint(json.dumps({'package': '%s', 'fake': True}))\n" % version.encode(),
+        f"{di}/METADATA": f"Metadata-Version: 2.1\nName: torch-boltccl\nVersion: {version}\n".encode(),
         f"{di}/WHEEL": f"Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: false\nTag: {PY}-{PY}-{plat}\n".encode(),
     }
     record = "".join(f"{n},sha256={base64.urlsafe_b64encode(hashlib.sha256(d).digest()).rstrip(b'=').decode()},{len(d)}\n" for n, d in files.items())
@@ -118,7 +118,7 @@ class InstallAdapter(unittest.TestCase):
         return code, q.o.getvalue(), q.e.getvalue()
 
     def installed(self):
-        r = subprocess.run([self.py, "-c", "from importlib import metadata as m;print(m.version('torch-tbccl'))"], capture_output=True, text=True)
+        r = subprocess.run([self.py, "-c", "from importlib import metadata as m;print(m.version('torch-boltccl'))"], capture_output=True, text=True)
         return r.stdout.strip() if r.returncode == 0 else None
 
     def test_install_verify_and_repeat(self):
@@ -126,7 +126,7 @@ class InstallAdapter(unittest.TestCase):
         code, out, err = self.run_cli("--inventory", inv, "install", "--adapter", "torch", "--python", self.py, "--installer", "pip")
         self.assertEqual(code, 0, err + out)
         self.assertIn("checksum and wheel tags verified", out)
-        self.assertIn("OK: torch-tbccl 0.2.0", out)
+        self.assertIn("OK: torch-boltccl 0.2.0", out)
         self.assertEqual(self.installed(), "0.2.0")
         code, out, err = self.run_cli("--inventory", inv, "install", "--adapter", "torch", "--python", self.py, "--installer", "pip")
         self.assertEqual(code, 0, err)
@@ -148,7 +148,7 @@ class InstallAdapter(unittest.TestCase):
         inv, _ = self.release(python="cp399")
         code, out, err = self.run_cli("--inventory", inv, "install", "--adapter", "torch", "--python", self.py)
         self.assertEqual(code, 2)
-        self.assertIn("no torch-tbccl 0.2.0 wheel for CPython", err)
+        self.assertIn("no torch-boltccl 0.2.0 wheel for CPython", err)
         self.assertIsNone(self.installed())
 
     def test_unsupported_architecture_and_implementation(self):
@@ -166,7 +166,7 @@ class InstallAdapter(unittest.TestCase):
         self.fake_dist("torch", "2.12.1")
         code, out, err = self.run_cli("--inventory", inv, "install", "--adapter", "torch", "--python", self.py)
         self.assertEqual(code, 2)
-        self.assertIn("torch 2.12.1 is installed but torch-tbccl 0.2.0 is built for torch 2.13", err)
+        self.assertIn("torch 2.12.1 is installed but torch-boltccl 0.2.0 is built for torch 2.13", err)
         self.assertIn("was not changed", err)
 
     def test_missing_framework_is_not_installed_for_you(self):
@@ -190,7 +190,7 @@ class InstallAdapter(unittest.TestCase):
         with self.assertRaisesRegex(ia.Fail, "needs Apple silicon"):
             ia.check_device("torch", "mps", env)
         with mock.patch("os.path.exists", return_value=False), mock.patch("shutil.which", return_value=None), mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("TBCCL_SKIP_GPU_CHECK", None)
+            os.environ.pop("BOLTCCL_SKIP_GPU_CHECK", None)
             with self.assertRaisesRegex(ia.Fail, "no NVIDIA driver"):
                 ia.check_device("torch", "cuda", {**env, "torch": "2.13.0+cu130"}, cuda="13.0")
 
@@ -249,7 +249,7 @@ class InstallAdapter(unittest.TestCase):
         inv, _ = self.release()
         code, out, err = self.run_cli("--inventory", inv, "install", "--adapter", "exo", "--python", self.py)
         self.assertEqual(code, 2)
-        self.assertIn("--extra tbccl", err)
+        self.assertIn("--extra boltccl", err)
         self.assertIn("tbccl-integration-v2", err)
 
     def test_unknown_version_and_bad_python_path(self):
@@ -277,8 +277,8 @@ class Inventory(unittest.TestCase):
         with Quiet() as q:
             code = ia.main(["--inventory", str(ROOT / "release" / "wheels.json"), "list"])
         self.assertEqual(code, 0)
-        current = json.loads((ROOT / "release" / "ecosystem.json").read_text())["torch_tbccl"]["version"]  # the real inventory follows the current release
-        self.assertIn(f"torch-tbccl {current}", q.o.getvalue())
+        current = json.loads((ROOT / "release" / "ecosystem.json").read_text())["torch_boltccl"]["version"]  # the real inventory follows the current release
+        self.assertIn(f"torch-boltccl {current}", q.o.getvalue())
         self.assertIn("cp312", q.o.getvalue())
 
 

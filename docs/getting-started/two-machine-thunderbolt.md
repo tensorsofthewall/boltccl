@@ -7,7 +7,7 @@ It sets up the network only. It does not need BoltCCL, PyTorch or a GPU, and not
 ```{note}
 **What has been tested.** The procedure was run once on one pair: an Apple silicon Mac mini (macOS 26.5.1) and an x86-64 Linux desktop (kernel 6.18, NetworkManager 1.56.1, firewalld) with an Intel Thunderbolt 4 controller, joined by a Thunderbolt cable, at the default MTU (1500) with the `192.168.77.x` addresses below. Ping and TCP passed in both directions, a two-host PyTorch all-reduce passed on CPU tensors and with CUDA on Linux plus MPS on the Mac, and about 4.2 MB per direction showed up on the Thunderbolt interface counters for a 4 MiB tensor (section 4 of the PyTorch two-host quickstart).
 
-That run was **not** a first-time setup: the machines already had a working Thunderbolt link, so the Mac address was set with `networksetup -setmanual` instead of the Settings window, the existing Linux profile was taken down first, and the existing firewall zone had to be reused (section 8). Nobody who had never seen TBCCL has followed these pages yet. **Not tested:** the Settings-window steps, adding a missing Thunderbolt Bridge service, authorization on a `user` or `secure` Thunderbolt security level, a clean machine, Thunderbolt 3 or 5, other controllers, Mac to Mac, Linux to Linux. Windows is not supported. If something here does not match what you see, please [report it](../project/getting-help.md).
+That run was **not** a first-time setup: the machines already had a working Thunderbolt link, so the Mac address was set with `networksetup -setmanual` instead of the Settings window, the existing Linux profile was taken down first, and the existing firewall zone had to be reused (section 8). Nobody who had never seen BoltCCL has followed these pages yet. **Not tested:** the Settings-window steps, adding a missing Thunderbolt Bridge service, authorization on a `user` or `secure` Thunderbolt security level, a clean machine, Thunderbolt 3 or 5, other controllers, Mac to Mac, Linux to Linux. Windows is not supported. If something here does not match what you see, please [report it](../project/getting-help.md).
 ```
 
 ## 0. How to read this page
@@ -30,7 +30,7 @@ It is not PCIe tunnelling (an external GPU or storage enclosure), it is not a Th
 
 ### The checker you will use
 
-`tools/thunderbolt_link_doctor.py` is a single standard-library Python file that only reads state. It never changes addresses, routes, MTU, firewall rules or device authorization, never loads modules and never resets anything. You can use it without installing TBCCL:
+`tools/thunderbolt_link_doctor.py` is a single standard-library Python file that only reads state. It never changes addresses, routes, MTU, firewall rules or device authorization, never loads modules and never resets anything. You can use it without installing BoltCCL:
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/tensorsofthewall/boltccl/main/tools/thunderbolt_link_doctor.py

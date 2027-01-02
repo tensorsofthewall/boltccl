@@ -2,17 +2,17 @@
 
 #include "host_backend.hpp"
 
-#ifdef TBCCL_ENABLE_CUDA
+#ifdef BOLTCCL_ENABLE_CUDA
 #include "cuda_backend.hpp"
 #endif
 
-#ifdef TBCCL_ENABLE_METAL
+#ifdef BOLTCCL_ENABLE_METAL
 #include "metal_backend.hpp"
 #endif
 
 #include <stdexcept>
 
-namespace tbccl_bench::tensor
+namespace boltccl_bench::tensor
 {
 
 std::string backend_kind_name(BackendKind kind)
@@ -68,14 +68,14 @@ bool backend_kind_available(BackendKind kind)
         return true;
     case BackendKind::CudaPageable:
     case BackendKind::CudaPinned:
-#ifdef TBCCL_ENABLE_CUDA
+#ifdef BOLTCCL_ENABLE_CUDA
         return true;
 #else
         return false;
 #endif
     case BackendKind::MetalShared:
     case BackendKind::MetalPrivateStaged:
-#ifdef TBCCL_ENABLE_METAL
+#ifdef BOLTCCL_ENABLE_METAL
         return true;
 #else
         return false;
@@ -101,7 +101,7 @@ std::unique_ptr<TensorBackend> make_backend(BackendKind kind)
 
     case BackendKind::CudaPageable:
     case BackendKind::CudaPinned:
-#ifdef TBCCL_ENABLE_CUDA
+#ifdef BOLTCCL_ENABLE_CUDA
         return make_cuda_backend(kind);
 #else
         break;
@@ -109,7 +109,7 @@ std::unique_ptr<TensorBackend> make_backend(BackendKind kind)
 
     case BackendKind::MetalShared:
     case BackendKind::MetalPrivateStaged:
-#ifdef TBCCL_ENABLE_METAL
+#ifdef BOLTCCL_ENABLE_METAL
         return make_metal_backend(kind);
 #else
         break;
@@ -121,4 +121,4 @@ std::unique_ptr<TensorBackend> make_backend(BackendKind kind)
     throw std::runtime_error("make_backend: unhandled BackendKind");
 }
 
-} // namespace tbccl_bench::tensor
+} // namespace boltccl_bench::tensor

@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <cstring>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
     // Ring all-gather over N-1 steps. At step s (0-indexed), each rank
@@ -125,4 +125,4 @@ namespace tbccl::detail
             });
     }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

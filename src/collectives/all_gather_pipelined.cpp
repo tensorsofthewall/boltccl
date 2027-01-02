@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <cstring>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
     // Same N-1 step ring topology and send_chunk(s)/recv_chunk(s)
@@ -147,4 +147,4 @@ namespace tbccl::detail
             });
     }
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

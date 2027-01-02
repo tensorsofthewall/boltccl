@@ -1,7 +1,7 @@
 # B3C preset: heterogeneous device-memory end-to-end transfer over the link, with a host-memory control and the host-only ack-calibration mode
 # Physical (Thunderbolt) campaign between a CUDA host (host-a) and a Metal host (host-b). Real addresses, paths and launcher live in a git-ignored overlay; this file holds the
 # workload matrix and the safety limits. Run `doctor --probe --allow-physical` and `--dry-run` first, then run tier by tier with --allow-physical. Results are local and git-ignored.
-schema: tbccl-bench-config/1
+schema: boltccl-bench-config/1
 name: b3c-transfer
 description: "heterogeneous device-memory end-to-end transfer over the link, with a host-memory control and the host-only ack-calibration mode"
 defaults:
@@ -23,7 +23,7 @@ limits:
   max_campaign_s: 3600
 topology:
   kind: direct-link
-  interconnect: thunderbolt4-ip      # a label for reports; TBCCL's transport is TCP over IPv4, never RDMA
+  interconnect: thunderbolt4-ip      # a label for reports; BoltCCL's transport is TCP over IPv4, never RDMA
   transport: tcp
   physical: true
 hosts:

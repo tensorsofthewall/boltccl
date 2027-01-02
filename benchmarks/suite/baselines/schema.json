@@ -1,10 +1,10 @@
 {
-  "title": "TBCCL benchmark baseline catalog",
+  "title": "BoltCCL benchmark baseline catalog",
   "type": "object",
   "required": ["schema_version", "kind", "catalog_id", "cases"],
   "additionalProperties": false,
   "properties": {
-    "schema_version": {"const": "tbccl-bench-baseline/1"},
+    "schema_version": {"const": "boltccl-bench-baseline/1"},
     "kind": {"enum": ["definitions", "snapshot"]},
     "catalog_id": {"type": "string"},
     "description": {"type": "string"},

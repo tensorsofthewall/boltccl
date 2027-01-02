@@ -5,7 +5,7 @@
 
 #include "device_buffer.hpp"
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include <chrono>
 #include <cstdio>
@@ -15,7 +15,7 @@
 namespace devq
 {
 
-using tbccl::DataType;
+using boltccl::DataType;
 
 struct Options
 {
@@ -27,7 +27,7 @@ struct Options
 
 struct Run
 {
-    tbccl::Communicator &com;
+    boltccl::Communicator &com;
     int rank;
     const Options &opt;
     int checks = 0, failures = 0;
@@ -40,7 +40,7 @@ struct Run
         std::printf("CHECK FAIL rank=%d %s\n", rank, what.c_str());
         std::fflush(stdout);
     }
-    bool done(tbccl::Work w, const std::string &what)
+    bool done(boltccl::Work w, const std::string &what)
     {
         w.wait();
         check(!w.has_error(), what + (w.has_error() ? ": " + w.error() : ""));
@@ -90,7 +90,7 @@ inline void duplex(Run &r)
     const int k = 4;
     const std::size_t n = (3u << 20) + 5;
     std::vector<std::unique_ptr<Buffer>> out, in;
-    std::vector<tbccl::Work> works;
+    std::vector<boltccl::Work> works;
     auto bcast = r.buffer(n);
     bcast->fill(DataType::UInt8, n, r.rank == 0 ? 90u : 91u, kByteMod, r.opt.delay_ms);
     for (int i = 0; i < k; ++i)
@@ -113,11 +113,11 @@ inline void allreduce(Run &r)
         for (std::size_t bytes : {std::size_t{40}, std::size_t{4} << 20, r.opt.big / 4 * 4})
         for (int slow = 0; slow < 2; ++slow) // one rank's input is produced long after the other's: rank 0 reduces, rank 1 sends
         {
-            const std::size_t count = bytes / tbccl::datatype_size(type);
+            const std::size_t count = bytes / boltccl::datatype_size(type);
             auto buf = r.buffer(bytes);
             buf->fill(type, count, r.rank == 0 ? 3u : 5u, kTypedMod, r.rank == slow ? 3 * r.opt.delay_ms : 0);
-            const std::string tag = "all_reduce " + std::string(tbccl::datatype_label(type)) + " " + std::to_string(count);
-            r.done(r.com.all_reduce(buf->view(bytes), buf->view(bytes), count, type, tbccl::ReduceOp::Sum, buf->context()), tag);
+            const std::string tag = "all_reduce " + std::string(boltccl::datatype_label(type)) + " " + std::to_string(count);
+            r.done(r.com.all_reduce(buf->view(bytes), buf->view(bytes), count, type, boltccl::ReduceOp::Sum, buf->context()), tag);
             r.expect(*buf, type, count, 3u, 5, kTypedMod, tag);
         }
 }

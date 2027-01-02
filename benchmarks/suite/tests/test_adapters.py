@@ -97,7 +97,7 @@ class Parsing(SuiteTestCase):
         ctx = run.RunContext(make_config())
         ctx.executable = lambda name, host: f"/x/{name}"
         g = REGISTRY["small_message_latency"].plan(point("small_message_latency", "p2p", 64), ctx, [1, 2], "/tmp")
-        self.assertTrue(all(i.env == {"TBCCL_BENCH_BOTH": "1"} for i in g.invocations))
+        self.assertTrue(all(i.env == {"BOLTCCL_BENCH_BOTH": "1"} for i in g.invocations))
 
     def test_malformed_or_empty_output(self):
         with self.assertRaises(ParseError):

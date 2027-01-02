@@ -35,7 +35,7 @@ class Readable(unittest.TestCase):
         self.assertTrue(any(n.startswith("exo_") for n in names["b6"]))
         for r in load("b6"):
             inf = r["configuration"]["inference"]
-            self.assertIn(inf["backend"], ("MlxRing", "MlxTbccl"))
+            self.assertIn(inf["backend"], ("MlxRing", "MlxBoltccl"))
             self.assertTrue(inf.get("stage_layers") and inf.get("stage_hosts"))  # the placement identity the comparator needs
         for r in load("b5"):
             self.assertTrue(r["configuration"]["inference"].get("stage_devices"))  # B5 recorded the device of each stage
@@ -72,9 +72,9 @@ class Readable(unittest.TestCase):
         b6 = load("b6")
         by_backend = {r["configuration"]["inference"]["backend"]: r for r in b6}
         if len(by_backend) == 2:
-            mixed = compare.compare([by_backend["MlxRing"]], [by_backend["MlxTbccl"]])
+            mixed = compare.compare([by_backend["MlxRing"]], [by_backend["MlxBoltccl"]])
             for c in mixed["comparisons"]:
-                self.assertNotEqual(c["label"], "equivalent", "a MlxRing record must not be called equivalent to a MlxTbccl one")
+                self.assertNotEqual(c["label"], "equivalent", "a MlxRing record must not be called equivalent to a MlxBoltccl one")
 
     def test_fixtures_hold_no_private_values(self):
         for path in HISTORICAL.glob("*.jsonl"):

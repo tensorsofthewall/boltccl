@@ -6,9 +6,9 @@
 
 #include <iostream>
 
-using tbccl_test::expect;
-using namespace tbccl;
-using namespace tbccl::detail;
+using boltccl_test::expect;
+using namespace boltccl;
+using namespace boltccl::detail;
 
 namespace
 {

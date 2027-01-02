@@ -3,12 +3,12 @@
 // The built-in host-pointer AsyncMemoryBackend, shared by the Host/MetalShared provider and the N-rank collective control messages
 // (descriptors, verdicts). Direct transport access: the transport reads/writes the buffer in place, no staging.
 
-#include <tbccl/async_transfer.hpp>
+#include <boltccl/async_transfer.hpp>
 
 #include <cstddef>
 #include <cstring>
 
-namespace tbccl::detail
+namespace boltccl::detail
 {
 
 class HostPointerAsyncBackend final : public AsyncMemoryBackend
@@ -41,4 +41,4 @@ private:
     std::size_t capacity_;
 };
 
-} // namespace tbccl::detail
+} // namespace boltccl::detail

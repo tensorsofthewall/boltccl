@@ -1,10 +1,10 @@
-#include <tbccl/error.hpp>
-#include <tbccl/buffer.hpp>
+#include <boltccl/error.hpp>
+#include <boltccl/buffer.hpp>
 
 #include <limits>
 #include <stdexcept>
 
-namespace tbccl
+namespace boltccl
 {
 
 void validate_buffer_view(
@@ -36,4 +36,4 @@ void validate_buffer_view(
     }
 }
 
-} // namespace tbccl
+} // namespace boltccl

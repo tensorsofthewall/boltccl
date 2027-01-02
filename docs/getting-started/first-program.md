@@ -4,11 +4,11 @@ A BoltCCL program needs two things the library deliberately does not provide: a 
 
 ## Smallest possible programs
 
-Before writing real communication code, build and run the two tiny examples from [installing](install.md): `examples/version_check.c` (links `TBCCL::tbccl_c` and prints the version and C ABI) and `examples/two_rank_threads.cpp` (two ranks as two threads of one process, one `all_reduce`, on loopback). If both run, your installation, headers and linking are correct.
+Before writing real communication code, build and run the two tiny examples from [installing](install.md): `examples/version_check.c` (links `BoltCCL::boltccl_c` and prints the version and C ABI) and `examples/two_rank_threads.cpp` (two ranks as two threads of one process, one `all_reduce`, on loopback). If both run, your installation, headers and linking are correct.
 
 ## From C
 
-The [C API quickstart](../guides/c-api-quickstart.md) is a complete, compiled and tested program (`examples/c_quickstart.c`): two processes on one machine exchange endpoint blobs through pipes, send a message and run a Float32 `all_reduce`. It uses only `<tbccl/tbccl.h>` and links `TBCCL::tbccl_c`.
+The [C API quickstart](../guides/c-api-quickstart.md) is a complete, compiled and tested program (`examples/c_quickstart.c`): two processes on one machine exchange endpoint blobs through pipes, send a message and run a Float32 `all_reduce`. It uses only `<boltccl/boltccl.h>` and links `BoltCCL::boltccl_c`.
 
 ## From C++
 
@@ -25,7 +25,7 @@ Each rank's data endpoint is its control port plus 1000, so keep both ports free
 
 ## What success looks like
 
-`version_check` prints `TBCCL 0.8.0, C ABI 1`, and `two_rank_threads` prints `TBCCL 0.8.0: all_reduce(Sum) of 1 and 2 -> 3 and 3` and exits with status 0 (the program returns non-zero if either rank's result is not 3). **This showed** a working two-rank `all_reduce` through the real transport on one machine. **It did not show** behavior across machines or over a physical link, and these two programs use host memory only (`async_allreduce` can use device memory with `--backend cuda` or `--backend metal-shared`). **Read next:** the list below. **If it fails:** [Troubleshooting](../guides/troubleshooting.md), starting at "Start here".
+`version_check` prints `BoltCCL 0.9.0, C ABI 2`, and `two_rank_threads` prints `BoltCCL 0.9.0: all_reduce(Sum) of 1 and 2 -> 3 and 3` and exits with status 0 (the program returns non-zero if either rank's result is not 3). **This showed** a working two-rank `all_reduce` through the real transport on one machine. **It did not show** behavior across machines or over a physical link, and these two programs use host memory only (`async_allreduce` can use device memory with `--backend cuda` or `--backend metal-shared`). **Read next:** the list below. **If it fails:** [Troubleshooting](../guides/troubleshooting.md), starting at "Start here".
 
 ## What to read next
 

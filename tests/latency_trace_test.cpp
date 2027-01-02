@@ -1,8 +1,8 @@
-// The internal per-operation latency trace. With TBCCL_LATENCY_TRACE set before first use, every point-to-point operation records ordered events
+// The internal per-operation latency trace. With BOLTCCL_LATENCY_TRACE set before first use, every point-to-point operation records ordered events
 // (submit, admission, worker dequeue, terminal, waiter wake, wait return, plus the socket-level sites for send and receive). Run with the argument
 // `off` the trace must record nothing (the negative control for the gate: a trace that is not off by default would fail it).
 
-#include <tbccl/communicator.hpp>
+#include <boltccl/communicator.hpp>
 
 #include "../src/transport/latency_trace.hpp"
 
@@ -28,39 +28,39 @@ constexpr std::uint16_t kPort = 29960;
 int main(int argc, char **argv)
 {
     const bool off = argc > 1 && std::string(argv[1]) == "off";
-    if (!off) ::setenv("TBCCL_LATENCY_TRACE", "/tmp/tbccl_latency_trace_test", 1);
-    else ::unsetenv("TBCCL_LATENCY_TRACE");
+    if (!off) ::setenv("BOLTCCL_LATENCY_TRACE", "/tmp/boltccl_latency_trace_test", 1);
+    else ::unsetenv("BOLTCCL_LATENCY_TRACE");
     try
     {
-        tbccl::CommunicatorOptions o0;
+        boltccl::CommunicatorOptions o0;
         o0.rank = 0;
         o0.peers = {{"127.0.0.1", kPort}, {"127.0.0.1", static_cast<std::uint16_t>(kPort + 1)}};
         auto o1 = o0;
         o1.rank = 1;
-        std::unique_ptr<tbccl::Communicator> c1;
-        std::thread t1([&] { c1 = tbccl::Communicator::create(o1); });
-        auto c0 = tbccl::Communicator::create(o0);
+        std::unique_ptr<boltccl::Communicator> c1;
+        std::thread t1([&] { c1 = boltccl::Communicator::create(o1); });
+        auto c0 = boltccl::Communicator::create(o0);
         t1.join();
 
         std::vector<std::uint8_t> out(2048, 7), in(2048, 0);
-        const tbccl::BufferView sv{tbccl::MemoryKind::Host, out.data(), out.size(), -1};
-        const tbccl::BufferView rv{tbccl::MemoryKind::Host, in.data(), in.size(), -1};
+        const boltccl::BufferView sv{boltccl::MemoryKind::Host, out.data(), out.size(), -1};
+        const boltccl::BufferView rv{boltccl::MemoryKind::Host, in.data(), in.size(), -1};
         for (int i = 0; i < 5; ++i)
         {
-            auto r = c1->recv(rv, in.size(), tbccl::DataType::UInt8, 0);
-            auto s = c0->send(sv, out.size(), tbccl::DataType::UInt8, 1);
+            auto r = c1->recv(rv, in.size(), boltccl::DataType::UInt8, 0);
+            auto s = c0->send(sv, out.size(), boltccl::DataType::UInt8, 1);
             s.wait();
             r.wait();
         }
         expect(std::memcmp(out.data(), in.data(), out.size()) == 0, "payload intact with the trace compiled in");
 
-        auto &trace = tbccl::detail::LatencyTrace::get();
+        auto &trace = boltccl::detail::LatencyTrace::get();
         const std::size_t p2p_events = trace.recorded();
         constexpr int kGathers = 3;
         std::vector<std::uint8_t> a0(2048), a1(2048), b0(2048), b1(2048), other(2048, 9);
         for (int i = 0; i < kGathers; ++i)
         {
-            const auto view = [](std::vector<std::uint8_t> &v) { return tbccl::BufferView{tbccl::MemoryKind::Host, v.data(), v.size(), -1}; };
+            const auto view = [](std::vector<std::uint8_t> &v) { return boltccl::BufferView{boltccl::MemoryKind::Host, v.data(), v.size(), -1}; };
             auto w1 = c1->all_gather(view(other), {view(b0), view(b1)});
             auto w0 = c0->all_gather(view(out), {view(a0), view(a1)});
             w0.wait();
@@ -109,13 +109,13 @@ int main(int argc, char **argv)
         {
             const auto &e = trace.event(i);
             all[e.id][e.site] = e.ns;
-            if (e.site == tbccl::detail::kLatCollChildPosted) posted[e.id].push_back(e.aux);
-            if (e.site == tbccl::detail::kLatCollChildObserved) observed[e.id].push_back(e.aux);
+            if (e.site == boltccl::detail::kLatCollChildPosted) posted[e.id].push_back(e.aux);
+            if (e.site == boltccl::detail::kLatCollChildObserved) observed[e.id].push_back(e.aux);
         }
         int parents = 0;
         for (const auto &[id, sites] : all)
         {
-            if (!sites.count(tbccl::detail::kLatCollSubmit)) continue;
+            if (!sites.count(boltccl::detail::kLatCollSubmit)) continue;
             ++parents;
             const auto at = [&](std::uint32_t site) { return sites.at(site); };
             for (std::uint32_t site : {11u, 12u, 13u, 8u, 9u, 10u}) expect(sites.count(site) != 0, "collective " + std::to_string(id) + " has site " + std::to_string(site));

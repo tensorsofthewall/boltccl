@@ -2,12 +2,12 @@
 // exchange in flight, a peer that goes away, and destruction with an outstanding exchange. After every aborted or failed exchange the buffers are overwritten with a
 // sentinel once the Work is terminal and checked again after a settle period: a transfer still writing into (or a staging copy still reading from) the caller's
 // device memory would be seen as a changed sentinel, so "terminal" must mean no further access. Every wait is bounded.
-// Run once per TBCCL_STAGED_CHUNK_BYTES setting (unset, an aligned and an odd value). Needs a CUDA device.
+// Run once per BOLTCCL_STAGED_CHUNK_BYTES setting (unset, an aligned and an odd value). Needs a CUDA device.
 
 #include "mesh_test_support.hpp"
 
-#include <tbccl/communicator.hpp>
-#include <tbccl/cuda_support.hpp>
+#include <boltccl/communicator.hpp>
+#include <boltccl/cuda_support.hpp>
 
 #include <cuda_runtime.h>
 
@@ -73,11 +73,11 @@ struct Buffers
             h_o1.assign(n, 0xEE);
         }
     }
-    tbccl::BufferView in() { return cuda ? tbccl::BufferView{tbccl::MemoryKind::Cuda, d_in->p, bytes, 0} : tbccl::BufferView{tbccl::MemoryKind::Host, h_in.data(), bytes, -1}; }
-    tbccl::BufferView out(int i)
+    boltccl::BufferView in() { return cuda ? boltccl::BufferView{boltccl::MemoryKind::Cuda, d_in->p, bytes, 0} : boltccl::BufferView{boltccl::MemoryKind::Host, h_in.data(), bytes, -1}; }
+    boltccl::BufferView out(int i)
     {
-        if (cuda) return {tbccl::MemoryKind::Cuda, (i == 0 ? d_o0 : d_o1)->p, bytes, 0};
-        return {tbccl::MemoryKind::Host, (i == 0 ? h_o0 : h_o1).data(), bytes, -1};
+        if (cuda) return {boltccl::MemoryKind::Cuda, (i == 0 ? d_o0 : d_o1)->p, bytes, 0};
+        return {boltccl::MemoryKind::Host, (i == 0 ? h_o0 : h_o1).data(), bytes, -1};
     }
     void set_input(const std::vector<std::uint8_t> &v)
     {
@@ -108,7 +108,7 @@ struct Buffers
     std::vector<std::uint8_t> output(int i) { return cuda ? (i == 0 ? d_o0 : d_o1)->download() : (i == 0 ? h_o0 : h_o1); }
 };
 
-// After a terminal Work no TBCCL thread may still access the caller's memory: overwrite with a sentinel, let any late copy land, and check it is untouched.
+// After a terminal Work no BoltCCL thread may still access the caller's memory: overwrite with a sentinel, let any late copy land, and check it is untouched.
 void expect_no_late_access(Buffers &b, const std::string &what)
 {
     b.sentinel(0x5A);
@@ -119,7 +119,7 @@ void expect_no_late_access(Buffers &b, const std::string &what)
 void gather_case(bool cuda0, bool cuda1, std::size_t bytes, std::size_t seq)
 {
     World w(2);
-    w.run([&](std::size_t rank, tbccl::Communicator &comm) {
+    w.run([&](std::size_t rank, boltccl::Communicator &comm) {
         Buffers b(rank == 0 ? cuda0 : cuda1, bytes);
         std::vector<std::uint8_t> mine(bytes);
         for (std::size_t j = 0; j < bytes; ++j) mine[j] = pat(rank, seq, j);
@@ -142,11 +142,11 @@ void gather_case(bool cuda0, bool cuda1, std::size_t bytes, std::size_t seq)
 void abort_case(bool cuda0, bool cuda1, bool use_rank1_abort)
 {
     World w(2);
-    w.run([&](std::size_t rank, tbccl::Communicator &comm) {
+    w.run([&](std::size_t rank, boltccl::Communicator &comm) {
         const std::size_t bytes = std::size_t{48} << 20;
         Buffers b(rank == 0 ? cuda0 : cuda1, bytes);
         b.sentinel(static_cast<std::uint8_t>(rank + 1));
-        std::optional<tbccl::Work> work;
+        std::optional<boltccl::Work> work;
         try
         {
             work = comm.all_gather(b.in(), {b.out(0), b.out(1)});
@@ -173,7 +173,7 @@ void peer_exit_case(bool cuda_survivor, bool cuda_leaver)
 {
     auto slots = bootstrap(healthy_slots(2));
     for (auto &s : slots) expect(s.comm != nullptr, "bootstrap: " + s.error);
-    std::unique_ptr<tbccl::Communicator> survivor = std::move(slots[0].comm), leaver = std::move(slots[1].comm);
+    std::unique_ptr<boltccl::Communicator> survivor = std::move(slots[0].comm), leaver = std::move(slots[1].comm);
     const std::size_t bytes = std::size_t{64} << 20;
     Buffers sb(cuda_survivor, bytes), lb(cuda_leaver, bytes);
     sb.sentinel(1);
@@ -212,7 +212,7 @@ void destruction_case(bool cuda0, bool cuda1)
 
 int main()
 {
-    tbccl::register_cuda_support();
+    boltccl::register_cuda_support();
     std::thread([] {
         std::this_thread::sleep_for(900s);
         std::fprintf(stderr, "STALLED: communicator_n2_all_gather_cuda_test exceeded 900 s\n");

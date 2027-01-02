@@ -6,7 +6,7 @@
 
 | Component | Network use |
 |---|---|
-| libtbccl (the runtime, inside every adapter wheel) | TCP connections to the peer endpoints you configure, and to nothing else. No name lookups of external services, no HTTP code. |
+| libboltccl (the runtime, inside every adapter wheel) | TCP connections to the peer endpoints you configure, and to nothing else. No name lookups of external services, no HTTP code. |
 | `torch-boltccl`, `vllm-boltccl`, `exo-boltccl` (Python packages) | None of their own. They import no HTTP client library. The framework they plug into keeps its own network behaviour, below. |
 | `scripts/install_adapter.py` (optional) | Downloads the release inventory, `SHA256SUMS` and one wheel from GitHub (`github.com`, HTTPS), and runs `pip`/`uv` to install it. `--dry-run` downloads nothing. It sends no identifying data beyond what any HTTPS download reveals to GitHub. |
 | `tools/collect_diagnostics.py` | None. It prints to standard output or a file you choose; you decide whether to post it. |

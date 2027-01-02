@@ -1,5 +1,5 @@
-#include <tbccl/collectives.hpp>
-#include <tbccl/tcp_world.hpp>
+#include <boltccl/collectives.hpp>
+#include <boltccl/tcp_world.hpp>
 
 #include "all_gather_internal.hpp"
 #include "all_reduce_internal.hpp"
@@ -19,12 +19,12 @@
 #include <type_traits>
 #include <vector>
 
-using tbccl_test::deterministic_buffer;
-using tbccl_test::expect;
-using tbccl_test::join_and_check;
-using tbccl_test::make_local_peers;
-using tbccl_test::make_options;
-using tbccl_test::run_rank;
+using boltccl_test::deterministic_buffer;
+using boltccl_test::expect;
+using boltccl_test::join_and_check;
+using boltccl_test::make_local_peers;
+using boltccl_test::make_options;
+using boltccl_test::run_rank;
 
 namespace
 {
@@ -73,20 +73,20 @@ namespace
     }
 
     template <typename T>
-    void combine(T &acc, T value, tbccl::ReduceOp op)
+    void combine(T &acc, T value, boltccl::ReduceOp op)
     {
         switch (op)
         {
-        case tbccl::ReduceOp::Sum:
+        case boltccl::ReduceOp::Sum:
             acc = acc + value;
             break;
-        case tbccl::ReduceOp::Product:
+        case boltccl::ReduceOp::Product:
             acc = acc * value;
             break;
-        case tbccl::ReduceOp::Min:
+        case boltccl::ReduceOp::Min:
             acc = acc < value ? acc : value;
             break;
-        case tbccl::ReduceOp::Max:
+        case boltccl::ReduceOp::Max:
             acc = acc > value ? acc : value;
             break;
         }
@@ -122,8 +122,8 @@ namespace
         std::uint16_t base_port,
         std::size_t size,
         std::size_t count,
-        tbccl::DataType datatype,
-        tbccl::ReduceOp op,
+        boltccl::DataType datatype,
+        boltccl::ReduceOp op,
         int timeout_ms = 5000)
     {
         auto peers = make_local_peers(base_port, size);
@@ -136,7 +136,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers, timeout_ms),
-                [rank, count, datatype, op](tbccl::World &world)
+                [rank, count, datatype, op](boltccl::World &world)
                 {
                     constexpr std::uint32_t kSeed = 0x2345u;
                     const std::size_t size2 = world.size();
@@ -164,7 +164,7 @@ namespace
 
                     std::vector<T> reference_recv(count, T{});
 
-                    tbccl::detail::all_reduce_reference(
+                    boltccl::detail::all_reduce_reference(
                         world, send.data(), reference_recv.data(), count,
                         datatype, op);
 
@@ -180,7 +180,7 @@ namespace
 
                     std::vector<T> ring_recv(count, T{});
 
-                    tbccl::detail::all_reduce_ring(
+                    boltccl::detail::all_reduce_ring(
                         world, send.data(), ring_recv.data(), count,
                         datatype, op);
 
@@ -215,7 +215,7 @@ namespace
 
             run_correctness<std::int32_t>(
                 static_cast<std::uint16_t>(kRankCountsBase + offset), size,
-                count, tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                count, boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
 
             std::cout << "[PASS] test_rank_counts (size=" << size << ")\n";
         }
@@ -240,7 +240,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [count](tbccl::World &world)
+                [count](boltccl::World &world)
                 {
                     std::vector<std::int32_t> send(count, 1);
                     std::vector<std::int32_t> recv(count, 0);
@@ -248,9 +248,9 @@ namespace
 
                     try
                     {
-                        tbccl::detail::all_reduce_ring(
+                        boltccl::detail::all_reduce_ring(
                             world, send.data(), recv.data(), count,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
                     }
                     catch (const std::exception &error)
                     {
@@ -292,15 +292,15 @@ namespace
     void test_single_rank()
     {
         auto peers = make_local_peers(kSingleRankBase, 1);
-        auto world = tbccl::create_tcp_world(make_options(0, peers));
+        auto world = boltccl::create_tcp_world(make_options(0, peers));
 
         {
             const std::vector<std::int32_t> send = {1, -2, 3, 0};
             std::vector<std::int32_t> recv(send.size(), 0);
 
-            tbccl::detail::all_reduce_ring(
+            boltccl::detail::all_reduce_ring(
                 *world, send.data(), recv.data(), send.size(),
-                tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
 
             expect(recv == send, "single-rank ring all_reduce should equal input");
         }
@@ -309,9 +309,9 @@ namespace
             const std::vector<float> send = {1.5f, -2.25f, 3.0f};
             std::vector<float> recv(send.size(), 0.0f);
 
-            tbccl::detail::all_reduce_ring(
+            boltccl::detail::all_reduce_ring(
                 *world, send.data(), recv.data(), send.size(),
-                tbccl::DataType::Float32, tbccl::ReduceOp::Min);
+                boltccl::DataType::Float32, boltccl::ReduceOp::Min);
 
             expect(
                 recv == send,
@@ -328,17 +328,17 @@ namespace
     void test_every_datatype()
     {
         run_correctness<std::int32_t>(
-            kEveryDatatypeBase, 3, 6, tbccl::DataType::Int32,
-            tbccl::ReduceOp::Sum);
+            kEveryDatatypeBase, 3, 6, boltccl::DataType::Int32,
+            boltccl::ReduceOp::Sum);
         run_correctness<std::int64_t>(
-            kEveryDatatypeBase + 4, 3, 6, tbccl::DataType::Int64,
-            tbccl::ReduceOp::Sum);
+            kEveryDatatypeBase + 4, 3, 6, boltccl::DataType::Int64,
+            boltccl::ReduceOp::Sum);
         run_correctness<float>(
-            kEveryDatatypeBase + 8, 3, 6, tbccl::DataType::Float32,
-            tbccl::ReduceOp::Sum);
+            kEveryDatatypeBase + 8, 3, 6, boltccl::DataType::Float32,
+            boltccl::ReduceOp::Sum);
         run_correctness<double>(
-            kEveryDatatypeBase + 12, 3, 6, tbccl::DataType::Float64,
-            tbccl::ReduceOp::Sum);
+            kEveryDatatypeBase + 12, 3, 6, boltccl::DataType::Float64,
+            boltccl::ReduceOp::Sum);
 
         std::cout << "[PASS] test_every_datatype\n";
     }
@@ -352,11 +352,11 @@ namespace
         std::uint16_t base = kEveryOperationBase;
 
         for (auto op :
-             {tbccl::ReduceOp::Sum, tbccl::ReduceOp::Product,
-              tbccl::ReduceOp::Min, tbccl::ReduceOp::Max})
+             {boltccl::ReduceOp::Sum, boltccl::ReduceOp::Product,
+              boltccl::ReduceOp::Min, boltccl::ReduceOp::Max})
         {
             run_correctness<std::int32_t>(
-                base, 3, 6, tbccl::DataType::Int32, op);
+                base, 3, 6, boltccl::DataType::Int32, op);
             base = static_cast<std::uint16_t>(base + 4);
         }
 
@@ -378,14 +378,14 @@ namespace
 
         struct Case
         {
-            tbccl::ReduceOp op;
+            boltccl::ReduceOp op;
             std::vector<std::int32_t> expected;
         };
 
         const std::vector<Case> cases = {
-            {tbccl::ReduceOp::Sum, {-3, 7, 1}},
-            {tbccl::ReduceOp::Min, {-5, -4, -3}},
-            {tbccl::ReduceOp::Max, {3, 9, 6}},
+            {boltccl::ReduceOp::Sum, {-3, 7, 1}},
+            {boltccl::ReduceOp::Min, {-5, -4, -3}},
+            {boltccl::ReduceOp::Max, {3, 9, 6}},
         };
 
         std::vector<std::exception_ptr> errors(kSize);
@@ -396,15 +396,15 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank, &send, &cases](tbccl::World &world)
+                [rank, &send, &cases](boltccl::World &world)
                 {
                     for (const auto &c : cases)
                     {
                         std::vector<std::int32_t> recv(3, 0);
 
-                        tbccl::detail::all_reduce_ring(
+                        boltccl::detail::all_reduce_ring(
                             world, send[rank].data(), recv.data(), 3,
-                            tbccl::DataType::Int32, c.op);
+                            boltccl::DataType::Int32, c.op);
 
                         expect(
                             recv == c.expected,
@@ -440,7 +440,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank, size](tbccl::World &world)
+                [rank, size](boltccl::World &world)
                 {
                     std::vector<std::int32_t> buffer(size);
 
@@ -450,9 +450,9 @@ namespace
                                     static_cast<std::int32_t>(i) * 10 + 1;
                     }
 
-                    tbccl::detail::all_reduce_ring(
+                    boltccl::detail::all_reduce_ring(
                         world, buffer.data(), buffer.data(), buffer.size(),
-                        tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                        boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
 
                     for (std::size_t i = 0; i < size; ++i)
                     {
@@ -495,14 +495,14 @@ namespace
     void test_unusual_divisible_counts()
     {
         run_correctness<std::int64_t>(
-            kUnusualDivisibleBase, 3, 771, tbccl::DataType::Int64,
-            tbccl::ReduceOp::Sum);
+            kUnusualDivisibleBase, 3, 771, boltccl::DataType::Int64,
+            boltccl::ReduceOp::Sum);
         run_correctness<std::int64_t>(
-            kUnusualDivisibleBase + 8, 5, 1285, tbccl::DataType::Int64,
-            tbccl::ReduceOp::Sum);
+            kUnusualDivisibleBase + 8, 5, 1285, boltccl::DataType::Int64,
+            boltccl::ReduceOp::Sum);
         run_correctness<std::int64_t>(
-            kUnusualDivisibleBase + 16, 7, 1799, tbccl::DataType::Int64,
-            tbccl::ReduceOp::Sum);
+            kUnusualDivisibleBase + 16, 7, 1799, boltccl::DataType::Int64,
+            boltccl::ReduceOp::Sum);
 
         std::cout << "[PASS] test_unusual_divisible_counts\n";
     }
@@ -519,18 +519,18 @@ namespace
         constexpr std::size_t kOneMiBCount = 262144; // Float32 elements
 
         run_correctness<float>(
-            kLargePayloadBase, 4, kOneMiBCount, tbccl::DataType::Float32,
-            tbccl::ReduceOp::Sum, /*timeout_ms=*/10000);
+            kLargePayloadBase, 4, kOneMiBCount, boltccl::DataType::Float32,
+            boltccl::ReduceOp::Sum, /*timeout_ms=*/10000);
         std::cout << "[PASS] test_large_payload (size=4, ~1 MiB)\n";
 
         run_correctness<float>(
-            kLargePayloadBase + 8, 2, kOneMiBCount, tbccl::DataType::Float32,
-            tbccl::ReduceOp::Sum, /*timeout_ms=*/10000);
+            kLargePayloadBase + 8, 2, kOneMiBCount, boltccl::DataType::Float32,
+            boltccl::ReduceOp::Sum, /*timeout_ms=*/10000);
         std::cout << "[PASS] test_large_payload (size=2, ~1 MiB)\n";
 
         run_correctness<float>(
             kLargePayloadBase + 20, 4, kOneMiBCount * 4,
-            tbccl::DataType::Float32, tbccl::ReduceOp::Sum,
+            boltccl::DataType::Float32, boltccl::ReduceOp::Sum,
             /*timeout_ms=*/15000);
         std::cout << "[PASS] test_large_payload (size=4, ~4 MiB)\n";
     }
@@ -553,11 +553,11 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [](tbccl::World &world)
+                [](boltccl::World &world)
                 {
-                    tbccl::detail::all_reduce_ring(
-                        world, nullptr, nullptr, 0, tbccl::DataType::Float32,
-                        tbccl::ReduceOp::Sum);
+                    boltccl::detail::all_reduce_ring(
+                        world, nullptr, nullptr, 0, boltccl::DataType::Float32,
+                        boltccl::ReduceOp::Sum);
                 },
                 std::ref(errors[rank]));
         }
@@ -586,7 +586,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers, /*timeout_ms=*/8000),
-                [rank, size, count, iterations](tbccl::World &world)
+                [rank, size, count, iterations](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < iterations;
                          ++iteration)
@@ -603,9 +603,9 @@ namespace
 
                         std::vector<std::int32_t> recv(count, 0);
 
-                        tbccl::detail::all_reduce_ring(
+                        boltccl::detail::all_reduce_ring(
                             world, send.data(), recv.data(), count,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
 
                         for (std::size_t i = 0; i < count; ++i)
                         {
@@ -617,7 +617,7 @@ namespace
                                 combine(
                                     acc,
                                     generate_value<std::int32_t>(p, i, seed),
-                                    tbccl::ReduceOp::Sum);
+                                    boltccl::ReduceOp::Sum);
                             }
 
                             if (recv[i] != acc)
@@ -669,7 +669,7 @@ namespace
             threads.emplace_back(
                 run_rank,
                 make_options(rank, peers),
-                [rank, iterations, before, after](tbccl::World &world)
+                [rank, iterations, before, after](boltccl::World &world)
                 {
                     for (int iteration = 0; iteration < iterations;
                          ++iteration)
@@ -682,9 +682,9 @@ namespace
                             static_cast<std::int32_t>(rank) + 1};
                         std::vector<std::int32_t> recv(3, 0);
 
-                        tbccl::detail::all_reduce_ring(
+                        boltccl::detail::all_reduce_ring(
                             world, send.data(), recv.data(), 3,
-                            tbccl::DataType::Int32, tbccl::ReduceOp::Sum);
+                            boltccl::DataType::Int32, boltccl::ReduceOp::Sum);
 
                         constexpr std::int32_t kExpected = 1 + 2 + 3;
 
@@ -708,13 +708,13 @@ namespace
         std::cout << "[PASS] " << name << " (" << iterations << " iterations)\n";
     }
 
-    auto noop = [](tbccl::World &, std::size_t, int) {};
+    auto noop = [](boltccl::World &, std::size_t, int) {};
 
     void test_ring_ar_then_barrier()
     {
         run_interleaved(
             kRingArThenBarrierBase, 100, noop,
-            [](tbccl::World &world, std::size_t, int) { tbccl::barrier(world); },
+            [](boltccl::World &world, std::size_t, int) { boltccl::barrier(world); },
             "test_ring_ar_then_barrier");
     }
 
@@ -722,7 +722,7 @@ namespace
     {
         run_interleaved(
             kBarrierThenRingArBase, 100,
-            [](tbccl::World &world, std::size_t, int) { tbccl::barrier(world); },
+            [](boltccl::World &world, std::size_t, int) { boltccl::barrier(world); },
             noop, "test_barrier_then_ring_ar");
     }
 
@@ -730,7 +730,7 @@ namespace
     {
         run_interleaved(
             kBroadcastThenRingArBase, 100,
-            [](tbccl::World &world, std::size_t rank, int iteration)
+            [](boltccl::World &world, std::size_t rank, int iteration)
             {
                 const std::size_t root =
                     static_cast<std::size_t>(iteration) % 3;
@@ -740,7 +740,7 @@ namespace
                                   ? pattern
                                   : deterministic_buffer(16, 0xEEEEu);
 
-                tbccl::broadcast(world, buffer.data(), buffer.size(), root);
+                boltccl::broadcast(world, buffer.data(), buffer.size(), root);
 
                 if (buffer != pattern)
                 {
@@ -754,7 +754,7 @@ namespace
     {
         run_interleaved(
             kRingArThenBroadcastBase, 100, noop,
-            [](tbccl::World &world, std::size_t rank, int iteration)
+            [](boltccl::World &world, std::size_t rank, int iteration)
             {
                 const std::size_t root =
                     static_cast<std::size_t>(iteration) % 3;
@@ -764,7 +764,7 @@ namespace
                                   ? pattern
                                   : deterministic_buffer(16, 0xEEEEu);
 
-                tbccl::broadcast(world, buffer.data(), buffer.size(), root);
+                boltccl::broadcast(world, buffer.data(), buffer.size(), root);
 
                 if (buffer != pattern)
                 {
@@ -778,13 +778,13 @@ namespace
     {
         run_interleaved(
             kAllGatherThenRingArBase, 100,
-            [](tbccl::World &world, std::size_t rank, int iteration)
+            [](boltccl::World &world, std::size_t rank, int iteration)
             {
                 const std::uint8_t send = static_cast<std::uint8_t>(
                     (rank + static_cast<std::size_t>(iteration)) & 0xFF);
                 std::vector<std::uint8_t> recv(3, 0);
 
-                tbccl::all_gather(world, &send, recv.data(), 1);
+                boltccl::all_gather(world, &send, recv.data(), 1);
 
                 for (std::size_t r = 0; r < 3; ++r)
                 {
@@ -804,13 +804,13 @@ namespace
     {
         run_interleaved(
             kRingArThenAllGatherBase, 100, noop,
-            [](tbccl::World &world, std::size_t rank, int iteration)
+            [](boltccl::World &world, std::size_t rank, int iteration)
             {
                 const std::uint8_t send = static_cast<std::uint8_t>(
                     (rank + static_cast<std::size_t>(iteration) + 1) & 0xFF);
                 std::vector<std::uint8_t> recv(3, 0);
 
-                tbccl::all_gather(world, &send, recv.data(), 1);
+                boltccl::all_gather(world, &send, recv.data(), 1);
 
                 for (std::size_t r = 0; r < 3; ++r)
                 {
@@ -831,14 +831,14 @@ namespace
     {
         run_interleaved(
             kReduceScatterThenRingArBase, 100,
-            [](tbccl::World &world, std::size_t, int)
+            [](boltccl::World &world, std::size_t, int)
             {
                 std::vector<std::int32_t> send = {1, 2, 3};
                 std::int32_t recv = 0;
 
-                tbccl::reduce_scatter(
-                    world, send.data(), &recv, 1, tbccl::DataType::Int32,
-                    tbccl::ReduceOp::Sum);
+                boltccl::reduce_scatter(
+                    world, send.data(), &recv, 1, boltccl::DataType::Int32,
+                    boltccl::ReduceOp::Sum);
             },
             noop, "test_reduce_scatter_then_ring_ar");
     }
@@ -847,14 +847,14 @@ namespace
     {
         run_interleaved(
             kRingArThenReduceScatterBase, 100, noop,
-            [](tbccl::World &world, std::size_t, int)
+            [](boltccl::World &world, std::size_t, int)
             {
                 std::vector<std::int32_t> send = {1, 2, 3};
                 std::int32_t recv = 0;
 
-                tbccl::reduce_scatter(
-                    world, send.data(), &recv, 1, tbccl::DataType::Int32,
-                    tbccl::ReduceOp::Sum);
+                boltccl::reduce_scatter(
+                    world, send.data(), &recv, 1, boltccl::DataType::Int32,
+                    boltccl::ReduceOp::Sum);
             },
             "test_ring_ar_then_reduce_scatter");
     }
@@ -863,13 +863,13 @@ namespace
     {
         run_interleaved(
             kRingAgThenRingArBase, 100,
-            [](tbccl::World &world, std::size_t rank, int iteration)
+            [](boltccl::World &world, std::size_t rank, int iteration)
             {
                 const auto send = deterministic_buffer(
                     16, static_cast<std::uint32_t>(rank) + 0x9000u);
                 std::vector<std::uint8_t> recv(3 * 16, 0);
 
-                tbccl::detail::all_gather_ring(
+                boltccl::detail::all_gather_ring(
                     world, send.data(), recv.data(), 16);
 
                 for (std::size_t r = 0; r < 3; ++r)
@@ -893,13 +893,13 @@ namespace
     {
         run_interleaved(
             kRingArThenRingAgBase, 100, noop,
-            [](tbccl::World &world, std::size_t rank, int iteration)
+            [](boltccl::World &world, std::size_t rank, int iteration)
             {
                 const auto send = deterministic_buffer(
                     16, static_cast<std::uint32_t>(rank) + 0xA000u);
                 std::vector<std::uint8_t> recv(3 * 16, 0);
 
-                tbccl::detail::all_gather_ring(
+                boltccl::detail::all_gather_ring(
                     world, send.data(), recv.data(), 16);
 
                 for (std::size_t r = 0; r < 3; ++r)
@@ -923,14 +923,14 @@ namespace
     {
         run_interleaved(
             kRingRsThenRingArBase, 100,
-            [](tbccl::World &world, std::size_t, int)
+            [](boltccl::World &world, std::size_t, int)
             {
                 std::vector<std::int32_t> send = {1, 2, 3};
                 std::int32_t recv = 0;
 
-                tbccl::detail::reduce_scatter_ring(
-                    world, send.data(), &recv, 1, tbccl::DataType::Int32,
-                    tbccl::ReduceOp::Sum);
+                boltccl::detail::reduce_scatter_ring(
+                    world, send.data(), &recv, 1, boltccl::DataType::Int32,
+                    boltccl::ReduceOp::Sum);
             },
             noop, "test_ring_reduce_scatter_then_ring_ar");
     }
@@ -939,14 +939,14 @@ namespace
     {
         run_interleaved(
             kRingArThenRingRsBase, 100, noop,
-            [](tbccl::World &world, std::size_t, int)
+            [](boltccl::World &world, std::size_t, int)
             {
                 std::vector<std::int32_t> send = {1, 2, 3};
                 std::int32_t recv = 0;
 
-                tbccl::detail::reduce_scatter_ring(
-                    world, send.data(), &recv, 1, tbccl::DataType::Int32,
-                    tbccl::ReduceOp::Sum);
+                boltccl::detail::reduce_scatter_ring(
+                    world, send.data(), &recv, 1, boltccl::DataType::Int32,
+                    boltccl::ReduceOp::Sum);
             },
             "test_ring_ar_then_ring_reduce_scatter");
     }

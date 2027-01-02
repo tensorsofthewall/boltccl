@@ -37,7 +37,7 @@ class Help(unittest.TestCase):
         self.assertFalse(names["async_raw_transport"]["integrated"])
         self.assertIn("ring-pipelined", names["collective_bench"]["algorithms"])
         inv = json.loads(suite("inventory", "--json").stdout)
-        self.assertIn("tbccl_collective_bench", inv["executables"])
+        self.assertIn("boltccl_collective_bench", inv["executables"])
 
 
 class DryRun(SuiteTestCase):
@@ -45,7 +45,7 @@ class DryRun(SuiteTestCase):
     def test_dry_run_prints_matrix_and_commands_and_launches_nothing(self):
         from benchmarks.suite.tests.test_provenance_health import fake_native_build
         fake_native_build(self.dir / "build")
-        out = suite("run", "benchmarks/suite/configs/smoke.yaml", "--dry-run", "--output-dir", str(self.dir / "o"), "--benchmark", "collective_bench", env={"TBCCL_BUILD_DIR": str(self.dir / "build")})
+        out = suite("run", "benchmarks/suite/configs/smoke.yaml", "--dry-run", "--output-dir", str(self.dir / "o"), "--benchmark", "collective_bench", env={"BOLTCCL_BUILD_DIR": str(self.dir / "build")})
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("Nothing was launched", out.stdout)
         self.assertIn("SKIPPED: 1 elements are not divisible by 2 ranks", out.stdout)
@@ -53,7 +53,7 @@ class DryRun(SuiteTestCase):
         self.assertFalse((self.dir / "o").exists())
 
     def test_invalid_config_is_reported_with_exit_2(self):
-        (self.dir / "bad.json").write_text(json.dumps({"schema": "tbccl-bench-config/1", "hosts": {}, "ranks": [], "workloads": []}))
+        (self.dir / "bad.json").write_text(json.dumps({"schema": "boltccl-bench-config/1", "hosts": {}, "ranks": [], "workloads": []}))
         out = suite("run", str(self.dir / "bad.json"), "--dry-run")
         self.assertEqual(out.returncode, 2)
         self.assertIn("invalid configuration", out.stderr + out.stdout)
@@ -114,13 +114,13 @@ class ImportCompareReport(SuiteTestCase):
         self.assertIn("not found", r.stderr)
 
 
-@unittest.skipUnless(inventory.find_executable("tbccl_collective_bench", ["build-release", "build-bench", "build"]) or os.environ.get("TBCCL_BUILD_DIR"),
-                     "no built TBCCL benchmark executables (set TBCCL_BUILD_DIR)")
+@unittest.skipUnless(inventory.find_executable("boltccl_collective_bench", ["build-release", "build-bench", "build"]) or os.environ.get("BOLTCCL_BUILD_DIR"),
+                     "no built BoltCCL benchmark executables (set BOLTCCL_BUILD_DIR)")
 class LoopbackSmoke(SuiteTestCase):
     """A minimal real run of the native executables on loopback: small, fast, no performance threshold."""
 
     def test_minimal_loopback_run_end_to_end(self):
-        cfg = {"schema": "tbccl-bench-config/1", "name": "ci-smoke", "defaults": {"warmup": 2, "iterations": 10, "repetitions": 2, "timeout_s": 60},
+        cfg = {"schema": "boltccl-bench-config/1", "name": "ci-smoke", "defaults": {"warmup": 2, "iterations": 10, "repetitions": 2, "timeout_s": 60},
                "topology": {"kind": "loopback", "interconnect": "loopback", "transport": "tcp", "physical": False},
                "hosts": {"local": {"address": "127.0.0.1", "interface": LOOPBACK_IF}},
                "ranks": [{"rank": i, "host": "local"} for i in range(2)],
