@@ -14,20 +14,19 @@ The ordinary transport is TCP over IPv4. Where the Thunderbolt-RDMA driver is de
 **Release.** The current release is 0.9.0 (C ABI 2, wire protocol 4). BoltCCL is experimental.
 ```
 
-<nav class="tb-eco" aria-label="BoltCCL ecosystem: the four documentation sites">
+<nav class="tb-eco" aria-label="BoltCCL ecosystem: the five documentation sites">
 <ul>
 <li class="tb-boltccl" aria-current="page"><span><span class="tb-eco-name">boltccl</span><span class="tb-eco-role">native runtime</span><span class="tb-eco-here">This site</span></span></li>
 <li class="tb-torch"><a href="https://boltccl.tensorsofthewall.com/projects/torch/en/latest/"><span class="tb-eco-name">torch-boltccl</span><span class="tb-eco-role">PyTorch backend</span></a></li>
 <li class="tb-vllm"><a href="https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/"><span class="tb-eco-name">vllm-boltccl</span><span class="tb-eco-role">vLLM integration</span></a></li>
 <li class="tb-exo"><a href="https://boltccl.tensorsofthewall.com/projects/exo/en/latest/"><span class="tb-eco-name">exo-boltccl</span><span class="tb-eco-role">exo integration</span></a></li>
+<li class="tb-rdma"><a href="https://boltccl.tensorsofthewall.com/projects/rdma/en/latest/"><span class="tb-eco-name">thunderbolt-rdma</span><span class="tb-eco-role">Linux driver</span></a></li>
 </ul>
 </nav>
 
-The experimental Thunderbolt RDMA driver that the native transport uses has its own documentation: [thunderbolt-rdma](https://boltccl.tensorsofthewall.com/projects/rdma/en/latest/).
-
 ## The BoltCCL ecosystem
 
-Four projects, one runtime. **boltccl** is the native communication runtime. **torch-boltccl**, **vllm-boltccl** and **exo-boltccl** are separate packages: each connects one framework to the same runtime, carries its own copy of libboltccl, and works without the others.
+Five projects, one runtime. **boltccl** is the native communication runtime. **torch-boltccl**, **vllm-boltccl** and **exo-boltccl** are separate packages: each connects one framework to the same runtime, carries its own copy of libboltccl, and works without the others.
 
 ::::{container} tb-cards
 :::{container} tb-card tb-boltccl
@@ -70,6 +69,16 @@ Exo pipeline integration. An `MlxBoltccl` pipeline data plane for exo: pipeline-
 [Documentation](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/) · [GitHub](https://github.com/tensorsofthewall/exo-boltccl)
 
 <span class="tb-meta">Separate package, includes libboltccl</span>
+:::
+:::{container} tb-card tb-rdma
+
+<h3>thunderbolt-rdma</h3>
+
+The experimental Linux driver, Verbs provider and administration tools that the optional native transport uses on a Thunderbolt link. Activated deliberately; ordinary installs never load it.
+
+[Documentation](https://boltccl.tensorsofthewall.com/projects/rdma/en/latest/) · [GitHub](https://github.com/tensorsofthewall/thunderbolt-rdma)
+
+<span class="tb-meta">Separate project, separate release</span>
 :::
 ::::
 

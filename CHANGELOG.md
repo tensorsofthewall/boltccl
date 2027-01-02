@@ -18,7 +18,7 @@ All notable user-facing changes are recorded here. The format follows Keep a Cha
 
 - **C ABI 2.** The exported symbols were renamed, so the C ABI version is 2 (`BOLTCCL_C_ABI_VERSION`, `boltcclGetAbiVersion`). The **wire protocol is unchanged (4)**, as are the endpoint blob format (1) and the native bootstrap version (2): a 0.9.0 rank interoperates on the wire with the 0.8.0 preparation; the C ABI and the names are what break.
 - **Old settings are refused, not translated and not ignored.** A process whose environment still sets `TBCCL_TRANSPORT=tcp` or any other `TBCCL_*` variable (and the adapters' `TORCH_`, `VLLM_` and `EXO_` forms) fails when it creates a communicator, with a message naming the `BOLTCCL_*` replacement; the adapters fail at import. Silently ignoring `TBCCL_TRANSPORT=tcp` would have let a host with an activated Thunderbolt-RDMA device select native RDMA. There are no aliases: set `BOLTCCL_TRANSPORT=tcp` (or unset the old variable).
-- Rebuild against the new headers and link `libboltccl`; see [the migration table](docs/project/formerly-tbccl.md).
+- Rebuild against the new headers and link `libboltccl`; see [the migration table](https://boltccl.tensorsofthewall.com/en/latest/project/formerly-tbccl.html).
 
 **Native interoperability is experimental in this release. TCP is what every host without an activated Thunderbolt-RDMA device uses, silently.** See `docs/validation/0.8.0.md` for exactly what was and was not validated (one failed stage is recorded as failed).
 

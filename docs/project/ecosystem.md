@@ -1,6 +1,6 @@
 # The BoltCCL ecosystem
 
-BoltCCL is a family of four projects that let machines with different operating systems and accelerators work together over TCP, including a direct Thunderbolt 4 link. One runtime does the communication; three independent adapters connect it to PyTorch, vLLM and exo.
+BoltCCL is a family of four projects, with a fifth, separate one for the Linux driver, that let machines with different operating systems and accelerators work together over TCP, including a direct Thunderbolt 4 link. One runtime does the communication; three independent adapters connect it to PyTorch, vLLM and exo; [thunderbolt-rdma](https://boltccl.tensorsofthewall.com/projects/rdma/en/latest/) is the optional, experimental Linux driver for the native Thunderbolt transport and has its own releases.
 
 ```text
  Applications / frameworks
@@ -44,7 +44,7 @@ This page is the canonical statement of the **current** ecosystem. It is built f
 | exo-boltccl | 0.5.0 | `v0.5.0` | `4eba68f33c44` | `tensorsofthewall/exo-fork@tbccl-integration-v3` (`4724b8bfa1ee`) |
 <!-- ecosystem-table:end -->
 
-All four are GitHub releases (nothing is on PyPI) and share **C ABI 2** and **wire protocol 4**. Project versions, the C ABI version and the wire protocol version are different things, and ranks that speak different wire protocols cannot communicate. The adapters pin their framework forks to immutable tags, never to a moving branch; the pins are checked automatically.
+The runtime is a GitHub Release of native archives; the three adapters are Python wheels distributed on PyPI and as GitHub Release assets, each carrying its own copy of the runtime. All four share **C ABI 2** and **wire protocol 4**. Project versions, the C ABI version and the wire protocol version are different things, and ranks that speak different wire protocols cannot communicate. The adapters pin their framework forks to immutable tags, never to a moving branch; the pins are checked automatically.
 
 ### Release-time compatibility and current status
 
