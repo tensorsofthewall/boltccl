@@ -29,8 +29,9 @@ It is **not** an NCCL replacement, it is not an RDMA driver (TCP is the ordinary
 | run PyTorch `torch.distributed` (DDP, collectives) across machines | [torch-boltccl](https://github.com/tensorsofthewall/torch-boltccl) | [torch-boltccl docs](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/) |
 | run a vLLM pipeline across a CUDA node and a Mac | [vllm-boltccl](https://github.com/tensorsofthewall/vllm-boltccl) | [vllm-boltccl docs](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/) |
 | run an exo pipeline across a Mac and a Linux CUDA host | [exo-boltccl](https://github.com/tensorsofthewall/exo-boltccl) | [exo-boltccl docs](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/) |
+| use the experimental native RDMA transport on Linux (optional) | [thunderbolt-rdma](https://github.com/tensorsofthewall/thunderbolt-rdma) | [thunderbolt-rdma docs](https://boltccl.tensorsofthewall.com/projects/rdma/en/latest/) |
 
-The three adapters are independent of each other. Each one carries (or links) its own copy of libboltccl, and none of them needs another adapter.
+The three adapters are independent of each other, and none of them needs thunderbolt-rdma. Each one carries (or links) its own copy of libboltccl, and none of them needs another adapter.
 
 ```text
  PyTorch ---- torch-boltccl ----+

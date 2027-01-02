@@ -44,7 +44,7 @@ This page is the canonical statement of the **current** ecosystem. It is built f
 | exo-boltccl | 0.5.0 | `v0.5.0` | `4eba68f33c44` | `tensorsofthewall/exo-fork@tbccl-integration-v3` (`4724b8bfa1ee`) |
 <!-- ecosystem-table:end -->
 
-The runtime is a GitHub Release of native archives; the three adapters are Python wheels distributed on PyPI and as GitHub Release assets, each carrying its own copy of the runtime. All four share **C ABI 2** and **wire protocol 4**. Project versions, the C ABI version and the wire protocol version are different things, and ranks that speak different wire protocols cannot communicate. The adapters pin their framework forks to immutable tags, never to a moving branch; the pins are checked automatically.
+The runtime is a GitHub Release of native archives; the three adapters are Python wheels, prepared for PyPI and for GitHub Release assets and not yet published, each carrying its own copy of the runtime. All four share **C ABI 2** and **wire protocol 4**. Project versions, the C ABI version and the wire protocol version are different things, and ranks that speak different wire protocols cannot communicate. The adapters pin their framework forks to immutable tags, never to a moving branch; the pins are checked automatically.
 
 ### Release-time compatibility and current status
 

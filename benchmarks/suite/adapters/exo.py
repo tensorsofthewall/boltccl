@@ -53,7 +53,7 @@ class ExoPipeline(BenchmarkAdapter):
     def __init__(self, name):
         category, operations, description = SCENARIOS[name]
         self.caps = Capabilities(
-            name=name, category=category, description=f"Exo {description} (exo-boltccl {SUPPORTED_EXO_BOLTCCL}, exo-fork tbccl-integration-v2)", executable="exo", operations=operations,
+            name=name, category=category, description=f"Exo {description} (exo-boltccl {SUPPORTED_EXO_BOLTCCL}, exo-fork boltccl-integration-v4)", executable="exo", operations=operations,
             memory_backends=STAGE_DEVICES, min_ranks=1, max_ranks=2, executable_in_build=False, supports_warmup=False, supports_iterations=False, verification={op: "native" for op in operations},
             source_files=("<provider>/client.py", "<provider>/sampler.py", "benchmarks/suite/stream/exo_metrics.py", "benchmarks/suite/stream/exo_validation.py"),
             notes="Framework benchmark, not a native BoltCCL benchmark. payload_bytes is a placeholder (1): the workload is defined by options.prompts and options.phases. Ranks are hosts (one Exo "

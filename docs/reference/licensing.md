@@ -6,7 +6,7 @@ Contributions are accepted under the same license (Apache-2.0, section 5).
 
 ## What BoltCCL contains
 
-BoltCCL contains no vendored third-party source code and no copied or adapted third-party code. The source tree builds with a C++17 compiler and CMake. CUDA support (optional) uses the CUDA Toolkit's runtime library as a shared library at build and run time; BoltCCL does not redistribute any NVIDIA library. Metal support uses system frameworks on macOS.
+BoltCCL contains no vendored third-party source code and no copied or adapted third-party code. The source tree builds with a C++17 compiler and CMake. CUDA support (optional) uses the CUDA Toolkit's runtime: the torch-boltccl and vllm-boltccl wheels link it as a shared library supplied by PyTorch's own NVIDIA packages and ship no NVIDIA library, while the CUDA 13 core archives and the exo-boltccl wheel link the static CUDA runtime (`libcudart_static.a`) into BoltCCL's own binaries. The static runtime is listed as distributable in Attachment A of the NVIDIA CUDA Toolkit licence agreement, which asks for no notice file but requires that the software adds material functionality and is distributed on terms consistent with that agreement; no NVIDIA file is shipped separately. Metal support uses system frameworks on macOS.
 
 The installed prefix contains BoltCCL's own static libraries and headers. Because the libraries are static, a program or package that links BoltCCL embeds BoltCCL code; such a package must carry BoltCCL's license text (see the torch-boltccl and exo-boltccl pages).
 
