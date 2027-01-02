@@ -16,7 +16,7 @@ body:
     id: how
     attributes:
       label: "How?"
-      options: ["scripts/install_adapter.py", "the manual commands in the guide", "uv sync (Exo)", "a source build", "other"]
+      options: ["pip or uv from PyPI", "a wheel from a GitHub Release", "uv sync (Exo)", "a source build", "other"]
     validations:
       required: true
   - type: input

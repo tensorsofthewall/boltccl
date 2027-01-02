@@ -8,7 +8,7 @@ You do not need hardware to be useful. Good first contributions, roughly in orde
 
 1. **Documentation fixes.** Follow a guide in a clean environment and fix the first thing that is wrong or unclear (`docs/`, built with `make docs`).
 2. **A tested-configuration report.** Run an install and the five-minute demo on a machine that is not already listed (`docs/getting-started/examples.md`) and file it with the Tested configuration form.
-3. **Install and diagnostics tooling.** `scripts/install_adapter.py` and `tools/clean_install_*.py` are plain Python with hermetic tests (`python3 tests/install_adapter_test.py`).
+3. **Install and diagnostics tooling.** `tools/clean_install_*.py` are plain Python post-install checks.
 4. **Runtime changes.** Read "where should this change go?" (`docs/development/where-should-this-change-go.md`) first: the runtime knows nothing about frameworks, and most feature requests belong in an adapter.
 
 Questions and feedback channels: `docs/project/getting-help.md`. The project collects no telemetry (`docs/project/privacy.md`) and neither should a contribution.

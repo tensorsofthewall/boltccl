@@ -16,7 +16,7 @@ Where to start reading, by topic. It is a map to the directories and the first f
 | Memory kinds and buffers | `include/boltccl/buffer.hpp`, `src/core/buffer.cpp`, `src/core/host_pointer_backend.hpp` | [Memory providers](../concepts/memory-providers.md) |
 | The CUDA component | `include/boltccl/cuda_support.hpp`, `src/cuda/cuda_memory_provider.cu` | built only with `-DBOLTCCL_ENABLE_CUDA=ON` |
 | Compatibility facts | `compatibility.json`, `scripts/check_compatibility_manifest.py` | [Compatibility matrix](../reference/compatibility-matrix.md) |
-| Release archives and the install helper | `scripts/package_native.sh`, `scripts/install_adapter.py` | [Release process](release-process.md) |
+| Release archives | `scripts/package_native.sh` | [Release process](release-process.md) |
 | Diagnostics for users | `tools/collect_diagnostics.py`, `tools/thunderbolt_link_doctor.py` | [Diagnostics](../guides/diagnostics.md) |
 | The benchmark suite | `benchmarks/suite/` | [Benchmark suite guide](benchmark-suite.md) |
 ```

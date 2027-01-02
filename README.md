@@ -40,7 +40,7 @@ The three adapters are independent of each other. Each one carries (or links) it
 
 ## Start here
 
-- **Install an adapter:** [install helper](https://boltccl.tensorsofthewall.com/en/latest/getting-started/install-adapters.html), which selects, verifies and installs the right wheel for an environment you name (optional; the manual commands keep working).
+- **Install an adapter:** [installing an adapter](https://boltccl.tensorsofthewall.com/en/latest/getting-started/install-adapters.html): `pip` or `uv` from PyPI, a wheel from a GitHub Release, or a source build.
 - **Try it without special hardware:** the [five-minute demo](https://boltccl.tensorsofthewall.com/en/latest/getting-started/examples.html).
 - **Connect two machines over Thunderbolt:** [first-time setup](https://boltccl.tensorsofthewall.com/en/latest/getting-started/two-machine-thunderbolt.html) (addresses, verification, [troubleshooting](https://boltccl.tensorsofthewall.com/en/latest/guides/thunderbolt-troubleshooting.html)), then the [PyTorch two-host all-reduce](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/getting-started/quickstart.html).
 - **Get help or give feedback:** [getting help](https://boltccl.tensorsofthewall.com/en/latest/project/getting-help.html) (issue forms for bugs, install problems and tested configurations). The projects collect [no telemetry](https://boltccl.tensorsofthewall.com/en/latest/project/privacy.html).
@@ -117,6 +117,11 @@ TCP over IPv4, plus the experimental two-rank native transport on one tested har
 ## License
 
 boltccl is licensed under the Apache License, Version 2.0 (see `LICENSE`). Copyright 2026 Sandesh Bharadwaj.
+
+## Acknowledgements
+
+* Zhaofeng Li's [tb4-rdma-enabler](https://github.com/zhaofengli/tb4-rdma-enabler) made RDMA over Thunderbolt 4 on Macs possible to try; the [macOS RDMA guide](https://boltccl.tensorsofthewall.com/projects/rdma/en/latest/MACOS_RDMA.html) documents the procedure this project relies on for its native transport.
+* Apple's Technical Note TN3205 describes the RDMA programming model on macOS.
 
 ## Independence
 

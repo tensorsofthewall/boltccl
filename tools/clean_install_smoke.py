@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Two-rank loopback check for an installed torch-boltccl: run it with the interpreter of an environment the install helper filled, for example
+"""Two-rank loopback check for an installed torch-boltccl: run it with the interpreter of an environment you installed the adapter into, for example
 
     .venv/bin/python tools/clean_install_smoke.py
 

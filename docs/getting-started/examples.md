@@ -7,11 +7,9 @@ Every example here is a command you can copy. They are ordered by what they need
 Needs a Linux x86-64 or Apple silicon machine and Python 3.13. No GPU, no second computer, no model and no network configuration: both ranks are processes on `127.0.0.1`.
 
 ```sh
-curl -LO https://raw.githubusercontent.com/tensorsofthewall/boltccl/main/scripts/install_adapter.py
-python3 install_adapter.py create-env .venv --python-version 3.13
+uv venv --python 3.13 .venv
 # Linux: the CUDA build of PyTorch is required to import the adapter (a GPU is not). macOS: drop --torch-backend.
-uv pip install --python .venv/bin/python "torch==2.13.0" numpy --torch-backend cu130
-python3 install_adapter.py install --adapter torch --python .venv/bin/python --device cpu
+uv pip install --python .venv/bin/python "torch==2.16.0" numpy torch-boltccl==0.4.0 --torch-backend auto
 curl -LO https://raw.githubusercontent.com/tensorsofthewall/boltccl/main/tools/clean_install_smoke.py
 .venv/bin/python clean_install_smoke.py
 ```

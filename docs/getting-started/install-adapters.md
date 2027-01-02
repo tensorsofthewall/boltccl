@@ -1,36 +1,16 @@
-# Installing an adapter with the helper
+# Installing an adapter
 
-The adapter wheels (`torch-boltccl`, `vllm-boltccl`, `exo-boltccl`) are attached to GitHub Releases. `scripts/install_adapter.py` finds the right one for an environment you name, verifies it and installs it. It is optional: the manual commands in each adapter's installation guide keep working, and `--dry-run` prints them for your environment.
+The adapters (`torch-boltccl`, `vllm-boltccl`, `exo-boltccl`) are ordinary Python wheels that bundle the BoltCCL runtime. There is no separate installer: use `pip` or `uv`, a wheel from a GitHub Release, or a source build. Each adapter's own installation guide has the exact commands and the validated configuration; this page only lists the routes.
 
-The helper uses only the Python standard library. It reads [`release/wheels.json`](https://github.com/tensorsofthewall/boltccl/blob/main/release/wheels.json), a generated inventory of the wheels on the current stable releases (CI compares it with each release's `SHA256SUMS` and with the downloaded files). Framework pins come from `release/ecosystem.json`.
+| Route | When | Command shape |
+|---|---|---|
+| PyPI (primary configuration) | the framework version the wheel targets is what you run | `uv pip install --python .venv/bin/python torch-boltccl` (the wheel requires the PyTorch series it was built for, so the installer refuses a different one) |
+| GitHub Release ZIP | a framework series other than the PyPI target | download the ZIP for your platform and the release `SHA256SUMS`, verify the hash, unzip, `pip install --no-deps <wheel>` |
+| Source build | any other series, or a development tree | `BOLTCCL_ROOT=<installed BoltCCL prefix> pip install --no-build-isolation --no-deps .` in a checkout of the adapter |
+| Exo | always | `uv sync --extra boltccl` in a checkout of the Exo fork (the adapter is not installed by `pip`) |
 
-## Use
+The framework (PyTorch, vLLM) is always installed by you first and is never replaced by installing an adapter; use `--no-deps` for any route that would otherwise pull a different one. On Linux the PyTorch adapter needs the CUDA build of PyTorch (a GPU is not required), because the extension links against `libtorch_cuda`.
 
-```sh
-curl -LO https://raw.githubusercontent.com/tensorsofthewall/boltccl/main/scripts/install_adapter.py
-python3 install_adapter.py create-env .venv --python-version 3.13          # an empty environment (needs uv)
-uv pip install --python .venv/bin/python "torch==2.13.0" --torch-backend cu130   # you install the framework; macOS: no --torch-backend
-python3 install_adapter.py install --adapter torch --python .venv/bin/python --device cuda
-```
+Use uv 0.13.4 or later and pip 26.2.2 or later: older versions trust the emSign root that was revoked in October 2026 (see the [security policy](../project/security-policy.md)). The wheels themselves contain no CA bundle.
 
-`--device` is `cpu`, `cuda` (Linux x86-64) or `mps`/`metal` (Apple silicon). It only checks that your PyTorch matches: the wheel is the same file for every device. Other commands: `list` shows every wheel in the inventory; `install --dry-run` shows what would happen without downloading anything; `--reinstall` replaces an installed adapter of the same version.
-
-The helper uses the `uv` or `pip` you have. Use uv 0.13.4 or later and pip 26.2.2 or later: older versions trust the emSign root that was revoked in October 2026 (see the [security policy](../project/security-policy.md)). The wheels themselves contain no CA bundle.
-
-| Adapter | Supported environments |
-|---|---|
-| `torch` | CPython 3.13, Linux x86-64 and macOS arm64, PyTorch 2.13.x |
-| `vllm` | CPython 3.12 or 3.13, Linux x86-64 and macOS arm64, vLLM 0.31.0 (install vLLM first, as in the vllm-boltccl guide) |
-| `exo` | not installed by this script: use `uv sync --no-dev --locked --extra mlx-cuda13 --extra boltccl` (macOS: `--extra mlx --extra boltccl`) in a checkout of `tbccl-integration-v3` |
-
-## What it checks before changing anything
-
-1. The environment's Python, platform and glibc/macOS version against the one matching wheel (it never guesses a filename).
-2. The installed framework against the recorded pin. A missing or different PyTorch/vLLM stops the install; the framework is never installed, upgraded or removed.
-3. On Linux: that the installed PyTorch is a CUDA build (the wheels are linked against `libtorch_cuda`, so a CPU-only PyTorch cannot import them; no GPU is needed). For `--device cuda` also that an NVIDIA driver is present.
-4. That the environment is writable.
-5. After downloading to a temporary file: the SHA-256 must equal both the inventory and the release's own `SHA256SUMS`, and the wheel's tags and version must match.
-
-Then it installs with `--no-deps` (uv if available, otherwise pip) and runs the adapter's verification (`python -m torch_boltccl.info` or `vllm_boltccl.info`). Exit codes: 2 unsupported configuration, 3 network, 4 integrity (checksum or metadata), 5 installer failure. Every error names the problem and what is supported.
-
-It does not self-update, does not use `sudo`, and sends nothing anywhere except the downloads above.
+After installing, check the result with the adapter's own report: `python -m torch_boltccl.info` or `python -m vllm_boltccl.info`. [`tools/clean_install_smoke.py`](https://github.com/tensorsofthewall/boltccl/blob/main/tools/clean_install_smoke.py) runs a two-process `all_reduce` on one machine.

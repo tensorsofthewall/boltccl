@@ -5,7 +5,7 @@ The BoltCCL projects are experimental and maintained on a best-effort basis: the
 | You have | Open | In |
 |---|---|---|
 | a bug, a crash or a wrong result | the **Bug report** form | the repository of the package you ran (boltccl for the runtime and the C/C++ API; torch-boltccl, vllm-boltccl, exo-boltccl for an adapter) |
-| an installation that failed, or the install helper refusing something it should accept | the **Installation problem** form | boltccl (`scripts/install_adapter.py` and the release inventory) or the adapter's repository |
+| an installation that failed, or an installation command that refuses something it should accept | the **Installation problem** form | the adapter's repository (torch-boltccl, vllm-boltccl or exo-boltccl), or boltccl for the native archive |
 | hardware or a software combination that worked, or did not, and is not on the [validated configurations](validated-configurations.md) page | the **Tested configuration** form | boltccl |
 | an error, a gap or an unclear sentence in the documentation | the **Documentation feedback** form | the repository whose documentation it is |
 | a question | the **Documentation feedback** form, or a bug report if you think something is broken | boltccl |

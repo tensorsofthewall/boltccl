@@ -151,7 +151,7 @@ Bring up the link and verify it before running anything across it.
 
 Install torch-boltccl with the install helper, then run a two-host all-reduce.
 
-[Install helper](getting-started/install-adapters.md) · [torch-boltccl quickstart](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/getting-started/quickstart.html)
+[Installing an adapter](getting-started/install-adapters.md) · [torch-boltccl quickstart](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/getting-started/quickstart.html)
 :::
 
 :::{container} tb-card 

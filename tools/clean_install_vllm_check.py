@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks an environment that the install helper filled with vllm-boltccl: run it with that environment's interpreter, for example
+"""Checks an environment that vllm-boltccl was installed into: run it with that environment's interpreter, for example
 
     .venv/bin/python tools/clean_install_vllm_check.py
 

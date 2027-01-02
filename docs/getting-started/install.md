@@ -5,7 +5,7 @@ There are two ways to get BoltCCL, and you only need one:
 - **A prebuilt release archive** (recommended): download, verify, extract, and point CMake or pkg-config at it.
 - **Building from source**, when no archive matches your platform or you want to change the code.
 
-If you only want to use PyTorch, vLLM or exo, you do not need this page: install the adapter wheel instead ([torch-boltccl](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/getting-started/install.html), [vllm-boltccl](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/getting-started/install.html), [exo-boltccl](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/getting-started/install.html)). The wheels contain libboltccl. A [helper script](install-adapters.md) can pick, verify and install the right wheel for an environment.
+If you only want to use PyTorch, vLLM or exo, you do not need this page: install the adapter wheel instead ([torch-boltccl](https://boltccl.tensorsofthewall.com/projects/torch/en/latest/getting-started/install.html), [vllm-boltccl](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/getting-started/install.html), [exo-boltccl](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/getting-started/install.html)). The wheels contain libboltccl. The [adapter installation page](install-adapters.md) lists the routes.
 
 ## Which path do I need?
 

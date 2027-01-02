@@ -16,6 +16,8 @@ This guide is the practical companion of the [concept page](../concepts/native-v
 | BoltCCL | either a **`-native` archive** of this release (`boltccl-0.9.0-linux-x86_64-native`, `boltccl-0.9.0-linux-x86_64-cuda13-native`; a macOS `boltccl-0.9.0-macos-arm64-native` archive is attached separately, built on a Mac, see the release notes), which links the system Verbs library (`libibverbs.so.1` on Linux, `/usr/lib/librdma.dylib` on macOS), or a **source build** with `-DBOLTCCL_ENABLE_NATIVE_VERBS=ON` (needs the libibverbs development headers on Linux, `librdma` from the SDK on macOS). The archives without `-native` in the name have no native support and no Verbs dependency |
 | Driver | build, install and load instructions are in the driver repository, `docs/INSTALL_EXPERIMENTAL.md` |
 
+The Mac side (enabling Apple's Thunderbolt RDMA, what to check, and the credit owed to Zhaofeng Li's [tb4-rdma-enabler](https://github.com/zhaofengli/tb4-rdma-enabler)) is described in the [macOS RDMA guide](https://boltccl.tensorsofthewall.com/projects/rdma/en/latest/MACOS_RDMA.html) of the Thunderbolt-RDMA project, which also links Apple's TN3205.
+
 Management traffic (bootstrap, control, abort, heartbeats) still uses ordinary IP between the two hosts, independently of the Thunderbolt data path.
 
 ## Choosing a configuration
